@@ -345,12 +345,13 @@ async function createDemoDocument() {
   });
   storage.registerDocument("journal");
   const document = await storage.openDocument("journal");
-  return { storage, document };
+  return { storage, document, database };
 }
 
 /** Editor and host resources owned together by a mounted demo. */
 interface DemoEditorRuntime {
   readonly storage: DocumentStorage;
+  readonly database: DemoDatabase;
   readonly editor: DocumentEditorAPI;
   readonly reactEditor: ReactEditorApi;
   readonly editorStorage?: EditorStorage;
@@ -367,14 +368,18 @@ interface JournalEditorRuntime extends DemoEditorRuntime {
  * @returns Nothing after the host storage has closed its registry and documents.
  */
 async function destroyDemoEditor(runtime: DemoEditorRuntime): Promise<void> {
-  if (runtime.editorStorage) {
-    await runtime.editorStorage.destroy();
-  } else {
-    runtime.reactEditor.destroy();
-    runtime.editor.destroy();
-    await runtime.editor.getDocument().destroy();
+  try {
+    if (runtime.editorStorage) {
+      await runtime.editorStorage.destroy();
+    } else {
+      runtime.reactEditor.destroy();
+      runtime.editor.destroy();
+      await runtime.editor.getDocument().destroy();
+    }
+    await runtime.storage.destroy();
+  } finally {
+    runtime.database.destroy();
   }
-  await runtime.storage.destroy();
 }
 
 /**
@@ -1740,7 +1745,11 @@ async function createSyncedPeer(
     signal.throwIfAborted();
   } catch (failure) {
     await document?.destroy();
-    await storage.destroy();
+    try {
+      await storage.destroy();
+    } finally {
+      database.destroy();
+    }
     throw failure;
   }
   const editor = createDocumentEditor({ document: document! });
@@ -1787,7 +1796,7 @@ async function createSyncedPeer(
     });
     editor.history.clear();
   }
-  return { storage, editor, reactEditor };
+  return { storage, database, editor, reactEditor };
 }
 
 /**

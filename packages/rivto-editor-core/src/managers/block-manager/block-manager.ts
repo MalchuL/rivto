@@ -49,6 +49,7 @@ export interface BlockManagerEditor extends DocumentCommandsEditor {
     prepare(candidate?: BlockListProps): BlockListProps;
   };
 }
+import { releaseAfterCall } from "../../utils/release-after-call";
 
 /**
  * Owns typed editor block operations.
@@ -70,7 +71,7 @@ export class BlockManager<
    * processors stay local to this editor without becoming shared document state.
    */
   private readonly pipe: Pipe<BlockInput>;
-  private readonly processorDisposers: Set<() => void>;
+  private readonly processors: Map<string, () => void>;
   private readonly registry: StructuralBehaviorRegistry;
   /** Unbounded commands are required for transitions across panel boundaries. */
   private readonly documentBlocks: BlockManager;
@@ -94,7 +95,7 @@ export class BlockManager<
     const owner = registry instanceof BlockManager ? registry : undefined;
     this.registry = registry instanceof BlockManager ? registry.registry : registry;
     this.pipe = owner ? owner.pipe : new Pipe<BlockInput>();
-    this.processorDisposers = owner?.processorDisposers ?? new Set();
+    this.processors = owner?.processors ?? new Map();
     this.ownsProcessors = !owner;
     this.documentBlocks = owner ? owner.documentBlocks : this;
     this.behaviorStrategy = new BlockStructuralBehaviorStrategy(
@@ -116,23 +117,24 @@ export class BlockManager<
   }
 
   /**
-   * Adds a processor to the document editor's shared block pipeline.
+   * Registers an editor-owned block processor until replacement, disposal, or manager destruction.
    *
-   * Document and panel commands use the same registrations. Reusing an ID
-   * replaces its active processor. The document manager owns final cleanup.
-   *
-   * @param processor - Named step whose priority determines its execution order.
-   * @returns An idempotent disposer for this registration.
+   * @param processor - Named transformation and its ordering priority.
+   * @returns Idempotent disposer that releases this exact registration.
    * @throws If the processor ID is empty.
    */
   registerProcessor(processor: BlockProcessor): () => void {
-    const dispose = this.pipe.register(processor);
-    this.processorDisposers.add(dispose);
-    return () => {
-      if (this.processorDisposers.delete(dispose)) {
-        dispose();
+    const id = processor.id;
+    this.processors.get(id)?.();
+    const unregister = this.pipe.register(processor);
+    const dispose = releaseAfterCall(() => {
+      if (this.processors.get(id) === dispose) {
+        this.processors.delete(id);
       }
-    };
+      unregister();
+    });
+    this.processors.set(id, dispose);
+    return dispose;
   }
 
   /**
@@ -899,8 +901,8 @@ export class BlockManager<
     this.subscriptions.forEach((unsubscribe) => unsubscribe());
     this.subscriptions.clear();
     if (this.ownsProcessors) {
-      this.processorDisposers.forEach((dispose) => dispose());
-      this.processorDisposers.clear();
+      this.processors.forEach((dispose) => dispose());
+      this.processors.clear();
     }
   }
 
