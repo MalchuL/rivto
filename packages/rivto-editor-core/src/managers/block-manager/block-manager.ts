@@ -49,7 +49,7 @@ export interface BlockManagerEditor extends DocumentCommandsEditor {
     prepare(candidate?: BlockListProps): BlockListProps;
   };
 }
-import { releaseAfterCall } from "../../utils/release-after-call";
+import { releaseAfterCall } from "@chulane/rivto-utils";
 
 /**
  * Owns typed editor block operations.

@@ -23,7 +23,7 @@ export interface ElementManagerEditor extends DocumentCommandsEditor {
   /** Type-specific validation for element data. */
   readonly elementRegistry: ElementPropertyRegistry;
 }
-import { releaseAfterCall } from "../../utils/release-after-call";
+import { releaseAfterCall } from "@chulane/rivto-utils";
 
 /** Public typed manager for generic first-class canvas elements. */
 export class ElementManager<

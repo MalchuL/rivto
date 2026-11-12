@@ -1,5 +1,5 @@
 import type { BlockFactory } from "../block-factories";
-import { Listeners } from "@chulane/rivto-utils";
+import { Listeners, releaseAfterCall } from "@chulane/rivto-utils";
 import { PAGE_SELECTION_BINDINGS } from "../surfaces/page/page-selection-extension";
 import { PageNavigationController } from "../surfaces/page/page-navigation-controller";
 import { PanelBlockContextMenuManager } from "./managers/block-context-menu/panel-block-context-menu-manager";
@@ -24,7 +24,6 @@ import { PanelEventManager } from "./managers/events/panel-event-manager";
 import { PanelKeyboardManager } from "./managers/keyboard/panel-keyboard-manager";
 import { PanelSelectionManager } from "./managers/selection/panel-selection-manager";
 import { PanelSlashCommandManager } from "./managers/slash/panel-slash-command-manager";
-import { releaseAfterCall } from "../utils/release-after-call";
 import type { PanelOptions, PanelSnapshot, ReactPanelApi } from "./types";
 import { isReactPanelApi } from "./is-react-panel-api";
 
