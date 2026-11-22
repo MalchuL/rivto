@@ -80,6 +80,59 @@ for (const dense of [false, true]) {
 }
 
 for (const mode of ["block", "edgeless"]) {
+  test(`Enter adds a child to a structurally selected empty Bento in ${mode}`, async ({ page }) => {
+    await page.goto("/?test_features=1");
+    await page.evaluate((view) => {
+      const editor = window.__rivtoDemo.editor;
+      const board = editor.blocks.getBlocks().find((block) => block.type === "bento")!;
+      editor.load({
+        ...editor.dump(),
+        blocks: [{ ...board, children: [] }],
+        elements: [],
+        rootElementIds: [],
+      });
+      if (view === "edgeless") {
+        editor.elements.insertElement({
+          type: "block",
+          zIndex: 0,
+          frame: { x: 20, y: 20, width: 800, height: 600 },
+          props: { startBlockId: board.id, endBlockId: board.id },
+        });
+      }
+    }, mode);
+    if (mode === "edgeless") {
+      await page.locator('[data-editor-mode="edgeless"]').click();
+    }
+    const board = page.locator('[data-block-type="bento"]');
+    await board.locator(".block-handle").click({ button: "right" });
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await board.locator("xpath=ancestor::*[@data-rivto-surface][1]").focus();
+    await page.keyboard.press("Enter");
+    await expect(board.locator(BENTO_ITEMS_SELECTOR)).toHaveCount(1);
+  });
+}
+
+/**
+ * Drags one Bento edge handle by a horizontal pixel delta.
+ *
+ * @param page - Browser page owning the editor.
+ * @param handle - Left or right resize separator.
+ * @param dx - Horizontal movement in CSS pixels; positive is rightward.
+ * @returns After pointer release.
+ */
+async function dragResizeHandle(page: Page, handle: Locator, dx: number): Promise<void> {
+  await handle.hover();
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 8 });
+  await page.mouse.up();
+}
+
+for (const mode of ["block", "edgeless"]) {
   test(`Bento editing and layout in ${mode}`, async ({ page }) => {
     await page.goto("/?test_features=1");
     await page.evaluate((mode) => {

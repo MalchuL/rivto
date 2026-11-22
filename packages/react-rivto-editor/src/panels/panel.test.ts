@@ -2,7 +2,7 @@ import { edgelessPreset } from "../extensions/edgeless";
 import { ReactPanel } from "./react-panel";
 import { outdentBlocks, createTestCoreEditor, createTestReactEditor } from "../test-utils";
 
-import { ChildrenPanel } from "@chulane/rivto";
+import { ChildrenPanel, EmbeddingPanel } from "@chulane/rivto";
 import { PanelElements } from "@chulane/rivto";
 
 const groupInput = { type: "group", frame: { x: 0, y: 0, width: 100, height: 100 }, zIndex: 0 };

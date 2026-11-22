@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { firstKeyboardTarget, focusSelectionCaret } from "../../managers";
+import { useMemo } from "react";
+import type { DocumentModel } from "@chulane/document-model";
+import type { PanelAPI } from "@chulane/rivto";
 import type {
   BlockContextMenuContext,
   BlockContextMenuEntry,
@@ -148,6 +151,7 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
     (listener) => registry.subscribe(listener),
     () => registry.revision,
   );
+  useMenuUpdates(context.reactPanel.editor.getDocument(), context.reactPanel.blocks);
   return (
     <DropdownMenu
       open
@@ -193,6 +197,95 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/**
+ * Refreshes a mounted menu when its borrowed document or panel collection changes.
+ *
+ * A local revision avoids traversing selected blocks and advances on subscription
+ * so an update between render and subscription cannot leave the menu stale.
+ * Both subscriptions are removed when the menu unmounts or its inputs change.
+ *
+ * @param document - Borrowed document publishing local and remote updates.
+ * @param blocks - Invoking panel's structural collection and its change subscription.
+ * @returns Schedules menu rendering after document or panel collection updates.
+ * @throws If a subscription cannot be established.
+ */
+function useMenuUpdates(
+  document: Pick<DocumentModel, "subscribe">,
+  blocks: Pick<PanelAPI["blocks"], "subscribeStructure">,
+): void {
+  const source = useMemo(() => {
+    let revision = 0;
+    return {
+      /**
+       * Observes both sources and advances the local snapshot for each update.
+       *
+       * @param listener - Callback asking React to read the new revision.
+       * @returns Disposer releasing the document and block subscriptions.
+       * @throws If either subscription cannot be established.
+       */
+      subscribe(listener: () => void) {
+        const notify = () => {
+          revision += 1;
+          listener();
+        };
+        const release = subscribeMenuUpdates(document, blocks, notify);
+        revision += 1;
+        return release;
+      },
+      /**
+       * Reads the current local document-update revision.
+       *
+       * @returns Revision captured by the current mounted menu.
+       */
+      getSnapshot() {
+        return revision;
+      },
+    };
+  }, [document, blocks]);
+  useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
+}
+
+/**
+ * Observes document and panel changes for one open menu.
+ *
+ * @param document - Document change stream borrowed by the menu.
+ * @param blocks - Panel collection change stream borrowed by the menu.
+ * @param listener - Callback notified by either stream.
+ * @returns Disposer that attempts both releases.
+ * @throws If setup or cleanup fails, including errors from either source.
+ */
+function subscribeMenuUpdates(
+  document: Pick<DocumentModel, "subscribe">,
+  blocks: Pick<PanelAPI["blocks"], "subscribeStructure">,
+  listener: () => void,
+): () => void {
+  const releaseDocument = document.subscribe(listener);
+  let releaseBlocks: () => void;
+  try {
+    releaseBlocks = blocks.subscribeStructure(listener);
+  } catch (error) {
+    try {
+      releaseDocument();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Menu subscription setup failed");
+    }
+    throw error;
+  }
+  return () => {
+    const errors: unknown[] = [];
+    for (const release of [releaseBlocks, releaseDocument]) {
+      try {
+        release();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) {
+      throw new AggregateError(errors, "Menu subscription cleanup failed");
+    }
+  };
 }
 
 /**
