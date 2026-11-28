@@ -1282,3 +1282,86 @@ for (const repeat of [0, 200]) {
     await expect(block).toHaveAttribute("data-block-selected", "true");
   });
 }
+
+for (const release of ["outside", "after returning", "outside with missed pointerup"] as const) {
+  test(`Page HTML selection releases the pointer ${release}`, async ({ page }) => {
+    if (release === "outside with missed pointerup") {
+      // Model a release delivered to another window. The browser still updates buttons.
+      await page.addInitScript(() => {
+        window.addEventListener("pointerup", (event) => event.stopImmediatePropagation(), {
+          capture: true,
+          once: true,
+        });
+      });
+    }
+    await page.goto("/");
+    const id = await page.evaluate(() => {
+      const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
+      editor.load({ ...editor.dump(), blocks: [], elements: [], rootElementIds: [] });
+      const block = editor.blocks.insertBlock({
+        type: "html",
+        content:
+          '<div data-rivto-drag-handle style="height:32px"></div><button onclick="this.textContent=\'Clicked\'">Click</button>',
+      });
+      editor.blocks.insertBlock(
+        { id: "outside-sibling", type: "paragraph", content: "Neighbor" },
+        editor.blocks.getInsertionDestinationAfter(block.id),
+      );
+      return block.id;
+    });
+    const block = page.locator(`[data-block-id="${id}"]`);
+    const handle = block.locator("[data-html-editor-pointer]");
+    await handle.scrollIntoViewIfNeeded();
+    await handle.hover();
+    const neighbor = page.locator('[data-block-id="outside-sibling"]');
+    const target = (await neighbor.locator("[data-block-content]").boundingBox())!;
+    const root = block.locator("xpath=ancestor::*[@data-rivto-block-editor][1]");
+    await page.mouse.down();
+    await page.mouse.move(target.x + 10, target.y + 8, { steps: 4 });
+    await expect(neighbor).toHaveAttribute("data-block-selected", "true");
+    await page.mouse.move(-40, target.y + 8);
+    if (release === "after returning") {
+      await page.mouse.move(target.x + 10, target.y + 8);
+      await expect(root).toHaveAttribute("data-rivto-pointer-active", "");
+    }
+    await page.mouse.up();
+    await page.mouse.move(target.x + 15, target.y + 8);
+    await expect(root).not.toHaveAttribute("data-rivto-pointer-active", "");
+    const button = block.frameLocator("iframe").getByRole("button");
+    await button.click();
+    await expect(button).toHaveText("Clicked");
+  });
+}
+
+for (const releaseOutside of [false, true]) {
+  test(`canvas HTML drag leaving the viewport releases ${releaseOutside ? "outside" : "after returning"}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.locator('[data-editor-mode="edgeless"]').click();
+    await panToHtmlElement(page, "clock");
+    const host = await htmlSample(page, "clock", "element");
+    const handle = host.locator("[data-html-editor-pointer]").first();
+    await handle.hover();
+    const box = (await handle.boundingBox())!;
+    const id = (await host.getAttribute("data-edgeless-object-id"))!;
+    const originalX = await readElementX(page, id);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y);
+    await page.mouse.move(page.viewportSize()!.width + 40, y);
+    if (!releaseOutside) {
+      await page.mouse.move(x + 60, y);
+    }
+    expect(await readElementX(page, id)).toBe(originalX);
+    await page.mouse.up();
+    await page.mouse.move(x + 65, y);
+    await expect.poll(() => readElementX(page, id)).toBeGreaterThan(originalX!);
+    const committed = await readElementX(page, id);
+    await page.mouse.move(x + 90, y);
+    expect(await readElementX(page, id)).toBe(committed);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(() => readElementX(page, id)).toBe(originalX);
+  });
+}

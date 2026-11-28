@@ -485,6 +485,38 @@ export class EdgelessTransformController {
     disposers.push(
       reactPanel.events.register(
         {
+          id: "edgeless.transform.missed-release",
+          type: "mousemove",
+          target: "window",
+          capture: true,
+          mode: "edgeless",
+        },
+        ({ raw }) => {
+          const active = this.start;
+          if (
+            active?.pointer?.type !== "mouse" ||
+            this.reactPanel !== reactPanel ||
+            (raw.buttons & 1) !== 0
+          ) {
+            return false;
+          }
+          // Moveable otherwise previews a hover as a drag. Firefox may send a
+          // buttonless move outside the viewport before the physical release.
+          raw.stopImmediatePropagation();
+          if (active.root.ownerDocument.elementFromPoint(raw.clientX, raw.clientY)) {
+            try {
+              this.finish(true);
+            } finally {
+              active.stopMoveable?.();
+            }
+          }
+          return true;
+        },
+      ),
+    );
+    disposers.push(
+      reactPanel.events.register(
+        {
           id: "edgeless.transform.touch-start",
           type: "touchstart",
           capture: true,
@@ -1255,7 +1287,7 @@ export class EdgelessTransformController {
       root,
       kind,
       stopMoveable: controls.stop,
-      pointer: { target: event.target, id: event.pointerId },
+      pointer: { target: event.target, id: event.pointerId, type: event.pointerType },
       dx: 0,
       dy: 0,
       ids,

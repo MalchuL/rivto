@@ -744,11 +744,18 @@ export class BlockPointerSelection {
     root,
   }: BlockInputEvent<"pointermove">): BlockInputResult => {
     const active = this.pointer;
-    if (
-      !active ||
-      event.pointerId !== this.pointerId ||
-      Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 3
-    ) {
+    if (!active || active.sourceLifetime || event.pointerId !== this.pointerId) {
+      return "continue";
+    }
+    // The release may have gone to another window. Preserve the last held position.
+    if ((event.buttons & 1) === 0) {
+      // Firefox also sends a buttonless move outside the viewport on exit.
+      if (root.ownerDocument.elementFromPoint(event.clientX, event.clientY)) {
+        this.stop();
+      }
+      return "continue";
+    }
+    if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 3) {
       return "continue";
     }
     this.latestPointer = {

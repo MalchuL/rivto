@@ -21,7 +21,7 @@ export interface TransformStart {
   previewGeometry?: ElementGeometry;
   stopMoveable?: () => void;
   /** Pointer captured by a move started on an object, if any. */
-  readonly pointer?: { readonly target: Element; readonly id: number };
+  readonly pointer?: { readonly target: Element; readonly id: number; readonly type: string };
   dx: number;
   dy: number;
   readonly ids: string[];
