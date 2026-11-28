@@ -1,8 +1,6 @@
-import { useCallback, type ReactNode } from "react";
-import { ChildrenPanel } from "@chulane/rivto";
-import { ReactPanelProvider } from "../../panels/react-panel-provider";
+import type { ReactNode } from "react";
+import { EditorPanel } from "../../panels/editor-panel/editor-panel";
 import { useReactPanel } from "../../hooks";
-import type { ReactEditorApi } from "../../editor/types";
 import { SurfaceBoundary } from "../../surfaces/surface";
 
 /** Side-block collection and its extension-owned presentation. */
@@ -23,14 +21,10 @@ export interface SideBlockEditorProps {
  */
 export function SideBlockEditor({ rootBlockId, children }: SideBlockEditorProps) {
   const host = useReactPanel();
-  const createPanel = useCallback(
-    (editor: ReactEditorApi) => new ChildrenPanel(editor, { rootBlockId }),
-    [rootBlockId],
-  );
   return (
-    <ReactPanelProvider editor={host.editor} rootBlockId={rootBlockId} createPanel={createPanel}>
+    <EditorPanel editor={host.editor} rootBlockId={rootBlockId}>
       <SideBlockEditorRoot>{children}</SideBlockEditorRoot>
-    </ReactPanelProvider>
+    </EditorPanel>
   );
 }
 
