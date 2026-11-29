@@ -30,6 +30,7 @@ export {
 export { BlockEditorNode } from "./editor/blocks/block-editor-node";
 export { BlockEditorController, type BlockEditorOptions } from "./editor/block-editor-controller";
 export { useBlockNode } from "./presentation/hooks/use-block-node";
+export { useBlockViewState } from "./presentation/hooks/use-block-view-state";
 export { useBlockEditorController } from "./presentation/hooks/use-block-editor-controller";
 
 export { BlockView, type BlockViewProps } from "./presentation/components/block-layout/block-view";

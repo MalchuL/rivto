@@ -3,6 +3,14 @@ import type { ReactEditorApi } from "../../editor/types";
 import type { RegistrationOwner } from "../extensions/types";
 import type { ElementTypesApi, ReactElementRegistration } from "./types";
 import { RevisionStore } from "../../internal-store";
+import { releaseResources } from "../../utils/release-resources";
+
+/** Registration capabilities borrowed for a canvas element type and its integrations. */
+interface ElementTypeRegistrationEditor {
+  readonly elementRegistry: Pick<ReactEditorApi["elementRegistry"], "register">;
+  readonly edgelessToolbar: Pick<ReactEditorApi["edgelessToolbar"], "registerTool">;
+  readonly clipboard: Pick<ReactEditorApi["clipboard"], "registerElementConverter">;
+}
 
 /**
  * Installs document definitions and React presentation as one disposable registration.
@@ -18,11 +26,11 @@ export class ElementTypeManager implements ElementTypesApi {
   /**
    * Creates a registry whose subscriptions and registrations follow the extension owner.
    *
-   * @param editor - Shared document and clipboard infrastructure.
+   * @param editor - Shared definition, creation tool, and clipboard registration capabilities.
    * @param owner - Extension lifecycle and destruction guard.
    */
   constructor(
-    private readonly editor: ReactEditorApi,
+    private readonly editor: ElementTypeRegistrationEditor,
     private readonly owner: RegistrationOwner,
   ) {
     owner.registerCleanup(() => this.store.clear());
@@ -38,7 +46,7 @@ export class ElementTypeManager implements ElementTypesApi {
    * @param registration - Definition and presentation for a unique type.
    * @returns Idempotent disposer, also owned by the extension lifecycle.
    * @throws If the owner is inactive, the type conflicts, or installation fails;
-   * completed parts are rolled back on installation failure.
+   * completed parts are rolled back on installation or publication failure.
    */
   register(registration: ReactElementRegistration): () => void {
     this.owner.assertActive();
@@ -47,50 +55,25 @@ export class ElementTypeManager implements ElementTypesApi {
       throw new Error(`Element renderer ${type} is already registered`);
     }
     const disposers: Array<() => void> = [];
+    let dispose: () => void;
     try {
-      disposers.push(
-        this.editor.elementRegistry.register({
-          ...registration.definition,
-          ...(registration.behavior?.resize ? { resize: registration.behavior.resize } : {}),
-        }),
-      );
-      if (registration.creation) {
-        const creation = registration.creation;
-        disposers.push(
-          this.editor.edgelessToolbar.registerTool({
-            id: `element:${type}`,
-            title: creation.title,
-            icon: creation.icon,
-            group: creation.group,
-            order: creation.order,
-            createTool: (options) =>
-              new EdgelessCreationTool({
-                ...options,
-                type,
-                create: () => creation.create(options.reactPanel),
-              }),
-          }),
+      this.registerParts(registration, disposers);
+      dispose = this.owner.registerCleanup(() => {
+        if (this.entries.get(type) !== registration) {
+          return;
+        }
+        this.entries.delete(type);
+        releaseResources(
+          [...disposers.reverse(), () => this.store.changed()],
+          "Element registration cleanup failed",
         );
-      }
-      if (registration.clipboard) {
-        disposers.push(
-          this.editor.clipboard.registerElementConverter(type, registration.clipboard),
-        );
-      }
+      });
     } catch (error) {
-      disposers.reverse().forEach((dispose) => dispose());
+      releaseResources(disposers.reverse(), "Element registration cleanup failed", [error]);
       throw error;
     }
     this.entries.set(type, registration);
-    this.store.changed();
-    return this.owner.registerCleanup(() => {
-      if (this.entries.get(type) !== registration) {
-        return;
-      }
-      this.entries.delete(type);
-      disposers.reverse().forEach((dispose) => dispose());
-      this.store.changed();
-    });
+    return this.store.publishRegistration(dispose, "Element type publication and rollback failed");
   }
   /**
    * Looks up the installed React registration without copying it.
@@ -126,5 +109,49 @@ export class ElementTypeManager implements ElementTypesApi {
    */
   get revision(): number {
     return this.store.revision;
+  }
+
+  /**
+   * Installs a type's model definition and optional toolbar and clipboard contributions.
+   *
+   * The caller retains each disposer as soon as its contribution has been registered.
+   *
+   * @param registration - Definition and optional behavior and integrations.
+   * @param disposers - Owner's list to record successful registrations in acquisition order.
+   * @returns After registering the definition and requested contributions.
+   * @throws If a delegated registry rejects its contribution.
+   */
+  private registerParts(
+    registration: ReactElementRegistration,
+    disposers: Array<() => void>,
+  ): void {
+    const { definition, behavior, creation, clipboard } = registration;
+    const type = definition.type;
+    disposers.push(
+      this.editor.elementRegistry.register({
+        ...definition,
+        ...(behavior?.resize ? { resize: behavior.resize } : {}),
+      }),
+    );
+    if (creation) {
+      disposers.push(
+        this.editor.edgelessToolbar.registerTool({
+          id: `element:${type}`,
+          title: creation.title,
+          icon: creation.icon,
+          group: creation.group,
+          order: creation.order,
+          createTool: (options) =>
+            new EdgelessCreationTool({
+              ...options,
+              type,
+              create: () => creation.create(options.reactPanel),
+            }),
+        }),
+      );
+    }
+    if (clipboard) {
+      disposers.push(this.editor.clipboard.registerElementConverter(type, clipboard));
+    }
   }
 }

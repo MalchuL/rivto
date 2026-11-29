@@ -64,6 +64,14 @@ children in the canonical hierarchy, never in a parallel list of IDs in props,
 React state, or plugin data. Persist meaningful layout preferences such as widths
 and divider visibility as block props; keep temporary interaction state local.
 
+Use the block editor's in-memory store for container view state only as a last
+resort when a transient per-container value must survive layout remounts and
+local state, derived values, and existing owners cannot meet that requirement.
+Explain the need and ask the user for explicit approval before adding a use of
+the store. Wait for that approval before wiring up `useBlockViewState(containerId)`.
+Follow the [block view state guidance](../rivto-blocks/SKILL.md#choose-an-owner-for-temporary-view-state)
+for the hook contract and lifetime.
+
 Register through `reactEditor.blockTypes.register({ definition, render, layout,
 behavior, slashCommand })` in a `ReactEditorExtension.setup`:
 

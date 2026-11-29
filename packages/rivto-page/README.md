@@ -70,6 +70,15 @@ This is a TypeScript boundary, not a runtime access restriction.
 concrete cached nodes for teardown; snapshots, commands, and object identities are
 unchanged.
 
+Call `const [state, setState] = useBlockViewState(blockId)` in a renderer to read
+and update transient state for that block. The hook starts with an empty readonly
+object when state is absent. Each update replaces the whole object and notifies
+subscribers for that block. Use
+`setState(previous => ({ ...previous, expanded: true }))` to preserve other
+fields, or `setState({})` to clear the state. State survives view unmounts within
+the same editor and is cleared on block removal or editor destruction. Separate
+editors keep independent state even when they share an adapter and block ID.
+
 `editor.slots.register()` and `editor.renderers.register(type, { content?, layout? })` accept plain contributions
 and return independent, idempotent disposers. Renderers remain implemented by the
 host and can be added/removed dynamically. Duplicate nonempty renderer types are

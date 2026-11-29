@@ -12,6 +12,7 @@ import { BlockRendererRegistry } from "../presentation/renderers/block-renderer-
 import type { BlockEditorAdapter } from "../adapter/types";
 import type { BlockEditorNodeApi } from "./blocks/block-editor-node-api";
 import { BlockEditorNode } from "./blocks/block-editor-node";
+import { ViewStateStore } from "@chulane/rivto-utils";
 
 /** Identity token for one mounted root, independent of later attachments. */
 interface BlockEditorAttachment {
@@ -34,6 +35,8 @@ export class BlockEditorController implements BlockEditorApi {
   readonly regions = new BlockLayoutRegions();
   /** Borrowed data access and host selection; this editor never destroys the adapter. */
   readonly adapter: BlockEditorAdapter;
+  /** Transient data retained for living blocks independently of DOM attachment. */
+  readonly viewState: ViewStateStore;
   /** Feature setup and cleanup ownership, independent of view attachment. */
   readonly extensions: BlockEditorExtensions;
   /** Editor-owned presentation contributions with stable registration identities. */
@@ -78,6 +81,25 @@ export class BlockEditorController implements BlockEditorApi {
    */
   constructor({ adapter, fallbackRenderer }: BlockEditorOptions) {
     this.adapter = adapter;
+    const { blocks } = adapter;
+    /**
+     * Reads adapter membership without projecting a node when supported.
+     *
+     * @param id - Candidate block identity in the adapter's readable scope.
+     * @returns Whether the block is available to this editor.
+     * @throws Propagates host read failures.
+     */
+    const hasBlock = (id: string) => blocks.hasBlock?.(id) ?? blocks.getBlockNode(id) !== undefined;
+    this.viewState = new ViewStateStore(hasBlock, (id, remove) => {
+      if (blocks.subscribeBlockRemoval) {
+        return blocks.subscribeBlockRemoval(id, remove);
+      }
+      return blocks.subscribeBlockNode(id, () => {
+        if (!hasBlock(id)) {
+          remove();
+        }
+      });
+    });
     this.extensions = new BlockEditorExtensions(this);
     this.slots = new BlockSlotRegistry(this.extensions);
     this.renderers = new BlockRendererRegistry(this.extensions, fallbackRenderer);
@@ -173,12 +195,13 @@ export class BlockEditorController implements BlockEditorApi {
   }
 
   /**
-   * Permanently detaches this editor and releases extensions, registrations, and nodes.
+   * Permanently detaches this editor and releases extensions, registrations, nodes, and view state.
    *
-   * @returns Attachment and node cache are cleared and later attach/getNode calls are
-   * rejected; every cleanup is attempted and repeated destruction is safe. The
-   * host adapter and document are not destroyed. Unmount the view before ending
-   * the editing session; React owns removal of rendered DOM.
+   * @returns Attachment, node cache, and transient block values are cleared and
+   * later attach/getNode calls are rejected; every cleanup is attempted and
+   * repeated destruction is safe. The host adapter and document are not
+   * destroyed. Unmount the view before ending the editing session; React owns
+   * removal of rendered DOM.
    * @throws If called during extension setup, or AggregateError when cleanups fail.
    */
   destroy(): void {
@@ -194,15 +217,12 @@ export class BlockEditorController implements BlockEditorApi {
       errors.push(error);
     }
     this.attachment = undefined;
-    try {
-      this.keyboard.destroy();
-    } catch (error) {
-      errors.push(error);
-    }
-    try {
-      this.extensions.destroy();
-    } catch (error) {
-      errors.push(error);
+    for (const resource of [this.keyboard, this.extensions, this.viewState]) {
+      try {
+        resource.destroy();
+      } catch (error) {
+        errors.push(error);
+      }
     }
     for (const reference of this.nodes.values()) {
       try {

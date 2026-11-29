@@ -40,6 +40,7 @@ export class BlockContextMenuRegistry {
    * @returns An idempotent disposer also owned by the active extension lifecycle.
    * @throws If the owner is inactive, ID or title is blank, the required executor
    * or renderer is missing, the entry parents itself, or its ID is already registered.
+   * Rolls back a failed publication and preserves both failures if rollback throws.
    */
   register(entry: BlockContextMenuEntry): () => void {
     const extensions = this.owner;
@@ -63,7 +64,6 @@ export class BlockContextMenuRegistry {
       throw new Error(`Block context menu entry ${entry.id} is already registered`);
     }
     this.entries.set(entry.id, entry);
-    this.store.changed();
     /**
      * Holds the cleanup identity captured by the registration callback.
      *
@@ -82,7 +82,10 @@ export class BlockContextMenuRegistry {
       this.store.changed();
     });
     this.registrations.set(entry.id, dispose);
-    return dispose;
+    return this.store.publishRegistration(
+      dispose,
+      "Block context menu publication and rollback failed",
+    );
   }
 
   /**

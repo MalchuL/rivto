@@ -83,7 +83,13 @@ export interface SurfacesApi {
     position: BlockSlotPosition,
     props: BlockSlotProps,
   ): readonly ComponentType<BlockSlotProps>[];
-  /** Registers one ordered first-class element slot contribution. */
+  /**
+   * Registers one ordered first-class element slot contribution.
+   *
+   * @param registration - Component, anchor, ordering, and optional filters.
+   * @returns Idempotent disposer removing this exact contribution.
+   * @throws If the owner is inactive, the slot is invalid, or publication fails and the slot is rolled back.
+   */
   registerElementSlot(registration: ElementSlotRegistration): () => void;
   /** Resolves matching element-slot components from nearest to farthest. */
   getElementSlots(

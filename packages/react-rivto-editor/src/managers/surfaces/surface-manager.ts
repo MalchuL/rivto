@@ -200,20 +200,7 @@ export class SurfaceManager implements SurfacesApi {
       this.blockSlots.splice(index, 1);
       this.store.changed();
     });
-    try {
-      this.store.changed();
-    } catch (error) {
-      try {
-        dispose();
-      } catch (cleanupError) {
-        throw new AggregateError(
-          [error, cleanupError],
-          "Block slot publication and rollback failed",
-        );
-      }
-      throw error;
-    }
-    return dispose;
+    return this.store.publishRegistration(dispose, "Block slot publication and rollback failed");
   }
 
   /**
@@ -247,14 +234,14 @@ export class SurfaceManager implements SurfacesApi {
    *
    * @param registration - Component, anchor, ordering, and optional filters.
    * @returns Idempotent disposer removing this exact contribution.
+   * @throws If the owner is inactive, the slot is invalid, or publication fails and the slot is rolled back.
    */
   registerElementSlot(registration: ElementSlotRegistration): () => void {
     this.validateSlotRegistration(registration.position, registration.priority, SLOT_POSITION_SET);
     const entry = { ...registration, id: this.nextSlotId++ };
     this.elementSlots.push(entry);
     this.elementSlots.sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0));
-    this.store.changed();
-    return this.registrations.registerCleanup(() => {
+    const dispose = this.registrations.registerCleanup(() => {
       const index = this.elementSlots.indexOf(entry);
       if (index < 0) {
         return;
@@ -262,6 +249,7 @@ export class SurfaceManager implements SurfacesApi {
       this.elementSlots.splice(index, 1);
       this.store.changed();
     });
+    return this.store.publishRegistration(dispose, "Element slot publication and rollback failed");
   }
 
   /**

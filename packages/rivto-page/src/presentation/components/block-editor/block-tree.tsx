@@ -122,7 +122,15 @@ function BlockTreeContent({ blockIds, virtualization }: BlockTreeContentProps) {
     },
     [controller, revision, blockIds, windowing],
   );
+  // Seed the first enabled range before the virtualizer reattaches its observers,
+  // so visible roots retain their mounted renderers when toggling windowing.
+  const initialRect = useMemo(() => {
+    const view = windowing ? host.current?.ownerDocument.defaultView : undefined;
+    return view ? { width: view.innerWidth, height: view.innerHeight } : undefined;
+  }, [windowing]);
   const virtualizer = useWindowVirtualizer({
+    enabled: windowing,
+    initialRect,
     count: blockIds.length,
     estimateSize: (index) => estimatedRootSizes.current.get(blockIds[index]!) ?? estimate,
     getItemKey: (index) => blockIds[index]!,

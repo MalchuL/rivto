@@ -1,3 +1,4 @@
+import { ViewStateStore } from "@chulane/rivto-utils";
 import { elementBounds, intersects, sameRect } from "../utils/geometry";
 import { Store, type CanvasSnapshot } from "../utils/store";
 import type {
@@ -26,6 +27,8 @@ export class Canvas {
     this.snappingStore;
 
   private readonly elementById = new Map<string, CanvasElement>();
+  /** Transient element values retained independently of viewport visibility. */
+  readonly viewState = new ViewStateStore((id) => this.elementById.has(id));
   private readonly elementListStore = new Store<readonly CanvasElement[]>([]);
   readonly elements: CanvasSnapshot<readonly CanvasElement[]> = this.elementListStore;
   private readonly bounds = new Map<string, Rect>();
@@ -132,30 +135,26 @@ export class Canvas {
    * @param removed - IDs to remove before applying replacements.
    * @returns Element stores and visibility reflect the batch.
    * @throws If any supplied geometry is invalid; validation precedes mutation.
+   * View state subscriber failures propagate after the scene batch is applied.
    */
   updateElements(updates: readonly CanvasElement[], removed: readonly string[] = []): void {
     for (const element of updates) {
       this.validate(element);
     }
-    const active = this.transformStore.get();
-    if (
-      active &&
-      !this.committing &&
-      active.changes.some(
-        ({ id }) =>
-          removed.includes(id) ||
-          updates.some((next) => next.id === id && this.geometryChanged(next)),
-      )
-    ) {
-      this.cancelTransform();
-    }
+    this.cancelTransformForSceneUpdate(updates, removed);
     let changed = false;
+    const viewStateErrors: unknown[] = [];
     for (const id of removed) {
       if (this.elementById.delete(id)) {
         changed = true;
         this.paintOrderDirty = true;
       }
       this.bounds.delete(id);
+      try {
+        this.viewState.remove(id);
+      } catch (error) {
+        viewStateErrors.push(error);
+      }
       this.elementStores.get(id)?.set(undefined);
     }
     for (const next of updates) {
@@ -174,12 +173,14 @@ export class Canvas {
         .get(next.id)
         ?.set(preview && !this.committing ? { ...next, ...preview } : next);
     }
-    if (!changed) {
-      return;
+    if (changed) {
+      this.elementListStore.set([...this.elementById.values()]);
+      this.setSelection(this.selectionStore.get().filter((id) => this.elementById.has(id)));
+      this.refreshVisible();
     }
-    this.elementListStore.set([...this.elementById.values()]);
-    this.setSelection(this.selectionStore.get().filter((id) => this.elementById.has(id)));
-    this.refreshVisible();
+    if (viewStateErrors.length > 0) {
+      throw new AggregateError(viewStateErrors, "Canvas view state removal failed");
+    }
   }
 
   /**
@@ -476,6 +477,7 @@ export class Canvas {
     try {
       this.cancelTransform();
     } finally {
+      this.viewState.destroy();
       this.pins.clear();
       for (const store of this.elementStores.values()) {
         store.clear();
@@ -486,6 +488,34 @@ export class Canvas {
       this.visibleStore.clear();
       this.selectionStore.clear();
       this.transformStore.clear();
+    }
+  }
+
+  /**
+   * Cancels the active preview when the source changes a participant's geometry or removes it.
+   *
+   * Source updates during the commit callback are accepted as the gesture result.
+   *
+   * @param updates - Validated source replacements in the scene batch.
+   * @param removed - IDs the scene batch removes.
+   * @returns A conflicting preview has been released, if present.
+   * @throws If the consumer's transform cancellation callback fails.
+   */
+  private cancelTransformForSceneUpdate(
+    updates: readonly CanvasElement[],
+    removed: readonly string[],
+  ): void {
+    const active = this.transformStore.get();
+    if (
+      active &&
+      !this.committing &&
+      active.changes.some(
+        ({ id }) =>
+          removed.includes(id) ||
+          updates.some((next) => next.id === id && this.geometryChanged(next)),
+      )
+    ) {
+      this.cancelTransform();
     }
   }
 
@@ -641,4 +671,4 @@ export class Canvas {
 }
 
 /** Borrowed scene operations; only the owning application may dispose the concrete Canvas. */
-export type CanvasApi = Omit<Canvas, "dispose">;
+export type CanvasApi = Omit<Canvas, "dispose" | "viewState">;

@@ -1,3 +1,4 @@
+import { resolveEdgelessPointerSelection } from "./edgeless-pointer-target";
 import { CanvasViewport } from "@chulane/rivto-edgeless/browser";
 import { flushSync } from "react-dom";
 import { useReactPanel } from "../../hooks/editor/use-react-panel";
@@ -23,7 +24,7 @@ import type { ConnectorOverlayNode, ElementTransformPreview, TransformStart } fr
  */
 import type { EditorElementFrame } from "@chulane/rivto";
 import { elementContainsBlock } from "../../elements/block-element-projection";
-import { BUILTIN_KEYMAP, KEYBOARD_BINDING_IDS } from "../../managers";
+import { BUILTIN_KEYMAP, isSelectionTogglePress, KEYBOARD_BINDING_IDS } from "../../managers";
 import { getEdgelessRuntime } from "../built-ins/selection/edgeless-runtime";
 import {
   attachedConnectorsForTransform,
@@ -156,6 +157,9 @@ export class EdgelessTransformController {
   ): () => void {
     this.controls.set(reactPanel, controls);
     return () => {
+      if (this.controls.get(reactPanel) !== controls) {
+        return;
+      }
       this.finishControls(reactPanel, false);
       this.controls.delete(reactPanel);
     };
@@ -484,6 +488,38 @@ export class EdgelessTransformController {
     disposers.push(
       reactPanel.events.register(
         {
+          id: "edgeless.transform.missed-release",
+          type: "mousemove",
+          target: "window",
+          capture: true,
+          mode: "edgeless",
+        },
+        ({ raw }) => {
+          const active = this.start;
+          if (
+            active?.pointer?.type !== "mouse" ||
+            this.reactPanel !== reactPanel ||
+            (raw.buttons & 1) !== 0
+          ) {
+            return false;
+          }
+          // Moveable otherwise previews a hover as a drag. Firefox may send a
+          // buttonless move outside the viewport before the physical release.
+          raw.stopImmediatePropagation();
+          if (active.root.ownerDocument.elementFromPoint(raw.clientX, raw.clientY)) {
+            try {
+              this.finish(true);
+            } finally {
+              active.stopMoveable?.();
+            }
+          }
+          return true;
+        },
+      ),
+    );
+    disposers.push(
+      reactPanel.events.register(
+        {
           id: "edgeless.transform.touch-start",
           type: "touchstart",
           capture: true,
@@ -506,7 +542,10 @@ export class EdgelessTransformController {
           target: "window",
           mode: "edgeless",
         },
-        () => this.finish(false),
+        ({ raw }) => {
+          const pointer = this.start?.pointer;
+          return (!pointer || pointer.id === raw.pointerId) && this.finish(false);
+        },
       ),
     );
     disposers.push(
@@ -1022,6 +1061,7 @@ export class EdgelessTransformController {
    * @param commit - Whether to commit the gesture; false cancels without creating or updating document entities.
    * @param eventDetail - Native click count; defaults to one and prevents drill-out during double clicks.
    * @returns Whether a gesture was committed, cancelled, or used to return selection to its group.
+   * @throws If releasing an active pointer capture or committing geometry fails.
    */
   private finish = (commit: boolean, eventDetail = 1): boolean => {
     const active = this.start;
@@ -1041,6 +1081,9 @@ export class EdgelessTransformController {
     }
     this.clearPreview(!commit);
     this.start = null;
+    if (active.pointer?.target.hasPointerCapture(active.pointer.id)) {
+      active.pointer.target.releasePointerCapture(active.pointer.id);
+    }
     this.releaseCanvasPins?.();
     this.releaseCanvasPins = undefined;
     if (!commit) {
@@ -1115,7 +1158,19 @@ export class EdgelessTransformController {
     return true;
   };
 
-  /** Resolves click/drill-in selection and starts a permitted object move. */
+  /**
+   * Resolves click or group selection and starts a permitted object move.
+   *
+   * The original hit target captures the pointer so movement continues across
+   * iframes while ordinary click targeting remains on that element.
+   *
+   * @param context - Panel-scoped pointer event and mounted surface.
+   * @param context.raw - Native pointer event on the canvas object.
+   * @param context.root - Mounted canvas viewport.
+   * @param context.reactPanel - Panel owning selection and element operations.
+   * @returns Whether this controller claimed the gesture.
+   * @throws If pointer capture or the delegated selection and geometry operations fail.
+   */
   private onPointerDown = ({
     raw: event,
     root,
@@ -1138,16 +1193,15 @@ export class EdgelessTransformController {
     }
     this.reactPanel = reactPanel;
     const childId = id;
-    const parent = this.parentId(id);
     const current = this.selection.get().items;
-    const primary = event.ctrlKey || event.metaKey;
+    const togglesSelection = isSelectionTogglePress(reactPanel.keyboard, event);
     /**
      * AFFiNE-style progressive group selection (single clicks only).
      *
      * Purpose: let users enter a group one level at a time, then edit children,
      * without double-click stack-cycling (which stole dblclick from text/sticky edit).
      *
-     * Flow when the hit target is a grouped child and Ctrl/Cmd is not held:
+     * Flow when the hit target is a grouped child and the selection modifier is not held:
      * 1. Outside drill-in → select the parent group (first click targets the group).
      * 2. Group or a sibling already selected → drill into / switch to this child.
      * 3. This child already selected → keep it for drag/resize; click-without-drag
@@ -1156,25 +1210,21 @@ export class EdgelessTransformController {
      * Moveable handles target the concrete selection through beginControls;
      * they do not enter this pointer-based group selection path.
      */
+    const selectedId = current.length === 1 ? current[0] : undefined;
+    const pointerSelection = resolveEdgelessPointerSelection(
+      childId,
+      current,
+      togglesSelection,
+      (item) => this.parentId(item),
+    );
+    id = pointerSelection.id;
+    const parentId = pointerSelection.parentId;
     let returnToGroup: string | undefined;
-    if (parent && !primary) {
-      const selectedId = current.length === 1 ? current[0] : undefined;
-      const inActiveGroup = Boolean(
-        selectedId && (selectedId === parent || this.parentId(selectedId) === parent),
-      );
-      if (selectedId === childId) {
-        // Purpose: allow drag on the drilled child; non-label shapes bounce back to group on click.
-        id = childId;
-        const kind = this.elements.getElementNode(childId)?.type;
-        if (!this.reactEditor.elementTypes.get(kind ?? "")?.behavior?.editableLabel) {
-          returnToGroup = parent;
-        }
-      } else if (inActiveGroup) {
-        // Purpose: second click (or sibling click) enters/switches the child under the active group.
-        id = childId;
-      } else {
-        // Purpose: first click on any grouped child selects the group shell first.
-        id = parent;
+    if (parentId && !togglesSelection && selectedId === childId) {
+      // Purpose: allow drag on the drilled child; non-label shapes bounce back to group on click.
+      const kind = this.elements.getElementNode(childId)?.type;
+      if (!this.reactEditor.elementTypes.get(kind ?? "")?.behavior?.editableLabel) {
+        returnToGroup = parentId;
       }
     }
     const hitBlock = event.target.closest<HTMLElement>(BLOCK_SELECTOR);
@@ -1197,20 +1247,19 @@ export class EdgelessTransformController {
       return false;
     }
     event.stopPropagation();
-    const selected = current.includes(id);
-    if (primary) {
-      // Primary toggles membership only — never start a move (that wiped multi-select
+    if (togglesSelection) {
+      // The modifier toggles membership without starting a move (that wiped multi-select
       // when adding a shape to an existing group selection for nested grouping).
       // Preserve canvas focus for clipboard shortcuts; this click does not start Moveable.
       event.preventDefault();
       root.focus({ preventScroll: true });
-      this.selection.set(selected ? current.filter((item) => item !== id) : [...current, id]);
+      this.selection.set(pointerSelection.items);
       return true;
     }
-    if (!selected) {
-      this.selection.set([id]);
+    if (pointerSelection.items !== current) {
+      this.selection.set(pointerSelection.items);
     }
-    const ids = selected ? [...current] : [id];
+    const ids = [...pointerSelection.items];
     const frames = new Map<string, EditorElementFrame>();
     ids.forEach((item) => {
       const frame = this.transformFrame(item);
@@ -1242,7 +1291,8 @@ export class EdgelessTransformController {
     this.start = {
       root,
       kind,
-      stopMoveable: controls.stop,
+      stopMoveable: () => controls.stop(),
+      pointer: { target: event.target, id: event.pointerId, type: event.pointerType },
       dx: 0,
       dy: 0,
       ids,
@@ -1256,6 +1306,8 @@ export class EdgelessTransformController {
     root.focus({ preventScroll: true });
     this.lockGeometry(root, ids);
     controls.prepareDrag(this.getMoveTargets(reactPanel, root, ids));
+    // Keep Moveable's mouse events in this document while crossing an iframe.
+    event.target.setPointerCapture(event.pointerId);
     return true;
   };
   /** Includes ancestor groups whose derived bounds change when a child moves. */

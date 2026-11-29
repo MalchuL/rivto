@@ -12,6 +12,7 @@ interface PageBlockHost {
   readonly blocks: Pick<
     PanelAPI["blocks"],
     | "getBlockNode"
+    | "hasBlock"
     | "getRootIds"
     | "subscribeRootIds"
     | "subscribeBlockNode"
@@ -21,7 +22,7 @@ interface PageBlockHost {
   readonly document: {
     readonly blocks: Pick<
       PanelAPI["document"]["blocks"],
-      "getBlockNode" | "getParentId" | "subscribeBlockNode"
+      "getBlockNode" | "getParentId" | "hasBlock" | "subscribeBlockNode"
     >;
     readonly blockListProps: Pick<PanelAPI["document"]["blockListProps"], "prepare">;
   };
@@ -95,6 +96,22 @@ export class PageBlocks implements BlockEditorBlocks {
    */
   subscribeBlockIds(listener: () => void): () => void {
     return this.panel.blocks.subscribeRootIds(listener);
+  }
+
+  /**
+   * Checks readable panel membership without building a Page node snapshot.
+   *
+   * The hidden root remains readable through the canonical document, as it
+   * supplies child destinations for the panel.
+   *
+   * @param blockId - Candidate block identity.
+   * @returns Whether the block belongs to the readable scope or is its live hidden root.
+   */
+  hasBlock(blockId: string): boolean {
+    if (blockId === this.panel.rootBlockId) {
+      return this.panel.document.blocks.hasBlock(blockId);
+    }
+    return this.panel.blocks.hasBlock(blockId);
   }
 
   /**
@@ -190,6 +207,25 @@ export class PageBlocks implements BlockEditorBlocks {
         throw new AggregateError(errors, "Page node subscription cleanup failed");
       }
     };
+  }
+
+  /**
+   * Observes deletion in the canonical document independently of Page scope.
+   *
+   * The document invalidates every removed node, including descendants of a
+   * deleted subtree. Moving a block between scopes leaves its record in place.
+   *
+   * @param blockId - Identity to observe even when its renderer has unmounted.
+   * @param listener - Callback invoked after the canonical node is deleted.
+   * @returns Disposer releasing the addressed document subscription.
+   */
+  subscribeBlockRemoval(blockId: string, listener: () => void): () => void {
+    const blocks = this.panel.document.blocks;
+    return blocks.subscribeBlockNode(blockId, () => {
+      if (!blocks.hasBlock(blockId)) {
+        listener();
+      }
+    });
   }
 
   /**

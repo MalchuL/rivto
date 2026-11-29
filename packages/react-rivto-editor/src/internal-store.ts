@@ -33,6 +33,31 @@ export class RevisionStore {
   }
 
   /**
+   * Announces a registration after its disposer has been secured.
+   *
+   * A failed notification rolls the registration back immediately, even when
+   * the caller is outside an extension's setup. Rollback may notify listeners again.
+   *
+   * @param dispose - Idempotent release of the registration being announced.
+   * @param errorMessage - Message for the aggregate if publication and rollback both fail.
+   * @returns The disposer for the published registration.
+   * @throws The publication error, or both failures if rollback also throws.
+   */
+  publishRegistration(dispose: () => void, errorMessage: string): () => void {
+    try {
+      this.changed();
+    } catch (error) {
+      try {
+        dispose();
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], errorMessage);
+      }
+      throw error;
+    }
+    return dispose;
+  }
+
+  /**
    * Removes all revision listeners without resetting the revision.
    */
   clear(): void {

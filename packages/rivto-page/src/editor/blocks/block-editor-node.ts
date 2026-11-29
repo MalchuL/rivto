@@ -7,9 +7,12 @@ import type {
   BlockListType,
 } from "../../adapter/types";
 
+/** Reads and writes the snapshot of a single host node. */
+type BlockNodeSource = Pick<BlockEditorBlocks, "getBlockNode" | "updateBlockNode">;
+
 /** Stable ID-bound access to live host snapshots, commands, and addressed subscriptions. */
 export class BlockEditorNode implements BlockEditorNodeApi {
-  private blocks: BlockEditorBlocks | undefined;
+  private blocks: BlockNodeSource | undefined;
 
   /**
    * Binds a node to a host source without reading, copying data, or subscribing.
@@ -23,7 +26,7 @@ export class BlockEditorNode implements BlockEditorNodeApi {
    */
   constructor(
     readonly id: string,
-    blocks: BlockEditorBlocks,
+    blocks: BlockNodeSource,
     private subscribeToBlock: ((id: string, listener: () => void) => () => void) | undefined,
   ) {
     this.blocks = blocks;

@@ -1,5 +1,7 @@
 const jestApi = (import.meta as ImportMeta & { jest: typeof jest }).jest;
 import { ChildrenPanel, createStructuralSelection } from "@chulane/rivto";
+import { YjsDoc } from "@chulane/crdt-doc";
+import { DocumentModelImpl } from "@chulane/document-model";
 import { ReactPanel } from "../../panels/react-panel";
 import { createTestCoreEditor, createTestReactEditor } from "../../test-utils";
 import { PageBlocks } from "./page-blocks";
@@ -122,15 +124,82 @@ it("keeps hidden panel boundaries distinct from real document roots", async () =
   const outside = core.blocks.insertBlock({ type: "paragraph" });
   const scope = new ReactPanel(owner.editor, new ChildrenPanel(core, { rootBlockId: parent.id }));
   const blocks = new PageBlocks(scope, owner.editor.blockBehaviors);
+  const childId = parent.children[0]!.id;
+  const state = scope.page.viewState;
+  const childrenVisible = jestApi.spyOn(owner.editor.blockBehaviors, "childrenVisible");
+  state.set(parent.id, { width: 700 });
+  state.set(childId, { width: 500 });
+  state.set(outside.id, { width: 600 });
+  expect(state.get(parent.id)).toEqual({ width: 700 });
+  expect(state.get(childId)).toEqual({ width: 500 });
+  expect(state.get(outside.id)).toEqual({});
+  expect(childrenVisible).not.toHaveBeenCalled();
+  childrenVisible.mockRestore();
   expect(blocks.getRootIds()).toBeUndefined();
   expect(blocks.getBlockIds()).toEqual([parent.children[0]!.id]);
   expect(blocks.getParentId(parent.children[0]!.id)).toBe(parent.id);
   expect(blocks.getBlockNode(parent.id)?.childIds).toEqual(blocks.getBlockIds());
   expect(blocks.getBlockNode(outside.id)).toBeUndefined();
   expect(() => blocks.updateBlockNode(parent.id, { checked: true })).toThrow();
+  core.blocks.moveBlock(childId, outside.id, "inside");
+  expect(blocks.getBlockNode(childId)).toBeUndefined();
+  expect(state.get(childId)).toEqual({ width: 500 });
+  core.blocks.removeBlock(outside.id);
+  expect(state.get(childId)).toEqual({});
   scope.destroy();
+  expect(state.get(parent.id)).toEqual({});
   owner.editor.destroy();
   core.destroy();
+});
+
+it("clears unmounted subtree state and releases its subscriptions on a remote CRDT deletion", async () => {
+  const localDoc = new YjsDoc("view-state");
+  const remoteDoc = new YjsDoc("view-state");
+  const local = await createTestCoreEditor({ document: new DocumentModelImpl(localDoc) });
+  const remote = await createTestCoreEditor({ document: new DocumentModelImpl(remoteDoc) });
+  const panel = createTestReactEditor({ editor: local });
+  try {
+    const root = local.blocks.insertBlock({
+      type: "paragraph",
+      children: [{ type: "paragraph", children: [{ type: "paragraph" }] }],
+    });
+    const child = root.children[0]!;
+    const grandchild = child.children[0]!;
+    const neighbor = local.blocks.insertBlock({ type: "paragraph" });
+    remoteDoc.applySnapshot(localDoc.getSnapshot());
+    expect(panel.page.getRoot()).toBeNull();
+    const released = jestApi.fn();
+    const subscribe = local.blocks.subscribeBlockNode.bind(local.blocks);
+    jestApi.spyOn(local.blocks, "subscribeBlockNode").mockImplementation((id, listener) => {
+      const release = subscribe(id, listener);
+      return () => {
+        release();
+        released(id);
+      };
+    });
+    const { viewState } = panel.page;
+    for (const node of [root, child, grandchild, neighbor]) {
+      viewState.set(node.id, { width: 500 });
+    }
+    remote.history.clear();
+    remote.blocks.removeBlock(root.id);
+    localDoc.applySnapshot(remoteDoc.getSnapshot());
+    for (const node of [root, child, grandchild]) {
+      expect(local.blocks.hasBlock(node.id)).toBe(false);
+      expect(viewState.get(node.id)).toEqual({});
+      expect(released).toHaveBeenCalledWith(node.id);
+    }
+    expect(released).toHaveBeenCalledTimes(3);
+    expect(viewState.get(neighbor.id)).toEqual({ width: 500 });
+    remote.history.undo();
+    localDoc.applySnapshot(remoteDoc.getSnapshot());
+    expect(local.blocks.getParentId(grandchild.id)).toBe(child.id);
+    expect(viewState.get(grandchild.id)).toEqual({});
+  } finally {
+    panel.editor.destroy();
+    await local.destroy();
+    await remote.destroy();
+  }
 });
 
 it("prevalidates decorations and removes optional fields in one undo batch", async () => {

@@ -6,6 +6,7 @@ import type { BlockEditorAdapter } from "../adapter/types";
 import type { BlockRendererRegistry } from "../presentation/renderers/block-renderer-registry";
 import type { BlockSlotRegistry } from "../presentation/slots/block-slot-registry";
 import type { BlockEditorNodeApi } from "./blocks/block-editor-node-api";
+import type { ViewStateStore } from "@chulane/rivto-utils";
 import type { BlockDropTargetsApi } from "./drag-and-drop/types";
 import type { BlockEditorEventsApi } from "./events/block-editor-events";
 import type { BlockEditorExtensionsApi } from "./extensions/types";
@@ -20,6 +21,8 @@ export interface BlockEditorApi {
   readonly pointer: Pick<BlockPointerOwnership, "acquire">;
   /** Host-owned data access and addressed subscriptions. */
   readonly adapter: BlockEditorAdapter;
+  /** Transient block data that survives view unmounts within this editor. */
+  readonly viewState: Pick<ViewStateStore, "get" | "set" | "subscribe">;
   /** Feature registration and explicit resource cleanup without manager teardown. */
   readonly extensions: BlockEditorExtensionsApi;
   /** Editor-owned slot contributions and their independent subscriptions. */

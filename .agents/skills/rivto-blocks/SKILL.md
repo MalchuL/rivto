@@ -186,6 +186,28 @@ of authored descendants belong to the container workflow. Add clipboard conversi
 when a custom/contentless block needs meaningful portable text or structured formats;
 do not replace the editor's canonical structured-copy behavior.
 
+## Choose an owner for temporary view state
+
+Use local React state or refs for values that can reset on unmount. For shared
+values, first check whether they can be derived from an existing source or kept
+by an existing owner whose lifetime covers the feature. Keep document settings
+in validated block props and write them through the block manager.
+
+Use the block editor's in-memory store only as a last resort for transient
+per-block values that must survive remounts within the same editor, such as
+virtualization, when those simpler options are insufficient. Before adding a
+use of the store, explain what value needs to survive, why the existing owners
+are insufficient, and ask the user for explicit approval. Wait for approval
+before wiring up the store. Continue work that does not depend on that decision.
+
+With approval, use `useBlockViewState(blockId)` from `@chulane/rivto-page` in a
+renderer under `BlockEditorScope`. Use a functional update to preserve fields
+owned by other features. State is local to one block editor and is cleared on
+block deletion or editor destruction. See the
+[Page hook contract](../../../packages/rivto-page/README.md) and
+[HTML block size hook](../../../packages/react-rivto-editor/src/extensions/html-surface/block/use-html-block-size.ts)
+for an example of retaining a measurement across remounts.
+
 ## Keep containment inside content
 
 Put `content-visibility: auto` on renderer-owned content, never the shared shell,
@@ -226,3 +248,14 @@ Do not weaken a failing body assertion into a block-edge assertion or repair one
 container's renderer when the same primitive fails elsewhere. New renderers should
 inherit the verified behavior without another drag handler, pointer callback,
 container-type check or duplicate selection tree.
+
+## Interactive controls
+
+Native controls must receive their own click: mark editor controls with
+`editorControlProps`, honor `defaultPrevented` when selection claims a gesture,
+and avoid suppressing clicks merely because a drag might have occurred. Keep
+selection and pointer handling with the shared owner; test ordinary clicks,
+modifier selection, dragging, and keyboard activation on the rendered surface.
+
+For HTML/CSS/JavaScript blocks and other iframe-based content, also read
+[rivto-html-extensions](../rivto-html-extensions/SKILL.md).

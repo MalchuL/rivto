@@ -106,6 +106,19 @@ host's double-click editing state (`editing`, `setEditing`, `focusPointRef`). In
 buttons and inputs should use `data-edgeless-ui="true"` and stop pointer propagation
 so editing a control does not begin a canvas drag.
 
+For local state that should survive viewport culling, call
+`const [state, setState] = useElementViewState(element.id)` inside the renderer.
+Import the hook from `@chulane/rivto-edgeless/react`. The state is a readonly
+record with unknown field values, and an element with no stored state reads as an
+empty object. The setter replaces the whole record and updates React subscribers
+for that element without writing to document history. Use
+`setState(previous => ({ ...previous, expanded: true }))` to preserve other
+fields, or `setState({})` to clear the record. Each canvas clears state when an
+element leaves its scene or the canvas is disposed. A disconnected canvas keeps
+its last scene. On reconnection it clears state for IDs absent from the refreshed
+source. Detached placement previews do not store state. Keep the setter within
+the surface and store only values that need no separate disposal.
+
 The `properties` component explicitly declares which fields are editable. Document
 validation and defaults belong in `definition`; they do not automatically generate
 controls. The component supplies only the sidebar contents:

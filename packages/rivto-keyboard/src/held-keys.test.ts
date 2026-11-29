@@ -21,3 +21,14 @@ it("supports ordinary held keys without consuming their events", () => {
   held.update(new KeyboardEvent("keyup", { key: "a", code: "KeyA" }));
   expect(binding.matches(held)).toBe(false);
 });
+
+it("matches isolated pointer samples exactly without assuming omitted keys are held", () => {
+  const binding = new HeldKeyBinding(["Shift+Alt"]);
+  expect(binding.matches(new HeldKeys({ shiftKey: true, altKey: true }))).toBe(true);
+  expect(binding.matches(new HeldKeys({ altKey: true }))).toBe(false);
+  expect(binding.matches(new HeldKeys({ shiftKey: true, altKey: true, ctrlKey: true }))).toBe(
+    false,
+  );
+  expect(new HeldKeyBinding([]).matches(new HeldKeys({ ctrlKey: true }))).toBe(false);
+  expect(new HeldKeyBinding(["a"]).matches(new HeldKeys({}))).toBe(false);
+});

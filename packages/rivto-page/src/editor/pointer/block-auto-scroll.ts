@@ -36,7 +36,7 @@ export class BlockAutoScroll {
    * The session repeats frames while scrolling can advance under the held pointer.
    *
    * @param point - Latest viewport coordinates in CSS pixels.
-   * @param hit - Optional current, uncaptured native event target. When supplied,
+   * @param hit - Optional element under the pointer at the supplied coordinates. When supplied,
    * an in-bounds pointer without a scrollable edge schedules no hit-test frame.
    * @returns The next frame will use the latest coordinates when a window exists.
    */
@@ -94,7 +94,7 @@ export class BlockAutoScroll {
    * This check only avoids idle work. Active frames still hit-test afresh so scrolling,
    * clipping and changing layouts cannot retain an obsolete target.
    *
-   * @param hit - Connected element from the latest uncaptured pointer input.
+   * @param hit - Connected element under the pointer at the latest input coordinates.
    * @param point - Viewport pointer coordinates in CSS pixels.
    * @returns Whether an ancestor or page can advance on either axis at this point.
    */

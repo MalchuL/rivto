@@ -1,8 +1,8 @@
 import { BlockAutoScroll } from "../pointer/block-auto-scroll";
-import type { BlockInputResult } from "../events/block-input-event";
+import { captureBlockPointer } from "../pointer/capture-block-pointer";
 import type { HeldKeyBinding } from "@chulane/rivto-keyboard";
 import type { BlockEditorApi } from "../block-editor-api";
-import type { BlockInputEvent } from "../events/block-input-event";
+import type { BlockInputEvent, BlockInputResult } from "../events/block-input-event";
 import type { BlockSelectionPosition as EditorPosition, BlockSelectionSnapshot } from "./types";
 import { BlockDOMSelection, type DOMSelectionPoint } from "./block-dom-selection";
 import { BlockSelectionRanges } from "./block-selection-ranges";
@@ -47,6 +47,7 @@ interface PointerSelection {
   selection?: BlockSelectionSnapshot;
   wholeBlocks: boolean;
 }
+
 /** Latest client coordinates and captured binding evaluated against live keys. */
 interface PointerSelectionCoordinates {
   readonly x: number;
@@ -160,6 +161,25 @@ export class BlockPointerSelection {
           (event) => {
             if (event.raw.pointerId === this.pointerId) {
               this.cancel();
+            }
+          },
+        );
+        events.observe(
+          "selection.lost-capture",
+          {
+            type: "lostpointercapture",
+            target: "window",
+            capture: true,
+            priority: BLOCK_SELECTION_INPUT_PRIORITY,
+          },
+          ({ raw }) => {
+            if (this.pointer && raw.pointerId === this.pointerId) {
+              // Finish on implicit button release even when Page missed pointerup.
+              if ((raw.buttons & 1) === 0) {
+                this.stop();
+              } else {
+                this.cancel();
+              }
             }
           },
         );
@@ -322,9 +342,12 @@ export class BlockPointerSelection {
 
   /**
    * Resolves and publishes the moving endpoint at current pointer coordinates.
+   *
+   * Keeps the current whole-block range in gaps after the drag has reached a block.
+   *
    * @param active - Gesture retaining the fixed endpoint.
    * @param current - Latest viewport coordinates and selection modifiers.
-   * @returns Whether the pointer currently identifies a selectable endpoint.
+   * @returns Whether the gesture updated or kept its selection at this point.
    */
   private updatePointerSelection = (
     active: PointerSelection,
@@ -332,6 +355,11 @@ export class BlockPointerSelection {
   ): boolean => {
     const root = active.root;
     const pointedBlockId = this.dom.readBlockIdAtPoint(root, current.x, current.y);
+    // Caret hit-testing in a gap can fall back to the drag's starting block,
+    // clearing the whole-block highlight until the pointer reaches another block.
+    if (!pointedBlockId && active.wholeBlocks && active.selection && !current.exact) {
+      return true;
+    }
     const head = active.anchor
       ? this.dom.readDOMSelectionPoint(root, current.x, current.y)
       : undefined;
@@ -443,12 +471,13 @@ export class BlockPointerSelection {
    */
   private stop = (): false => {
     this.stopAutoScroll();
-    this.releasePointer?.();
+    const releasePointer = this.releasePointer;
     this.releasePointer = undefined;
     this.latestPointer = undefined;
     const completed = this.pointer;
     const root = completed?.root;
     this.pointer = null;
+    releasePointer?.();
     if (
       !root ||
       !completed?.selection ||
@@ -566,7 +595,7 @@ export class BlockPointerSelection {
       crossBlock: false,
       wholeBlocks: false,
     };
-    this.releasePointer = this.editor.pointer.acquire();
+    this.releasePointer = captureBlockPointer(this.editor.pointer, target, raw);
     if (!this.releasePointer) {
       return "continue";
     }
@@ -654,11 +683,18 @@ export class BlockPointerSelection {
     root,
   }: BlockInputEvent<"pointermove">): BlockInputResult => {
     const active = this.pointer;
-    if (
-      !active ||
-      event.pointerId !== this.pointerId ||
-      Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 3
-    ) {
+    if (!active || event.pointerId !== this.pointerId) {
+      return "continue";
+    }
+    // The release may have gone to another window. Preserve the last held position.
+    if ((event.buttons & 1) === 0) {
+      // Firefox also sends a buttonless move outside the viewport on exit.
+      if (root.ownerDocument.elementFromPoint(event.clientX, event.clientY)) {
+        this.stop();
+      }
+      return "continue";
+    }
+    if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 3) {
       return "continue";
     }
     this.latestPointer = {
@@ -729,7 +765,7 @@ export class BlockPointerSelection {
    */
   private cancel = (): void => {
     this.stopAutoScroll();
-    this.releasePointer?.();
+    const releasePointer = this.releasePointer;
     this.releasePointer = undefined;
     if (this.releaseTimer !== undefined) {
       this.timerView?.clearTimeout(this.releaseTimer);
@@ -742,6 +778,7 @@ export class BlockPointerSelection {
     this.latestPointer = undefined;
     this.ownsCrossBlockSelection = false;
     this.suppressClickBlockId = undefined;
+    releasePointer?.();
   };
 
   /**

@@ -1,3 +1,4 @@
+import { isSelectionTogglePress } from "../../managers/keyboard/selection";
 import { CanvasMarquee, CanvasViewport } from "@chulane/rivto-edgeless/browser";
 import type { ReactPanelApi } from "../../panels/types";
 import type { EdgelessSelectionRuntime } from "../built-ins/selection/edgeless-runtime";
@@ -13,6 +14,7 @@ const RECTANGLE_CLASS = "edgeless-selection-rectangle";
 export class EdgelessSelectionController {
   readonly marquee: CanvasMarquee;
   private readonly releases: Array<() => void> = [];
+  private pointerId: number | undefined;
 
   /**
    * Creates one host-styled marquee for this mounted occurrence.
@@ -22,11 +24,13 @@ export class EdgelessSelectionController {
    *
    * @param root - Fixed mounted viewport receiving input.
    * @param elements - Borrowed group records, read once when a marquee crosses slop.
+   * @param keyboard - Effective selection bindings for the occurrence.
    * @param selection - Canonical host selection reads and writes, without teardown access.
    */
   constructor(
     private readonly root: HTMLElement,
     private readonly elements: Pick<ReactPanelApi["elements"], "getElementNodes">,
+    private readonly keyboard: Pick<ReactPanelApi["keyboard"], "list">,
     private readonly selection: Pick<EdgelessSelectionRuntime, "get" | "set" | "clear">,
   ) {
     const rectangle = root.ownerDocument.createElement("div");
@@ -95,10 +99,16 @@ export class EdgelessSelectionController {
         this.releases.push(
           events.register(
             { id: `edgeless.selection.${type}`, type, target: "window", mode: "edgeless" },
-            this.marquee.stop,
+            ({ raw }) => (raw.pointerId === this.pointerId ? this.stop() : false),
           ),
         );
       }
+      this.releases.push(
+        events.register(
+          { id: "edgeless.selection.lost-pointer", type: "lostpointercapture", mode: "edgeless" },
+          ({ raw }) => (raw.pointerId === this.pointerId ? this.stop() : false),
+        ),
+      );
       return () => this.destroy();
     } catch (error) {
       try {
@@ -118,7 +128,11 @@ export class EdgelessSelectionController {
    */
   destroy(): void {
     const errors: unknown[] = [];
-    for (const release of [...this.releases.splice(0).reverse(), () => this.marquee.destroy()]) {
+    for (const release of [
+      ...this.releases.splice(0).reverse(),
+      () => this.stop(),
+      () => this.marquee.destroy(),
+    ]) {
       try {
         release();
       } catch (error) {
@@ -131,6 +145,25 @@ export class EdgelessSelectionController {
   }
 
   /**
+   * Ends the marquee and releases its pointer when the gesture or surface ends.
+   *
+   * @returns False so subsequent event handlers may receive the event.
+   * @throws If the browser cannot release an active pointer capture.
+   */
+  stop(): false {
+    const pointerId = this.pointerId;
+    this.pointerId = undefined;
+    try {
+      if (pointerId !== undefined && this.root.hasPointerCapture(pointerId)) {
+        this.root.releasePointerCapture(pointerId);
+      }
+    } finally {
+      this.marquee.stop();
+    }
+    return false;
+  }
+
+  /**
    * Selects host objects or begins a marquee when empty canvas admits the pointer.
    *
    * @param event - Native primary-button sample before block content handles it.
@@ -139,7 +172,7 @@ export class EdgelessSelectionController {
   private start(event: PointerEvent): boolean {
     const target = event.target;
     const root = this.root;
-    if (event.button !== 0 || !(target instanceof Element)) {
+    if (this.pointerId !== undefined || event.button !== 0 || !(target instanceof Element)) {
       return false;
     }
     if (
@@ -151,51 +184,62 @@ export class EdgelessSelectionController {
     }
     const card = target.closest<HTMLElement>(ROOT_SELECTOR);
     const objectId = target.closest<HTMLElement>(OBJECT_SELECTOR)?.dataset.edgelessObjectId;
-    const primary = event.ctrlKey || event.metaKey;
+    const togglesSelection = isSelectionTogglePress(this.keyboard, event);
     if (objectId && !card) {
-      this.selectObject(objectId, primary);
+      this.selectObject(objectId, togglesSelection);
       root.ownerDocument.getSelection()?.removeAllRanges();
-      if (primary) {
+      if (togglesSelection) {
         event.stopPropagation();
       }
-      return primary;
+      return togglesSelection;
     }
     if (card) {
-      return this.selectCard(card, target, primary);
+      return this.selectCard(card, target, togglesSelection);
     }
     if (target.closest("[data-edgeless-ui], .edgeless-drawing-capture[data-active]")) {
       return false;
     }
     root.focus({ preventScroll: true });
-    if (!primary) {
+    if (!togglesSelection) {
       this.selection.clear();
     }
-    this.marquee.start(event.clientX, event.clientY, primary ? this.selection.get().items : []);
+    // Capture keeps canvas input alive when the pointer crosses an iframe.
+    this.root.setPointerCapture(event.pointerId);
+    this.pointerId = event.pointerId;
+    this.marquee.start(
+      event.clientX,
+      event.clientY,
+      togglesSelection ? this.selection.get().items : [],
+    );
     return true;
   }
 
   /**
-   * Forwards admitted pointer movement while reserving active pan gestures for the camera.
+   * Forwards movement from the captured pointer while reserving active pan gestures for the camera.
    *
    * @param event - Window pointer sample in client coordinates.
    * @returns Whether the marquee consumed this sample.
    */
   private move(event: PointerEvent): boolean {
-    return this.root.dataset.panning !== "true" && this.marquee.move(event.clientX, event.clientY);
+    return (
+      event.pointerId === this.pointerId &&
+      this.root.dataset.panning !== "true" &&
+      this.marquee.move(event.clientX, event.clientY)
+    );
   }
 
   /**
-   * Toggles an object with Primary or retains an existing multi-object selection.
+   * Toggles an object with the configured modifier or retains an existing multi-object selection.
    *
    * @param id - Projected object selected by the host hit.
-   * @param primary - Whether the additive selection modifier is held.
+   * @param togglesSelection - Whether the additive selection modifier is held.
    * @returns The canonical object selection reflects the click.
    */
-  private selectObject(id: string, primary: boolean): void {
+  private selectObject(id: string, togglesSelection: boolean): void {
     const current = this.selection.get().items;
     const exists = current.includes(id);
     let next = current;
-    if (primary) {
+    if (togglesSelection) {
       next = exists ? current.filter((item) => item !== id) : [...current, id];
     } else if (!exists) {
       next = [id];
@@ -208,17 +252,17 @@ export class EdgelessSelectionController {
    *
    * @param card - Mounted root card that owns the hit.
    * @param target - Original pointer target used to identify editable content.
-   * @param primary - Whether to toggle the card instead of replacing selection.
+   * @param togglesSelection - Whether to toggle the card instead of replacing selection.
    * @returns Whether the card background consumed the click.
    */
-  private selectCard(card: HTMLElement, target: Element, primary: boolean): boolean {
+  private selectCard(card: HTMLElement, target: Element, togglesSelection: boolean): boolean {
     if (this.isInteractive(target)) {
       return false;
     }
     const id = card.dataset.edgelessRoot;
     if (id) {
-      this.selectObject(id, primary);
-      if (primary) {
+      this.selectObject(id, togglesSelection);
+      if (togglesSelection) {
         this.root.ownerDocument.getSelection()?.removeAllRanges();
       }
     } else {
@@ -229,7 +273,7 @@ export class EdgelessSelectionController {
   }
 
   /**
-   * Returns true for controls that retain their normal interaction without Primary.
+   * Identifies controls that retain their normal interaction even with the selection modifier held.
    *
    * @param target - Event target under the pointer.
    * @returns True when the target is editable content or a marked control.
