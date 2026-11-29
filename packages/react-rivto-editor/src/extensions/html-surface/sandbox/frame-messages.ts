@@ -27,7 +27,8 @@ import {
  *
  * - Widget commands ({@link HtmlWidgetCommand}): pointer presses and writes.
  * - `ready`: the bridge has started; sent once per page load with the private port.
- * - `resize`: the page's content height, for auto-sized Page blocks.
+ * - `resize`: the page's content height and the viewport width used to check
+ *   whether the measurement still matches the editor layout. Both are in CSS pixels.
  * - `editor-pointer-regions`: areas where a press should reach the editor for
  *   Page block selection or Edgeless element selection and movement.
  * - `unsafe-request`: an Unsafe HTML widget calls `rivto.panel` / `rivto.reactEditor`.
@@ -36,7 +37,7 @@ import {
 export type HtmlFrameMessage =
   | HtmlWidgetCommand
   | { readonly kind: "ready" }
-  | { readonly kind: "resize"; readonly height: number }
+  | { readonly kind: "resize"; readonly width: number; readonly height: number }
   | {
       readonly kind: "editor-pointer-regions";
       readonly regions: readonly HtmlEditorPointerRegion[];
@@ -124,8 +125,12 @@ export function parseFrameMessage(
     case "unsafe-denied":
       return { kind: message.kind };
     case "resize":
-      return typeof message.height === "number" && Number.isFinite(message.height)
-        ? { kind: "resize", height: message.height }
+      return typeof message.width === "number" &&
+        Number.isFinite(message.width) &&
+        message.width > 0 &&
+        typeof message.height === "number" &&
+        Number.isFinite(message.height)
+        ? { kind: "resize", width: message.width, height: message.height }
         : undefined;
     case "editor-pointer-regions":
       return parseEditorPointerRegions(message.regions, maxEditorPointerRegions);

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { HtmlFrame } from "../frame/html-frame";
+import type { UseHtmlFrameOptions } from "../frame/use-html-frame";
 import { useHtmlWidgetContext } from "../frame/use-html-widget-context";
 import { parseWidgetProps } from "../model/widget-props";
 import type { HtmlNodeData } from "../types";
@@ -75,24 +76,51 @@ export function useDraftPreview(
     <section aria-label="HTML preview" className="html-draft-preview">
       {error && <p role="alert">Preview paused. Enter a valid JSON object in Props.</p>}
       {accepted && snapshot && (
-        <div
-          style={
-            node.kind === "element"
-              ? { width: node.frame.width, height: node.frame.height }
-              : undefined
-          }
-        >
-          <HtmlFrame
-            source={accepted.html}
-            node={snapshot}
-            context={context}
-            limits={limits}
-            fit={node.kind === "element" ? "fill" : "auto"}
-            interactive={false}
-          />
-        </div>
+        <HtmlDraftPreviewFrame
+          source={accepted.html}
+          node={snapshot}
+          context={context}
+          limits={limits}
+        />
       )}
     </section>
+  );
+}
+
+/**
+ * Renders a draft at its element dimensions or at a locally measured block height.
+ *
+ * A block draft retains its own height while its preview iframe is mounted.
+ * Keeping the measurement in this component lets the preview reuse its height
+ * while updated HTML loads and discard it when the preview closes. The live
+ * HTML block keeps its own measured height in the block editor's view state.
+ *
+ * @param props - Draft iframe inputs.
+ * @param props.source - Accepted draft HTML.
+ * @param props.node - Detached draft snapshot, including element geometry when present.
+ * @param props.context - Preview presentation sent to the draft iframe.
+ * @param props.limits - Frame limits for this installation.
+ * @returns A non-interactive iframe sized for the draft.
+ */
+function HtmlDraftPreviewFrame(
+  props: Pick<UseHtmlFrameOptions, "source" | "node" | "context" | "limits">,
+) {
+  const [height, setHeight] = useState<number>();
+  const { node } = props;
+  return (
+    <div
+      style={
+        node.kind === "element" ? { width: node.frame.width, height: node.frame.height } : undefined
+      }
+    >
+      <HtmlFrame
+        {...props}
+        fit={node.kind === "element" ? "fill" : "auto"}
+        height={height}
+        onSizeMeasured={(size) => setHeight(size.height)}
+        interactive={false}
+      />
+    </div>
   );
 }
 

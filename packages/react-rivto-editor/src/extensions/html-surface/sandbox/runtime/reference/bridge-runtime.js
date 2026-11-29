@@ -130,22 +130,37 @@
   }, true);
 
 
-  /** Sends the body's full height to the editor. */
+  var lastWidth, lastHeight, heightObserver;
+  /**
+   * Sends the body's full height and the viewport width it was measured at.
+   *
+   * @returns The height report has been sent if the measurable layout changed.
+   */
   function reportHeight() {
     var body = document.body;
-    if (body) {
-      send({ kind: "resize", height: Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().bottom)) });
-    }
+    var width = window.innerWidth;
+    if (!body || width <= 0) { return; }
+    var height = Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().bottom));
+    if (width === lastWidth && height === lastHeight) { return; }
+    lastWidth = width;
+    lastHeight = height;
+    send({ kind: "resize", width: width, height: height });
   }
-  if (typeof ResizeObserver === "function") {
-    var heightObserver = new ResizeObserver(reportHeight);
-    heightObserver.observe(document.documentElement);
-    window.addEventListener("DOMContentLoaded", function () {
+  // Capture parser completion before a widget's document listener can stop propagation.
+  window.addEventListener("DOMContentLoaded", function () {
+    if (typeof ResizeObserver === "function") {
+      heightObserver = new ResizeObserver(reportHeight);
+      heightObserver.observe(document.documentElement);
       if (document.body) { heightObserver.observe(document.body); }
-      reportHeight();
-    });
-  }
-  window.addEventListener("load", reportHeight);
+    } else {
+      window.setTimeout(reportHeight, 0);
+    }
+    window.addEventListener("resize", reportHeight);
+    window.addEventListener("load", reportHeight);
+  }, { capture: true, once: true });
+  window.addEventListener("pagehide", function () {
+    if (heightObserver) { heightObserver.disconnect(); }
+  });
 
 
   window.addEventListener("pagehide", function () {

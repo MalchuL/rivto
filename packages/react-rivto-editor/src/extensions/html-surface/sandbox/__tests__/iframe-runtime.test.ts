@@ -110,8 +110,11 @@ const initialNode: HtmlBlockView = {
  * @returns The installed widget API and the events and messages available to the host.
  */
 function startReferenceBridge() {
-  const window = new EventTarget();
   const { fn } = import.meta.jest;
+  const window = Object.assign(new EventTarget(), {
+    innerWidth: 240,
+    setTimeout: fn<void, [callback: () => void, delay: number]>(),
+  });
   const port1 = Object.assign(new EventTarget(), { start: fn(), close: fn(), postMessage: fn() });
   const port2 = new EventTarget();
   const parent = { postMessage: fn() };
@@ -151,7 +154,7 @@ return window.rivto;`,
   const deliver = (message: HtmlHostMessage, envelope = { namespace, token }): void => {
     port1.dispatchEvent(new MessageEvent("message", { data: { ...envelope, ...message } }));
   };
-  return { api, window, parent, port1, port2, deliver };
+  return { api, window, document, parent, port1, port2, deliver };
 }
 
 test("connects once and resolves ready with the first matching node snapshot", async () => {
@@ -214,11 +217,25 @@ test("sends all four write commands through the transferred connection", () => {
   expect(parent.postMessage).toHaveBeenCalledTimes(1);
 });
 
-test("reports the document height and closes its port when the page hides", () => {
-  const { window, port1 } = startReferenceBridge();
+test("reports the viewport width and content height after parsing, then closes on pagehide", () => {
+  const { window, document, port1 } = startReferenceBridge();
+  window.dispatchEvent(new Event("resize"));
+  expect(port1.postMessage).not.toHaveBeenCalled();
+  window.addEventListener("DOMContentLoaded", () => {
+    document.body.scrollHeight = 50;
+  });
+  window.dispatchEvent(new Event("DOMContentLoaded"));
+  expect(port1.postMessage).not.toHaveBeenCalled();
+  window.setTimeout.mock.calls[0]![0]();
   window.dispatchEvent(new Event("load"));
+  window.innerWidth = 300;
+  window.dispatchEvent(new Event("resize"));
+  document.body.scrollHeight = 70;
+  window.dispatchEvent(new Event("resize"));
   expect(port1.postMessage.mock.calls).toEqual([
-    [{ namespace, token, kind: "resize", height: 43 }],
+    [{ namespace, token, kind: "resize", width: 240, height: 50 }],
+    [{ namespace, token, kind: "resize", width: 300, height: 50 }],
+    [{ namespace, token, kind: "resize", width: 300, height: 70 }],
   ]);
   expect(port1.close).not.toHaveBeenCalled();
   window.dispatchEvent(new Event("pagehide"));

@@ -104,7 +104,9 @@ function findBridgeInsertionPoint(source: string): { insertAt: number; hasDoctyp
  * 3. Interactive pages install the pointer notification listener before
  *    editor-pointer-region tracking wraps `addEventListener`. Previews keep
  *    local pointer handling and skip both pieces.
- * 4. Teardown registers the last `pagehide` handler, so the others can still
+ * 4. Auto-sized pages measure content after parsing. Fill pages take their
+ *    dimensions from the editor and skip the height observer.
+ * 5. Teardown registers the last `pagehide` handler, so the others can still
  *    send before the port closes.
  *
  * @param options - Secrets, limits and optional features of the page.
@@ -119,7 +121,7 @@ function bridgeScript(options: SrcDocOptions): string {
     options.interactive
       ? editorPointerRegionScript(options.maxEditorPointerRegions, options.editorPointerEdgeWidth)
       : "",
-    frameHeightScript(),
+    options.fit === "auto" ? frameHeightScript() : "",
     options.unsafeAccessEnabled === undefined
       ? ""
       : unsafeAccessScript(options.unsafeAccessEnabled),

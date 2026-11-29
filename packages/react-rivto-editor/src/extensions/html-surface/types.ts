@@ -59,6 +59,14 @@ export interface HtmlEditorPointerRegion {
  */
 export type HtmlFrameFit = "auto" | "fill";
 
+/** Accepted measurement of an auto-sized iframe in CSS pixels. */
+export interface HtmlFrameSize {
+  /** Iframe viewport width at measurement time. */
+  readonly width: number;
+  /** Rounded content height, capped at the installation's maximum. */
+  readonly height: number;
+}
+
 /** What a widget in a Page block sees as `rivto.node`. */
 export interface HtmlBlockView {
   /** Always `"block"`. */

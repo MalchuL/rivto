@@ -2,6 +2,7 @@ export { CanvasView } from "./components/canvas-view";
 export { CanvasItems } from "./components/canvas-items";
 export type { CanvasItemsProps } from "./components/canvas-items";
 export { useCanvasCamera, useCanvasVisible, useCanvasElement } from "./hooks/use-canvas";
+export { useElementViewState } from "./hooks/use-element-view-state";
 export { CanvasTransformControls } from "./components/transform-controls";
 export type { CanvasTransformControlsProps } from "./components/transform-controls";
 export type { CanvasControlsAdapter, CanvasControlHandle, ControlPreview } from "./types/controls";

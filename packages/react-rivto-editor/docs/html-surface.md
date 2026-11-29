@@ -62,7 +62,14 @@ The script API is available as `window.rivto` before the authored markup runs:
 
 Writes go through the current panel's managers and participate in document
 history. Placement previews ignore writes. Block iframe height follows its content
-up to `maxBlockHeight`; an element iframe fills the entire element under its drag targets.
+up to `maxBlockHeight`. On remount or source reload, the block keeps its last
+applied height until the iframe measures the parsed content at its current
+width. The iframe remeasures when the body or viewport changes. Each panel's
+block editor retains the measured viewport width and applied height in transient
+view state and clears them when the block is deleted or the editor is destroyed.
+The block continues to fill the available width. A block draft preview measures
+its own height for as long as it is mounted. An element iframe fills the entire
+element under its drag targets.
 
 In an interactive HTML block, a text drag that starts in the iframe remains a
 native selection in the widget, including when the pointer crosses into a

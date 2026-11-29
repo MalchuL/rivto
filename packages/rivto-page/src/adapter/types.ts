@@ -106,6 +106,16 @@ export interface BlockEditorBlocks {
    */
   getBlockNode(blockId: string): BlockEditorNodeSnapshot | undefined;
   /**
+   * Checks whether the adapter can address a block without projecting its presentation.
+   *
+   * View state uses this check to admit its first value for the ID. Adapters
+   * that omit it use node availability from getBlockNode instead.
+   *
+   * @param blockId - Candidate identity, including any exposed hidden boundary.
+   * @returns Whether the block currently exists within the adapter's readable scope.
+   */
+  hasBlock?(blockId: string): boolean;
+  /**
    * Observes one node's fields or direct child order, excluding descendant edits.
    *
    * @param blockId - Stable block identity, including a currently missing node.
@@ -113,6 +123,19 @@ export interface BlockEditorBlocks {
    * @returns Idempotent disposer removing this subscription.
    */
   subscribeBlockNode(blockId: string, listener: () => void): () => void;
+  /**
+   * Observes actual removal of an addressed block from the host document.
+   *
+   * Notify after deletion, including as part of a subtree. Moves, changes to
+   * the display list, and view unmounts leave the subscription intact.
+   * Without this method, view state is cleared if the adapter reports a node
+   * change and its current membership check says the block is inaccessible.
+   *
+   * @param blockId - Existing block identity to observe independently of the view.
+   * @param listener - Callback invoked when the document record is removed.
+   * @returns Idempotent disposer removing the addressed subscription.
+   */
+  subscribeBlockRemoval?(blockId: string, listener: () => void): () => void;
   /**
    * Applies presentation changes through the host's existing mutation boundary.
    *

@@ -1,5 +1,6 @@
 import { CanvasViewport } from "../browser/canvas-viewport";
 import { CanvasViewportContext } from "./canvas-viewport-context";
+import type { ViewStateStore } from "@chulane/rivto-utils";
 import type { CanvasApi } from "../core/canvas";
 import type { CanvasEditor } from "../core/canvas-editor";
 import {
@@ -15,7 +16,10 @@ import type { CanvasTool } from "../core/tools/canvas-tool";
 
 /** View access to scene identity and tools; session attachment belongs to the provider. */
 export interface CanvasEditorViewApi {
-  readonly canvas: CanvasApi;
+  readonly canvas: CanvasApi & {
+    /** Reads, updates and observes element state while scene cleanup stays with its owner. */
+    readonly viewState: Pick<ViewStateStore, "get" | "set" | "subscribe">;
+  };
   readonly tools: Pick<CanvasToolSession, "active" | "revision" | "subscribe" | "reset">;
 }
 

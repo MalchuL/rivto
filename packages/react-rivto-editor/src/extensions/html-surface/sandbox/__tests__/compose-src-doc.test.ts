@@ -14,6 +14,7 @@ test("html documents keep authored markup and install the node bridge", () => {
   expect(fragment).toMatch(/window\.rivto/);
   expect(fragment).toMatch(/"token-1"/);
   expect(fragment.includes("height:100%")).toBe(false);
+  expect(fragment).toContain('kind: "resize"');
 
   const filled = composeSrcDoc({
     source: "<p>Hi</p>",
@@ -23,6 +24,7 @@ test("html documents keep authored markup and install the node bridge", () => {
     maxEditorPointerRegions: 64,
   });
   expect(filled).toMatch(/height:100%/);
+  expect(filled).not.toContain('kind: "resize"');
 
   const document = composeSrcDoc({
     source: "<!DOCTYPE html><html><head><title>T</title></head><body><p>Hi</p></body></html>",

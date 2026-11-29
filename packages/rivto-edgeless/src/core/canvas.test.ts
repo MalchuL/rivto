@@ -28,6 +28,57 @@ test("virtualizes full geometry and keeps camera-only updates out of element sub
   expect(canvas.query({ x: 1800, y: 0, width: 100, height: 100 })).toEqual(["9"]);
 });
 
+test("keeps element view state while culled and clears it on offscreen removal", () => {
+  const canvas = new Canvas({ overscan: 0 });
+  canvas.setViewport(500, 400);
+  canvas.setElements([node("first"), node("other", 1000)]);
+  const elementChanged = jest.fn();
+  canvas.elementStore("first").subscribe(elementChanged);
+  canvas.viewState.set("first", { count: 1 });
+  canvas.viewState.set("first", { count: 2 });
+  canvas.viewState.set("other", { count: 3 });
+  expect(elementChanged).not.toHaveBeenCalled();
+  canvas.setCamera({ x: -1000, y: 0, zoom: 1 });
+  expect(canvas.visible.get()).toEqual(["other"]);
+  expect(canvas.viewState.get("first")).toEqual({ count: 2 });
+  canvas.updateElements([], ["first"]);
+  canvas.viewState.set("first", { count: 4 });
+  expect(canvas.viewState.get("first")).toEqual({});
+  expect(canvas.viewState.get("other")).toEqual({ count: 3 });
+  canvas.updateElements([node("first")]);
+  expect(canvas.viewState.get("first")).toEqual({});
+  canvas.dispose();
+  canvas.viewState.set("other", { count: 5 });
+  expect(canvas.viewState.get("other")).toEqual({});
+});
+
+test("finishes scene updates when a removed element's view state observer throws", () => {
+  const canvas = new Canvas();
+  canvas.setViewport(500, 400);
+  canvas.setElements([node("first"), node("other")]);
+  canvas.setSelection(["first", "other"]);
+  canvas.viewState.set("first", { count: 1 });
+  canvas.viewState.set("other", { count: 1 });
+  const failure = new Error("view state observer failed");
+  canvas.viewState.subscribe("first", () => {
+    throw failure;
+  });
+  const otherChanged = jest.fn();
+  canvas.viewState.subscribe("other", otherChanged);
+  const first = canvas.elementStore("first");
+  expect(() => canvas.updateElements([node("replacement")], ["first", "other"])).toThrow(
+    "Canvas view state removal failed",
+  );
+  expect(first.get()).toBeUndefined();
+  expect(otherChanged).toHaveBeenCalledTimes(1);
+  expect(canvas.viewState.get("first")).toEqual({});
+  expect(canvas.viewState.get("other")).toEqual({});
+  expect(canvas.elements.get()).toEqual([node("replacement")]);
+  expect(canvas.selection.get()).toEqual([]);
+  expect(canvas.visible.get()).toEqual(["replacement"]);
+  canvas.dispose();
+});
+
 test("uses painted bounds, rotation, stacking order and independently released pins", () => {
   const canvas = new Canvas({ overscan: 0 });
   canvas.setViewport(100, 100);

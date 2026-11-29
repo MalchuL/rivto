@@ -35,6 +35,7 @@ test("rejects unsafe or non-JSON values in sandbox messages and edited props", (
         namespace: HTML_IFRAME_MESSAGE_NAMESPACE,
         token: "frame",
         kind: "resize",
+        width: 240,
         height: Infinity,
       },
       "frame",

@@ -175,29 +175,48 @@ export function pointerNotificationScript(): string {
 }
 
 /**
- * Reports the page height whenever it may have changed, so a Page block can
- * grow to fit its widget.
+ * Reports content height after parsing and when the body or viewport changes.
+ *
+ * A reloaded document can have an empty body while the parser is still running.
+ * The first measurement runs after the document's DOMContentLoaded listeners so
+ * they can initialize the layout. The report carries the viewport width so the
+ * editor can reject a measurement made before a width change.
  *
  * @returns ES5 source; uses `send`.
  */
 export function frameHeightScript(): string {
   return `
-  /** Sends the body's full height to the editor. */
+  var lastWidth, lastHeight, heightObserver;
+  /**
+   * Sends the body's full height and the viewport width it was measured at.
+   *
+   * @returns The height report has been sent if the measurable layout changed.
+   */
   function reportHeight() {
     var body = document.body;
-    if (body) {
-      send({ kind: "resize", height: Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().bottom)) });
-    }
+    var width = window.innerWidth;
+    if (!body || width <= 0) { return; }
+    var height = Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().bottom));
+    if (width === lastWidth && height === lastHeight) { return; }
+    lastWidth = width;
+    lastHeight = height;
+    send({ kind: "resize", width: width, height: height });
   }
-  if (typeof ResizeObserver === "function") {
-    var heightObserver = new ResizeObserver(reportHeight);
-    heightObserver.observe(document.documentElement);
-    window.addEventListener("DOMContentLoaded", function () {
+  // Capture parser completion before a widget's document listener can stop propagation.
+  window.addEventListener("DOMContentLoaded", function () {
+    if (typeof ResizeObserver === "function") {
+      heightObserver = new ResizeObserver(reportHeight);
+      heightObserver.observe(document.documentElement);
       if (document.body) { heightObserver.observe(document.body); }
-      reportHeight();
-    });
-  }
-  window.addEventListener("load", reportHeight);
+    } else {
+      window.setTimeout(reportHeight, 0);
+    }
+    window.addEventListener("resize", reportHeight);
+    window.addEventListener("load", reportHeight);
+  }, { capture: true, once: true });
+  window.addEventListener("pagehide", function () {
+    if (heightObserver) { heightObserver.disconnect(); }
+  });
 `;
 }
 

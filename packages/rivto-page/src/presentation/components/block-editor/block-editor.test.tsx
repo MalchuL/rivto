@@ -60,6 +60,7 @@ import { BlockEditorController } from "../../../editor/block-editor-controller";
 import type { BlockEditorNodeApi } from "../../../editor/blocks/block-editor-node-api";
 import { useBlockNode } from "../../hooks/use-block-node";
 import { useBlockEditorController } from "../../hooks/use-block-editor-controller";
+import { useBlockViewState } from "../../hooks/use-block-view-state";
 import { TestBlockEditorAdapter } from "../../../test-utils/test-block-editor-adapter";
 import { BlockEditor } from "./block-editor";
 import { BlockEditorEnd } from "./block-editor-end";
@@ -355,6 +356,55 @@ it("keeps descendants and content asleep during parent content and selection upd
     "true",
   );
   expect(metrics.renders.size).toBe(0);
+});
+
+it.each([2, 200])("rerenders only the addressed view state among %i blocks", (count) => {
+  const adapter = new TestBlockEditorAdapter();
+  const renders = jest.fn();
+  const ids = Array.from({ length: count }, (_, index) => `block-${index}`);
+
+  /**
+   * Renders a block's retained counter and increments it twice per click.
+   *
+   * @param props - Page renderer props for one block.
+   * @param props.blockId - ID whose transient counter is displayed.
+   * @returns A control for the block's local counter.
+   */
+  function Counter({ blockId }: BlockRendererProps) {
+    const [state, setState] = useBlockViewState(blockId);
+    renders(blockId);
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setState((previous) => ({ ...previous, count: Number(previous.count ?? 0) + 1 }));
+          setState((previous) => ({ ...previous, count: Number(previous.count ?? 0) + 1 }));
+        }}
+      >
+        {Number(state.count ?? 0)}
+      </button>
+    );
+  }
+
+  const editor = createEditor(adapter, Counter);
+  for (const id of ids) {
+    adapter.setNode(id);
+  }
+  adapter.setBlockIds(ids);
+  const subscribe = jest.spyOn(editor.viewState, "subscribe");
+  const view = <BlockEditor editor={editor} />;
+  act(() => root.render(view));
+  expect(subscribe).toHaveBeenCalledTimes(count);
+  const control = container.querySelector<HTMLButtonElement>('[data-block-id="block-0"] button')!;
+  renders.mockClear();
+  act(() => control.click());
+  expect(control.textContent).toBe("2");
+  expect(renders.mock.calls).toEqual([["block-0"]]);
+  expect(subscribe).toHaveBeenCalledTimes(count);
+  act(() => root.render(null));
+  expect(renderToString(view)).toContain('<button type="button">2</button>');
+  act(() => root.render(view));
+  expect(container.querySelector('[data-block-id="block-0"] button')?.textContent).toBe("2");
 });
 
 it.each([5, 2000])("bounds one content update independently of %i displayed blocks", (count) => {

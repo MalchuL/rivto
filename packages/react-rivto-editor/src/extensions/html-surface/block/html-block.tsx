@@ -23,6 +23,7 @@ import type { HtmlSurfaceLimits, HtmlSurfaceLimitsProps } from "../options";
 import type { HtmlBlockView, HtmlDraft, HtmlWidgetCommand } from "../types";
 import type { UnsafeHtmlFrameAccess } from "../unsafe/unsafe-requests";
 import { HtmlBlockEmpty } from "./html-block-empty";
+import { useHtmlBlockSize } from "./use-html-block-size";
 
 /** The panel operations an HTML block reads and writes through. */
 type HtmlBlockPanel = {
@@ -149,6 +150,11 @@ export function HtmlBlockOccurrence(props: HtmlBlockOccurrenceProps) {
 /**
  * Chooses and renders the body of a block occurrence: editor, empty state or widget.
  *
+ * Each block editor retains the last iframe measurement for this block. Its
+ * height survives virtual unmounts and indent changes and is used until the
+ * new iframe measures its content at the current width. The measured width
+ * records the viewport used for the measurement.
+ *
  * @param props - Occurrence snapshot, frame limits, and editing controls.
  * @param props.block - Current snapshot of the block.
  * @param props.limits - Frame limits of the extension installation.
@@ -169,8 +175,8 @@ function HtmlBlockBody({
   editorControls,
 }: HtmlBlockOccurrenceProps) {
   const panel = usePanel();
+  const [size, setSize] = useHtmlBlockSize(block.id);
   const { node, context, onCommand } = useBlockWidget(block, panel);
-
   if (editing) {
     const saveDraft = (draft: HtmlDraft) => {
       commitBlockDraft(panel, block.id, draft);
@@ -200,6 +206,8 @@ function HtmlBlockBody({
       node={node}
       context={context}
       fit="auto"
+      height={size?.height}
+      onSizeMeasured={setSize}
       interactive
       unsafeAccess={unsafeAccess}
       limits={limits}

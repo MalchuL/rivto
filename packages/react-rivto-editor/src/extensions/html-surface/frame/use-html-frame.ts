@@ -10,6 +10,7 @@ import type { HtmlHostMessage } from "../sandbox/frame-messages";
 import type {
   HtmlEditorPointerRegion,
   HtmlFrameFit,
+  HtmlFrameSize,
   HtmlNodeData,
   HtmlWidgetCommand,
   HtmlWidgetContext,
@@ -37,6 +38,15 @@ export interface UseHtmlFrameOptions {
   readonly context: HtmlWidgetContext;
   /** `auto` grows with the content (Page); `fill` fills the host box (canvas). Changing it rebuilds the page. */
   readonly fit: HtmlFrameFit;
+  /** Current height in CSS pixels. Auto-sized frames use 180 px when absent, subject to the cap. */
+  readonly height?: number;
+  /**
+   * Receives each accepted size measured at the current viewport width.
+   *
+   * @param size - Measured viewport width and rounded, capped content height in CSS pixels.
+   * @returns The owner has received a measurement to use for the frame's height.
+   */
+  readonly onSizeMeasured?: (size: HtmlFrameSize) => void;
   /** Whether widget writes and editor pointer targets are enabled. False for placement previews. */
   readonly interactive: boolean;
   /**
@@ -80,6 +90,7 @@ export interface UseHtmlFrameResult {
  * - Rebuilt: `source`, `fit`, interactivity, the pointer region limit,
  *   the active edge width or the unsafe grant. Each rebuild gets a new token,
  *   and replacing the connection closes the old page's port.
+ *   The applied height remains in place until a current measurement arrives.
  * - Posted into the running page: `node` and `context`. Widget state such as
  *   a running timer or focus survives.
  *
@@ -95,9 +106,7 @@ export function useHtmlFrame(options: UseHtmlFrameOptions): UseHtmlFrameResult {
   const frameDocument = useFrameDocument(options);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const connectionRef = useRef<HtmlFrameConnection | null>(null);
-  const [height, setHeight] = useState(() =>
-    clampFrameHeight(INITIAL_AUTO_HEIGHT, options.limits.maxBlockHeight),
-  );
+  const height = Math.min(options.height ?? INITIAL_AUTO_HEIGHT, options.limits.maxBlockHeight);
   const [editorPointerRegions, setEditorPointerRegions] = useState<
     readonly HtmlEditorPointerRegion[]
   >([]);
@@ -120,7 +129,7 @@ export function useHtmlFrame(options: UseHtmlFrameOptions): UseHtmlFrameResult {
       onConnect: () => connection.post(nodeMessage(latest.current)),
       onMessage: (message) =>
         handleFrameMessage(message, latest.current, connection, {
-          setHeight,
+          iframe,
           setEditorPointerRegions,
         }),
     });
@@ -137,7 +146,6 @@ export function useHtmlFrame(options: UseHtmlFrameOptions): UseHtmlFrameResult {
   useEffect(() => {
     connectionRef.current?.post({ kind: "context", context });
   }, [context, frameDocument]);
-
   return { iframeRef, srcDoc: frameDocument.srcDoc, height, editorPointerRegions };
 }
 
@@ -195,15 +203,10 @@ function nodeMessage({ node, context }: UseHtmlFrameOptions): HtmlHostMessage {
   return { kind: "node", node: { ...node, context } };
 }
 
-/** React state setters the message handler writes to. */
-interface FrameStateSetters {
-  /**
-   * Updates the frame height.
-   *
-   * @param height - New auto-sized frame height, capped in CSS pixels.
-   * @returns Nothing. React has received the requested height.
-   */
-  readonly setHeight: (height: number) => void;
+/** Live iframe width and pointer region state used when handling validated reports. */
+interface FrameMessageTarget {
+  /** Editor iframe used to reject measurements made at a different width. */
+  readonly iframe: HTMLIFrameElement;
   /**
    * Replaces the editor pointer regions.
    *
@@ -216,7 +219,8 @@ interface FrameStateSetters {
 /**
  * Handles one validated message from the widget page.
  *
- * - `resize`: sets the height of `auto` frames, capped at `maxBlockHeight`.
+ * - `resize`: delivers the measured size of `auto` frames at the current width,
+ *   with height capped at `maxBlockHeight`.
  * - `editor-pointer-regions`: replaces the editor pointer regions of interactive occurrences.
  * - `unsafe-denied` / `unsafe-request`: reports a refused access attempt, or
  *   answers an editor-access request. Only Unsafe HTML blocks handle these.
@@ -225,21 +229,33 @@ interface FrameStateSetters {
  * @param message - The parsed message from the connected widget's port after its handshake.
  * @param current - The latest frame options.
  * @param connection - Connection used to answer access requests.
- * @param state - Setters for the frame height and editor pointer regions.
+ * @param state - Iframe width and setter for the editor pointer regions.
  * @returns Nothing. The message has been applied, answered or ignored.
  */
 function handleFrameMessage(
   message: HtmlFramePortMessage,
   current: UseHtmlFrameOptions,
   connection: Pick<HtmlFrameConnection, "post">,
-  state: FrameStateSetters,
+  state: FrameMessageTarget,
 ): void {
   switch (message.kind) {
-    case "resize":
+    case "resize": {
       if (current.fit === "auto") {
-        state.setHeight(clampFrameHeight(message.height, current.limits.maxBlockHeight));
+        // The widget's innerWidth excludes padding applied to the iframe by the host.
+        const { paddingLeft, paddingRight } = getComputedStyle(state.iframe);
+        const width =
+          state.iframe.clientWidth -
+          parseFloat(paddingLeft || "0") -
+          parseFloat(paddingRight || "0");
+        // An earlier layout report can arrive after the iframe moved to a new width.
+        // The browser can round the iframe viewport and host widths differently.
+        if (width > 0 && Math.abs(width - message.width) <= 1) {
+          const height = clampFrameHeight(message.height, current.limits.maxBlockHeight);
+          current.onSizeMeasured?.({ width: message.width, height });
+        }
       }
       return;
+    }
     case "editor-pointer-regions":
       if (current.interactive) {
         state.setEditorPointerRegions(message.regions);
@@ -263,9 +279,9 @@ function handleFrameMessage(
 }
 
 /**
- * Caps the initial frame height and subsequent page measurements so widgets cannot grow their blocks without bound.
+ * Rounds and caps page measurements so widgets cannot grow their blocks without bound.
  *
- * @param height - Initial height or height reported by the page, in CSS pixels.
+ * @param height - Height reported by the page, in CSS pixels.
  * @param maxHeight - The configured `maxBlockHeight`, in CSS pixels.
  * @returns The rounded height constrained to 0 through `maxHeight`. A fractional cap is preserved.
  */

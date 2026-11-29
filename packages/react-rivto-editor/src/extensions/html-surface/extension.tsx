@@ -121,7 +121,7 @@ export function htmlSurfaceExtension(options: HtmlSurfaceOptions = {}): ReactEdi
  * Registers the `html` block and its right-slot edit button.
  *
  * @param editor - Registries to install into.
- * @param installation - Editing store and limits for the renderer and its slot.
+ * @param installation - Editing store and frame limits for the renderer and its slot.
  * @returns Both registrations are owned by the active extension installation.
  * @throws If either registration fails.
  */

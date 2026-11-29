@@ -27,6 +27,8 @@ import { useHtmlFrame, type UseHtmlFrameOptions } from "./use-html-frame";
  * @param options.node - Document data posted to the widget as `rivto.node`.
  * @param options.context - Presentation posted to the widget as `rivto.context`.
  * @param options.fit - `auto` grows with the block content; `fill` fills the element box.
+ * @param options.height - Current height for the auto-sized frame, including while a new page starts.
+ * @param options.onSizeMeasured - Receives the current viewport width and capped content height.
  * @param options.limits - Frame limits of the extension installation.
  * @param options.interactive - Whether widget writes and editor pointer targets are enabled.
  * @param options.unsafeAccess - Editor access for an Unsafe HTML block, if any.
