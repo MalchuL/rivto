@@ -11,6 +11,48 @@ interface DemoWindow extends Window {
 /** HTML block locator shared by the height regression cases. */
 const WIDGET = '[data-journal-document="today"] [data-block-id="height-widget"]';
 
+test("HTML measures offscreen before a pending image loads with windowing disabled", async ({
+  page,
+}) => {
+  test.setTimeout(45_000);
+  const gate = Promise.withResolvers<void>();
+  const imagePath = "/offscreen-widget-image.svg";
+  await page.route(`**${imagePath}`, async (route) => {
+    await gate.promise;
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    });
+  });
+  await page.goto("/?test_features=1&repeat=200");
+  const today = page.locator('[data-journal-document="today"]');
+  await expect(today.locator('[data-virtualized="false"]').first()).toBeAttached();
+  try {
+    const imageRequest = page.waitForRequest((request) => request.url().endsWith(imagePath));
+    await page.evaluate((imagePath) => {
+      const { blocks } = (window as unknown as DemoWindow).__rivtoDemo.editor;
+      blocks.insertBlock(
+        {
+          id: "height-widget",
+          type: "html",
+          content: `<main style="height:465px">Widget<img hidden src="${imagePath}"></main>`,
+        },
+        blocks.getInsertionDestinationAfter(blocks.getRootIds().at(-1)),
+      );
+    }, imagePath);
+    await imageRequest;
+    const iframe = page.locator(`${WIDGET} iframe`);
+    expect(await iframe.evaluate((frame) => frame.getBoundingClientRect().top)).toBeGreaterThan(
+      page.viewportSize()!.height,
+    );
+    await expect(iframe).toHaveCSS("height", "465px");
+    await iframe.evaluate((frame) => frame.scrollIntoView({ block: "center" }));
+    await expect(iframe).toHaveCSS("height", "465px");
+  } finally {
+    gate.resolve();
+  }
+});
+
 for (const repeat of [0, 200]) {
   test(`HTML reuses its size after windowing, repeat=${repeat}`, async ({ page }) => {
     test.setTimeout(90_000);

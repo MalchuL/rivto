@@ -150,6 +150,11 @@
   cursor: grabbing;
 }
 
+/* Block dragging owns the cursor even when capture moves hover off the card. */
+:root[data-block-drag-active] .edgeless-card-content {
+  cursor: default;
+}
+
 /* Match page-mode row hover across the card, including indented blocks. */
 .edgeless-card .rivto-block-row::before {
   width: 100vw;

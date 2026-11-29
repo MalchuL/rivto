@@ -152,9 +152,8 @@
       heightObserver = new ResizeObserver(reportHeight);
       heightObserver.observe(document.documentElement);
       if (document.body) { heightObserver.observe(document.body); }
-    } else {
-      window.setTimeout(reportHeight, 0);
     }
+    window.setTimeout(reportHeight, 0);
     window.addEventListener("resize", reportHeight);
     window.addEventListener("load", reportHeight);
   }, { capture: true, once: true });

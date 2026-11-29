@@ -269,7 +269,12 @@ class BlockDragController {
         priority: BLOCK_DRAG_INPUT_PRIORITY,
       },
       ({ raw }) => {
-        if (raw.pointerId === this.gesture?.pointerId) {
+        const gesture = this.gesture;
+        // Transferring capture to the root also emits lostpointercapture on the handle.
+        if (
+          raw.pointerId === gesture?.pointerId &&
+          !gesture.root.hasPointerCapture?.(raw.pointerId)
+        ) {
           // An implicit release can arrive after pointerup was lost to another window.
           if ((raw.buttons & 1) === 0) {
             this.finish(raw);
@@ -327,6 +332,11 @@ class BlockDragController {
     for (const release of [
       () => gesture.autoScroll?.stop(),
       gesture.releasePointer,
+      () => {
+        if (gesture.root.hasPointerCapture?.(gesture.pointerId)) {
+          gesture.root.releasePointerCapture(gesture.pointerId);
+        }
+      },
       () => gesture.stopTargetDetach?.(),
       () => gesture.feedback.clear(),
       () => gesture.sourceFeedback.clear(),
@@ -408,6 +418,9 @@ class BlockDragController {
   /**
    * Activates after four CSS pixels and updates only bounded DOM feedback.
    *
+   * On activation the editor root takes capture from the press target so
+   * windowing can unmount the source handle without interrupting the drag.
+   *
    * Losing the primary button completes the last displayed target when pointerup
    * was unavailable. Coordinates from movement after release never retarget it.
    * A last held position without an eligible target finishes without a move.
@@ -427,7 +440,8 @@ class BlockDragController {
     try {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
-      if (!gesture.ids) {
+      const activating = !gesture.ids;
+      if (activating) {
         if (
           Math.hypot(gesture.x - gesture.startX, gesture.y - gesture.startY) <
           this.activationDistance
@@ -439,6 +453,9 @@ class BlockDragController {
       }
       event.preventDefault();
       const hit = this.movementHit(event, gesture.root);
+      if (activating && event.isTrusted) {
+        gesture.root.setPointerCapture(event.pointerId);
+      }
       // Scroll preflight reads styles and geometry before feedback changes the DOM.
       this.schedule(gesture, hit);
       this.resolve(gesture, hit);
@@ -453,7 +470,7 @@ class BlockDragController {
    *
    * A pointerup reads current geometry. Earlier pointerup handlers may release
    * capture, so hasPointerCapture can already be false while this event still
-   * targets the capturing source. That native target cannot authorize a drop.
+   * targets the capturing element. That native target cannot authorize a drop.
    * Movement keeps its native-hit optimization; release requests fresh geometry.
    * Window capture completes this operation before descendant controls can stop
    * release propagation. Later released-button movement sees no active gesture.
@@ -532,8 +549,8 @@ class BlockDragController {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
       // Do not pass pointerup.target: earlier release handlers can clear capture
-      // while this event still targets the source handle. Treating that handle
-      // as the destination rejects a valid drop as a move into its own subtree.
+      // while this event still targets the capture element. Treating that element
+      // as the destination can reject a valid drop or resolve a different placement.
       // Omit the native hint so the resolver hit-tests the final coordinates.
       this.resolve(gesture);
       return gesture.target;
@@ -548,8 +565,8 @@ class BlockDragController {
   /**
    * Resolves the hit shared by drop geometry and auto-scroll for this move.
    *
-   * Pointer capture redirects delivery to the source, so hit-test the coordinates
-   * once when capture is active. A connected uncaptured target can be used
+   * Pointer capture redirects delivery to the capturing element, so hit-test the
+   * coordinates once when capture is active. A connected uncaptured target can be used
    * directly. Scroll reconciliation and release still hit-test geometry afresh.
    * No hit survives into another input event, including release after pointer
    * capture has already been cleared.

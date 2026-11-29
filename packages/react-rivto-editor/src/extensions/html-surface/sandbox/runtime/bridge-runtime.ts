@@ -179,8 +179,10 @@ export function pointerNotificationScript(): string {
  *
  * A reloaded document can have an empty body while the parser is still running.
  * The first measurement runs after the document's DOMContentLoaded listeners so
- * they can initialize the layout. The report carries the viewport width so the
- * editor can reject a measurement made before a width change.
+ * they can initialize the layout. Scheduling it independently of ResizeObserver
+ * and load lets an offscreen frame report while resources are still pending.
+ * The report carries the viewport width so the editor can reject a measurement
+ * made before a width change.
  *
  * @returns ES5 source; uses `send`.
  */
@@ -208,9 +210,8 @@ export function frameHeightScript(): string {
       heightObserver = new ResizeObserver(reportHeight);
       heightObserver.observe(document.documentElement);
       if (document.body) { heightObserver.observe(document.body); }
-    } else {
-      window.setTimeout(reportHeight, 0);
     }
+    window.setTimeout(reportHeight, 0);
     window.addEventListener("resize", reportHeight);
     window.addEventListener("load", reportHeight);
   }, { capture: true, once: true });

@@ -665,6 +665,7 @@ test("drops on a root first mounted after scrolling during drag", async ({ page 
   const target = page.locator('[data-block-id="perf-root-100"] > .rivto-block-row');
   await expect(target).toHaveCount(1);
   await target.scrollIntoViewIfNeeded();
+  await expect(handle).toHaveCount(0);
   // Drag identities survive source unmounting; feedback remains owned by the gesture.
   await expect(page.locator(`.${PAGE_DRAG_OVERLAY_CLASS}`)).toBeVisible();
   const box = await target.boundingBox();

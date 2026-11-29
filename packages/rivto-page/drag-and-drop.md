@@ -11,8 +11,11 @@ the Edgeless drag engine.
 - `BlockPointerOwnership` reserves one pointer gesture across selection and DnD.
   The occurrence owns the instance; competing features borrow `acquire`.
   Each gesture controller captures the native pointer on the original press
-  target and releases it with its reservation. Drop targets are resolved from
-  pointer coordinates while capture redirects event delivery to the source.
+  target, so a stationary press still delivers its click to that control. When
+  a drag activates, the editor root takes capture so the source can unmount
+  during windowing. Gesture cleanup releases native capture and the reservation.
+  Drop targets are resolved from pointer coordinates while capture redirects
+  event delivery.
 - `BlockAutoScroll` owns one vertical nested-scroll session. Each gesture creates
   its own session and calls `stop` on completion, cancellation, or detach.
 - `DragHandle` from `@chulane/rivto-page` renders the reusable button. The
