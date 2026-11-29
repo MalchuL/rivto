@@ -218,6 +218,12 @@ leaving Bento restores the original style width. The Bento preference is ignored
 outside Bento and is preserved when a block moves between boards. Placement can
 also be limited by the available container width.
 
+By default, Bento places tiles in document order. Each tile takes the highest
+available gap that fits its width and height, with ties resolved from inline
+start. To keep the horizontal positions from ordinary wrapping and let tiles
+slide straight up, register `bentoExtension({ experimentalDensePacking: false })`.
+This applies to all Bento boards in that editor without changing their saved data.
+
 Bento also offers a bottom handle for height and a bottom-right corner handle
 for both dimensions. The height preference and overflow policy are retained in
 plugin data, while the previous style height and policy are restored on exit.

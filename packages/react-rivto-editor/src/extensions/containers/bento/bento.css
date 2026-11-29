@@ -23,10 +23,10 @@
   font-variant-numeric: tabular-nums;
 }
 .rivto-bento-tiles {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: start;
+  align-content: start;
   gap: 0;
   padding: var(--rivto-container-padding);
   margin: 0;
@@ -38,16 +38,18 @@
   );
 }
 /* The declared width includes Page's insertion strips, so adjacent strips alone
- * supply tile spacing. Neither an extra flex gap nor padding enlarges the item. */
+ * supply tile spacing. Neither an extra grid gap nor padding enlarges the item.
+ * All placements share the content-box origin; packing offsets stay in local CSS pixels. */
 .rivto-bento-tile {
   position: relative;
-  flex: 0 0 var(--rivto-bento-width, 280px);
+  grid-area: 1 / 1;
+  width: var(--rivto-bento-width, 280px);
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
 }
 .rivto-bento-tile[data-width-policy="grow"] {
-  flex-basis: max-content;
+  width: max-content;
   min-width: min(var(--rivto-bento-width), 100%);
   max-width: min(var(--rivto-bento-max-width), 100%);
 }

@@ -144,6 +144,7 @@ Additional demo routes:
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/?sync=1&room=my-room` | Two editors synchronized through BroadcastChannel. Open the same URL in another tab on the same browser/origin to join; no server is needed. |
 | `/?editors=2`           | Independent documents for cross-document dragging and selection.                                                                             |
+| `/?bento_dense=0`       | Keep wrapped horizontal positions and allow Bento tiles to move only up. By default, tiles can also move sideways to fill gaps.              |
 | `/?test_features=1`     | Original feature showcase, including the blocks and canvas objects used by browser regression tests.                                         |
 | `/?repeat=10`           | Additional seeded document content for exploration.                                                                                          |
 

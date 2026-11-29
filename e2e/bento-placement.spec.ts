@@ -56,6 +56,15 @@ async function loadBento(page: Page, wrapped: boolean, nested = false): Promise<
     .evaluate((host, wrapped) => {
       host.style.width = wrapped ? "340px" : "700px";
     }, wrapped);
+  // Target the settled physical edge, not the placement from before the host resized.
+  await expect
+    .poll(() =>
+      page.locator(".rivto-bento-tile").evaluateAll((tiles) => {
+        const [first, last] = tiles.map((tile) => tile.getBoundingClientRect());
+        return last.top >= first.bottom;
+      }),
+    )
+    .toBe(wrapped);
 }
 
 /**

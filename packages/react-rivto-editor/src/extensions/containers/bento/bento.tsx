@@ -90,9 +90,13 @@ function BentoModalWrapper({ block, children }: BlockWrapperProps) {
 /**
  * Registers optional Bento presentation and insertion in both editor surfaces.
  *
+ * @param options - Presentation preferences for every Bento in this editor; not saved with blocks.
+ * @param options.experimentalDensePacking - Defaults to true. Each tile in document order takes the highest available space that fits, starting at the inline-start edge on ties. Pass false to keep wrapped horizontal positions and allow only upward movement.
  * @returns Extension with reversible runtime registrations.
  */
-export function bentoExtension(): ReactEditorExtension {
+export function bentoExtension({
+  experimentalDensePacking = true,
+}: { readonly experimentalDensePacking?: boolean } = {}): ReactEditorExtension {
   return {
     id: "block.bento",
     /**
@@ -133,7 +137,7 @@ export function bentoExtension(): ReactEditorExtension {
             metadata: { [BLOCK_TEXT_METADATA_KEY]: true },
           },
           render: Bento,
-          layout: BentoLayout,
+          layout: () => <BentoLayout experimentalDensePacking={experimentalDensePacking} />,
           behavior: bentoBehavior,
 
           slashCommand: {
