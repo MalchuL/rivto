@@ -153,7 +153,8 @@ delegated to `document` or `window`. An explicit `data-rivto-drag-handle` marks 
 noninteractive region and takes precedence over automatic background targets.
 Do not mark controls, editable content or text that must remain selectable.
 Regions are clipped to the iframe and rectangular overflow ancestors.
-Placement previews are inert. Removing the last marker restores automatic targets.
+Placement previews are inert. Removing the last marker restores automatic
+background targets when the widget has automatic regions enabled.
 
 Keep ordinary text in an interactive HTML block selectable. Text drags that
 start in the iframe stay with its native selection, including when the pointer
@@ -199,6 +200,16 @@ pixels in the iframe, so the screen width scales with Edgeless zoom. Values
 below 1 disable the bands. Widget CSS and `rivto.props` do not set the width.
 The `data-rivto-interactive` and `data-rivto-drag-handle` attributes still
 affect ordinary regions, independently of the edge width.
+
+Let a widget author control automatic targets on the root `<html>` element.
+`data-rivto-disable-edge-regions` disables the edge bands and
+`data-rivto-disable-automatic-regions` disables automatic background regions.
+These boolean attributes work independently. Adding or removing either one
+updates the targets without reloading the iframe. With both attributes present,
+only areas marked with `data-rivto-drag-handle` route presses to the editor.
+Without any explicit handles, the entire iframe receives native widget input
+and editor drag or block-range gestures start outside it. See the
+[HTML surface documentation](../../../packages/react-rivto-editor/docs/html-surface.md).
 
 The bands begin on the content side of detected viewport scrollbar gutters.
 Overlapping nested layout scrollbar gutters and selectable text are cut out.

@@ -109,7 +109,27 @@ four physical modifier flags so Edgeless can apply the current selection binding
 Regions follow normal layout, scrolling and element size;
 they are clipped to the iframe and rectangular overflow ancestors. Continuous
 CSS transforms on a marked region are not tracked frame by frame.
-Removing the last marker restores automatic background targets. Placement previews are inert.
+Removing the last marker restores automatic background targets when the widget
+has automatic regions enabled. Placement previews are inert.
+
+A widget can opt out of either source of automatic targets by adding a boolean
+attribute to its root `<html>` element. `data-rivto-disable-edge-regions` turns
+off the edge bands, and `data-rivto-disable-automatic-regions` turns off the
+background targets. Adding or removing either attribute at runtime updates the
+targets. Explicit `data-rivto-drag-handle` areas still route presses to the editor.
+
+```html
+<html data-rivto-disable-edge-regions data-rivto-disable-automatic-regions>
+  <body>
+    <div data-rivto-drag-handle>Move widget</div>
+    <button>Widget action</button>
+  </body>
+</html>
+```
+
+With both attributes and no explicit handles, the entire iframe is available for
+native widget input. Editor drag and block-range gestures then start outside the
+iframe.
 
 The host draws these regions as transparent `HtmlEditorPointerTargets` targets over the
 iframe. In a Page block they are block-selection anchors, so Page can start a

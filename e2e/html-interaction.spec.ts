@@ -732,6 +732,69 @@ test("HTML editor pointer regions coexist with native controls and follow markup
   await expect(frame.getByText("Replacement")).toBeVisible();
 });
 
+/** A widget that starts with both region sources disabled and counts native presses. */
+const HTML_WITH_DISABLED_POINTER_REGIONS = `<html data-rivto-disable-automatic-regions data-rivto-disable-edge-regions>
+  <style>body{margin:0} #grip{height:120px}</style><div id="grip"></div>
+  <script>document.addEventListener("pointerdown", function () {
+    document.body.dataset.presses = (Number(document.body.dataset.presses) || 0) + 1;
+  });</script></html>`;
+
+for (const [surface, repeat] of [
+  ["block", 0],
+  ["element", 200],
+] as const) {
+  test(`HTML widget opts out of pointer regions, ${surface}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto(`/?repeat=${repeat}`);
+    const id = await page.evaluate(
+      ({ kind, html }) => {
+        const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
+        if (kind === "block") {
+          return editor.blocks.insertBlock({ type: "html", content: html }).id;
+        }
+        return editor.elements.insertElement({
+          type: "html",
+          frame: { x: 4000, y: 80, width: 240, height: 140 },
+          zIndex: 999,
+          props: { sample: "region-flags", html },
+        }).id;
+      },
+      { kind: surface, html: HTML_WITH_DISABLED_POINTER_REGIONS },
+    );
+    if (surface === "element") {
+      await page.locator('[data-editor-mode="edgeless"]').click();
+      await panToHtmlElement(page, "region-flags");
+    }
+    const idAttribute = surface === "block" ? "data-block-id" : "data-edgeless-object-id";
+    const host = page.locator(`[${idAttribute}="${id}"]`);
+    await host.scrollIntoViewIfNeeded();
+    const iframe = host.locator("iframe");
+    const html = iframe.contentFrame().locator("html");
+    const body = iframe.contentFrame().locator("body");
+    const box = (await body.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + 4);
+    await expect(body).toHaveAttribute("data-presses", "1");
+    const targets = host.locator("[data-html-editor-pointer]");
+    await html.evaluate((element) => element.removeAttribute("data-rivto-disable-edge-regions"));
+    await expect(targets).toHaveCount(4);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(body).toHaveAttribute("data-presses", "2");
+    await html.evaluate((element) => {
+      element.setAttribute("data-rivto-disable-edge-regions", "");
+      element.removeAttribute("data-rivto-disable-automatic-regions");
+    });
+    await expect(targets).toHaveCount(1);
+    await html.evaluate((element) =>
+      element.toggleAttribute("data-rivto-disable-automatic-regions"),
+    );
+    await expect(targets).toHaveCount(0);
+    await body
+      .locator("#grip")
+      .evaluate((element) => element.setAttribute("data-rivto-drag-handle", ""));
+    await expect(targets).toHaveCount(1);
+  });
+}
+
 test("canvas marquee ends when released over an HTML iframe", async ({ page }) => {
   await page.goto("/");
   await page.locator('[data-editor-mode="edgeless"]').click();

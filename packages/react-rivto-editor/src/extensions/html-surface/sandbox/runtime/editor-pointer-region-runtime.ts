@@ -26,7 +26,12 @@
  *
  * @module
  */
-import { HTML_DRAG_HANDLE_ATTRIBUTE, HTML_INTERACTIVE_ATTRIBUTE } from "../../constants";
+import {
+  HTML_DISABLE_AUTOMATIC_REGIONS_ATTRIBUTE,
+  HTML_DISABLE_EDGE_REGIONS_ATTRIBUTE,
+  HTML_DRAG_HANDLE_ATTRIBUTE,
+  HTML_INTERACTIVE_ATTRIBUTE,
+} from "../../constants";
 
 /** Elements whose own area always stays with the widget: controls, links, editable and draggable content. */
 const INTERACTIVE_SELECTOR = [
@@ -63,6 +68,8 @@ const OBSERVED_ATTRIBUTES = [
   "dir",
   HTML_DRAG_HANDLE_ATTRIBUTE,
   HTML_INTERACTIVE_ATTRIBUTE,
+  HTML_DISABLE_AUTOMATIC_REGIONS_ATTRIBUTE,
+  HTML_DISABLE_EDGE_REGIONS_ATTRIBUTE,
   "onclick",
   "onmousedown",
   "onpointerdown",
@@ -310,7 +317,7 @@ export function editorPointerRegionScript(
       regions = excludeScrollbars(regions, element, getComputedStyle(element), width, height, scrollContainers, edges);
     });
     if (edges) { edges.regions = excludeText(edges.regions, width, height); }
-    observeRelevantSizes(markers, scrollContainers);
+    observeRelevantSizes(markers, scrollContainers, !markers.length);
     return regions;
   }
 
@@ -390,11 +397,12 @@ export function editorPointerRegionScript(
    *
    * @param markers - Elements marked with ${HTML_DRAG_HANDLE_ATTRIBUTE}.
    * @param scrollContainers - Optional explicit-region scroll containers.
+   * @param observeBody - Whether background or edge-only regions depend on every element's size.
    */
-  function observeRelevantSizes(markers, scrollContainers) {
+  function observeRelevantSizes(markers, scrollContainers, observeBody) {
     if (!sizeObserver) { return; }
     var nextElements = scrollContainers || new Set();
-    if (!markers.length && document.body) {
+    if (observeBody && document.body) {
       nextElements.add(document.body);
       document.body.querySelectorAll("*").forEach(function (element) { nextElements.add(element); });
     }
@@ -416,14 +424,16 @@ export function editorPointerRegionScript(
     var markers = Array.from(document.querySelectorAll("[${HTML_DRAG_HANDLE_ATTRIBUTE}]")).slice(0, ${maxEditorPointerRegions});
     var width = window.innerWidth, height = window.innerHeight;
     var regions = [];
-    var edges = editorPointerEdgeWidth >= 1 && width && height && document.body
+    var automaticRegionsEnabled = !document.documentElement.hasAttribute("${HTML_DISABLE_AUTOMATIC_REGIONS_ATTRIBUTE}");
+    var edgeRegionsEnabled = !document.documentElement.hasAttribute("${HTML_DISABLE_EDGE_REGIONS_ATTRIBUTE}");
+    var edges = edgeRegionsEnabled && editorPointerEdgeWidth >= 1 && width && height && document.body
       ? edgeRegionsInsideViewport(width, height)
       : null;
-    if (width && height && markers.length) {
+    if (width && height && (markers.length || (edges && !automaticRegionsEnabled))) {
       regions = markedRegions(markers, width, height, edges);
     } else {
-      observeRelevantSizes(markers);
-      if (width && height && document.body) {
+      observeRelevantSizes(markers, null, automaticRegionsEnabled);
+      if (automaticRegionsEnabled && width && height && document.body) {
         regions = automaticRegions(width, height, edges);
       }
     }

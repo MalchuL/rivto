@@ -12,7 +12,7 @@ interface RetentionWindow extends Window {
 }
 
 const WIDGET = `<style>
-  body { margin: 0; font: 16px sans-serif; }
+  body { margin: 0; padding-bottom: 24px; font: 16px sans-serif; }
   #drag, #drop { width: 160px; height: 48px; background: #eee; margin: 12px; }
 </style>
 <div data-rivto-drag-handle>Widget</div>
@@ -31,7 +31,7 @@ const WIDGET = `<style>
 </script>`;
 
 const POINTER_WIDGET = `<style>
-  body { margin: 0; }
+  body { margin: 0; padding: 24px; }
   #pad { width: 240px; height: 60px; background: #eee; }
   #knob { width: 36px; height: 36px; background: #555; touch-action: none; }
 </style>
@@ -270,7 +270,8 @@ test("HTML drag targets follow a dynamically enabled draggable attribute", async
     () =>
       (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
         type: "html",
-        content: `<div id="drag" style="width:160px;height:48px;background:#eee"></div>
+        content: `<style>body { padding: 24px; }</style>
+        <div id="drag" style="width:160px;height:48px;background:#eee"></div>
         <div id="drop" style="width:160px;height:48px;background:#ddd"></div>
         <script>
           document.addEventListener('dragstart', function (event) { event.dataTransfer.setData('text/plain', 'dynamic'); });

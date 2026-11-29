@@ -218,7 +218,7 @@ var editorPointerEdgeWidth = __EDITOR_POINTER_EDGE_WIDTH__;
       regions = excludeScrollbars(regions, element, getComputedStyle(element), width, height, scrollContainers, edges);
     });
     if (edges) { edges.regions = excludeText(edges.regions, width, height); }
-    observeRelevantSizes(markers, scrollContainers);
+    observeRelevantSizes(markers, scrollContainers, !markers.length);
     return regions;
   }
 
@@ -298,11 +298,12 @@ var editorPointerEdgeWidth = __EDITOR_POINTER_EDGE_WIDTH__;
    *
    * @param markers - Elements marked with __HTML_DRAG_HANDLE_ATTRIBUTE__.
    * @param scrollContainers - Optional explicit-region scroll containers.
+   * @param observeBody - Whether background or edge-only regions depend on every element's size.
    */
-  function observeRelevantSizes(markers, scrollContainers) {
+  function observeRelevantSizes(markers, scrollContainers, observeBody) {
     if (!sizeObserver) { return; }
     var nextElements = scrollContainers || new Set();
-    if (!markers.length && document.body) {
+    if (observeBody && document.body) {
       nextElements.add(document.body);
       document.body.querySelectorAll("*").forEach(function (element) { nextElements.add(element); });
     }
@@ -324,14 +325,16 @@ var editorPointerEdgeWidth = __EDITOR_POINTER_EDGE_WIDTH__;
     var markers = Array.from(document.querySelectorAll("[__HTML_DRAG_HANDLE_ATTRIBUTE__]")).slice(0, 5);
     var width = window.innerWidth, height = window.innerHeight;
     var regions = [];
-    var edges = editorPointerEdgeWidth >= 1 && width && height && document.body
+    var automaticRegionsEnabled = !document.documentElement.hasAttribute("__HTML_DISABLE_AUTOMATIC_REGIONS_ATTRIBUTE__");
+    var edgeRegionsEnabled = !document.documentElement.hasAttribute("__HTML_DISABLE_EDGE_REGIONS_ATTRIBUTE__");
+    var edges = edgeRegionsEnabled && editorPointerEdgeWidth >= 1 && width && height && document.body
       ? edgeRegionsInsideViewport(width, height)
       : null;
-    if (width && height && markers.length) {
+    if (width && height && (markers.length || (edges && !automaticRegionsEnabled))) {
       regions = markedRegions(markers, width, height, edges);
     } else {
-      observeRelevantSizes(markers);
-      if (width && height && document.body) {
+      observeRelevantSizes(markers, null, automaticRegionsEnabled);
+      if (automaticRegionsEnabled && width && height && document.body) {
         regions = automaticRegions(width, height, edges);
       }
     }
@@ -353,7 +356,7 @@ var editorPointerEdgeWidth = __EDITOR_POINTER_EDGE_WIDTH__;
     // schedules a measurement; the animation frame batches bursts of changes.
     new MutationObserver(scheduleMeasurement).observe(document.documentElement, {
       subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ["open","hidden","controls","style","class","dir","__HTML_DRAG_HANDLE_ATTRIBUTE__","__HTML_INTERACTIVE_ATTRIBUTE__","onclick","onmousedown","onpointerdown","ondragstart","ondragenter","ondragover","ondrop","draggable","tabindex","contenteditable","role","href"]
+      attributeFilter: ["open","hidden","controls","style","class","dir","__HTML_DRAG_HANDLE_ATTRIBUTE__","__HTML_INTERACTIVE_ATTRIBUTE__","__HTML_DISABLE_AUTOMATIC_REGIONS_ATTRIBUTE__","__HTML_DISABLE_EDGE_REGIONS_ATTRIBUTE__","onclick","onmousedown","onpointerdown","ondragstart","ondragenter","ondragover","ondrop","draggable","tabindex","contenteditable","role","href"]
     });
   }
   // Images and fonts can finish loading and move controls without any DOM mutation.

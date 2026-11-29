@@ -113,13 +113,20 @@ test("preserves reverse whole-block drag and exact text endpoints", async ({ pag
 test("cancels active pointer selection on detach and allows remount", async ({ page }) => {
   await openSelection(page);
   const text = page.getByRole("textbox", { name: "Text block-1", exact: true });
+  const child = page.getByRole("textbox", { name: "Text child-0", exact: true });
   await text.scrollIntoViewIfNeeded();
   const box = (await text.boundingBox())!;
+  const target = (await child.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + 15);
   await page.mouse.down();
-  await page.getByRole("checkbox", { name: "Editor mounted", exact: true }).uncheck();
+  await page.mouse.move(target.x + 25, target.y + target.height / 2, { steps: 5 });
+  await expect.poll(async () => (await selection(page))?.focusBlockId).toBe("child-0");
+  const mounted = page.getByRole("checkbox", { name: "Editor mounted", exact: true });
+  // The active pointer is captured by the editor until detach or release.
+  await mounted.evaluate((element: HTMLElement) => element.click());
+  await expect(text).toHaveCount(0);
   await page.mouse.up();
-  await page.getByRole("checkbox", { name: "Editor mounted", exact: true }).check();
+  await mounted.check();
   await text.click();
   await text.press("End");
   await expect.poll(async () => (await selection(page))?.blocks[0]?.id).toBe("block-1");

@@ -13,6 +13,12 @@ export const HTML_DRAG_HANDLE_ATTRIBUTE = "data-rivto-drag-handle";
 /** Widget markup attribute that keeps automatic pointer targets off an interactive element. */
 export const HTML_INTERACTIVE_ATTRIBUTE = "data-rivto-interactive";
 
+/** Attribute on the widget's root HTML element that disables automatic background regions. */
+export const HTML_DISABLE_AUTOMATIC_REGIONS_ATTRIBUTE = "data-rivto-disable-automatic-regions";
+
+/** Attribute on the widget's root HTML element that disables editor edge regions. */
+export const HTML_DISABLE_EDGE_REGIONS_ATTRIBUTE = "data-rivto-disable-edge-regions";
+
 /**
  * Namespace tag of every message between the editor and a widget iframe.
  *
