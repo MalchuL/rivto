@@ -171,7 +171,7 @@ no need for a command that selects neighboring blocks. The
 `blockSelectionAnchor` is set for Page block content. An ordinary click in an HTML preview must not select the whole Page block; a
 selection modifier can toggle a host region. On canvas, iframe pointer notifications
 use the validated frame path and existing selection operations, group targeting and
-modifier behavior. Preserve the native event so buttons work on the first click and
+the current selection binding from the four physical modifier flags. Preserve the native event so buttons work on the first click and
 iframe text remains selectable. Never replay iframe messages as trusted pointer
 events or use them to authorize moving other objects.
 

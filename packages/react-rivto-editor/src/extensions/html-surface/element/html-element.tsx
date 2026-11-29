@@ -12,7 +12,8 @@ import { useCallback, useMemo } from "react";
 import { useReactPanel } from "../../../hooks/editor/use-react-panel";
 import type { ElementRenderProps } from "../../../managers/elements/types";
 import type { ElementSlotProps } from "../../../managers/surfaces/types";
-import { resolveEdgelessPointerTarget } from "../../edgeless/edgeless-pointer-target";
+import { isSelectionTogglePress } from "../../../managers/keyboard/keymap";
+import { resolveEdgelessPointerSelection } from "../../edgeless/edgeless-pointer-target";
 import { HtmlEditButton } from "../editing/html-edit-button";
 import { HtmlSourceEditor } from "../editing/html-source-editor";
 import { useHtmlEditing, type HtmlEditingStoreProps } from "../editing/use-html-editing";
@@ -151,7 +152,9 @@ export function HtmlElement(
  * @returns A stable command handler.
  */
 function useHtmlElementCommand(
-  panel: HtmlElementPanel,
+  panel: HtmlElementPanel & {
+    readonly keyboard: Pick<ElementRenderProps["reactPanel"]["keyboard"], "list">;
+  },
   operations: HtmlElementSelection,
   id: string,
   preview: boolean,
@@ -164,7 +167,7 @@ function useHtmlElementCommand(
       if (command.kind !== "pointerdown") {
         applyElementCommand(panel, id, command);
       } else if (panel.elements.getElementNode(id)) {
-        selectHtmlElement(operations, id, command.primary);
+        selectHtmlElement(operations, id, isSelectionTogglePress(panel.keyboard, command));
       }
     },
     [preview, panel, id, operations],
@@ -178,34 +181,20 @@ function useHtmlElementCommand(
  * and text stays selectable; it is not replayed as a canvas drag. Which
  * element gets selected follows the normal canvas rules: the first plain
  * click on a grouped element selects its group, a later click selects the
- * element itself, and Ctrl/Cmd toggles it in the current selection.
+ * element itself, and the configured modifier toggles it in the current selection.
  *
  * @param operations - Canvas selection operations of this panel.
  * @param id - ID of the HTML element that was pressed.
- * @param primary - Whether Ctrl or Cmd was held.
+ * @param primary - Whether the press matched the configured toggle modifier.
  * @returns Nothing. The canvas selection reflects the press.
  */
 function selectHtmlElement(operations: HtmlElementSelection, id: string, primary: boolean): void {
   const current = operations.getSelection().items;
-  const selectedId = current.length === 1 ? current[0] : undefined;
-  const target = resolveEdgelessPointerTarget({
-    elementId: id,
-    parentId: operations.getParentId(id),
-    selectedId,
-    selectedParentId: selectedId ? operations.getParentId(selectedId) : undefined,
-    primary,
-  });
-  const alreadySelected = current.includes(target);
-  if (!primary) {
-    if (!alreadySelected) {
-      operations.select([target]);
-    }
-    return;
-  }
-  if (alreadySelected) {
-    operations.select(current.filter((item) => item !== target));
-  } else {
-    operations.select([...current, target]);
+  const { items } = resolveEdgelessPointerSelection(id, current, primary, (item) =>
+    operations.getParentId(item),
+  );
+  if (items !== current) {
+    operations.select(items);
   }
 }
 

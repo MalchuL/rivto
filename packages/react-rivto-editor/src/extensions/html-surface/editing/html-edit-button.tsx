@@ -15,7 +15,7 @@ import { editorControlProps } from "../../../constants";
 export type UnsafeHtmlAccessState = "disabled" | "denied" | "enabled";
 
 /** Props for {@link HtmlEditButton}. */
-export interface HtmlEditButtonProps {
+interface HtmlEditButtonProps {
   /** Whether the source editor is open. The button is hidden while it is. */
   readonly editing: boolean;
   /** Access state of an Unsafe HTML block; omitted for ordinary widgets. */

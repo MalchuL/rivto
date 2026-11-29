@@ -12,7 +12,7 @@ import { MIXER_HTML, PRIORITY_BOARD_HTML } from "./interactive-samples.ts";
 import { PING_PONG_HTML } from "./ping-pong.ts";
 
 /** One pasted block stored as HTML content plus JSON props. */
-export interface HtmlBlockSample {
+interface HtmlBlockSample {
   /** Stable id copied onto the block so tests can find it. */
   readonly sample: string;
   /** Authored document fragment. */
@@ -24,7 +24,7 @@ export interface HtmlBlockSample {
 }
 
 /** One pasted canvas element. `html` is stored in `props.html` at seed time. */
-export interface HtmlElementSample {
+interface HtmlElementSample {
   /** Stable id copied onto the element so tests can find it. */
   readonly sample: string;
   /** Authored document fragment. The frame fills the element box. */
@@ -105,7 +105,7 @@ const POMODORO_HTML = `<style>
   }
 </style>
 <div class="card">
-  <div class="face" id="face"><div class="well"><div class="time" id="time" role="timer">25:00</div></div></div>
+  <div data-rivto-drag-handle class="face" id="face"><div class="well"><div class="time" id="time" role="timer">25:00</div></div></div>
   <label class="duration">Minutes
     <input id="minutes" type="number" min="1" max="99" step="1" value="25" required disabled>
   </label>
@@ -231,7 +231,7 @@ const GOAL_HTML = `<style>
 </style>
 <div class="card">
   <div class="row"><h2 id="label">Reading goal</h2><strong id="count">0</strong></div>
-  <div class="track"><div class="fill" id="fill"></div></div>
+  <div data-rivto-drag-handle class="track"><div class="fill" id="fill"></div></div>
   <div class="actions">
     <button type="button" id="minus" aria-label="Decrease pages">−</button>
     <button type="button" id="plus" aria-label="Increase pages">+</button>
@@ -452,7 +452,7 @@ const TALLY_HTML = `<style>
   button:focus-visible { outline: 2px solid #5a3414; outline-offset: 3px; }
 </style>
 <div class="card">
-  <strong id="count">0</strong>
+  <strong data-rivto-drag-handle id="count">0</strong>
   <p id="caption">Tea</p>
   <button type="button" id="plus" aria-label="Add one">Add</button>
 </div>
@@ -501,7 +501,7 @@ const SIGNAL_HTML = `<style>
 </style>
 <div class="stage" id="stage">
   <div class="ring"></div>
-  <div class="orb"></div>
+  <div data-rivto-drag-handle class="orb"></div>
   <p id="status">On air</p>
 </div>
 <script>

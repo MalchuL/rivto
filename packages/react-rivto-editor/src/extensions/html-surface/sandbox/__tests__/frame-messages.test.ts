@@ -59,25 +59,37 @@ test("rejects structured-clone objects that are not JSON records", () => {
   }
 });
 
-test("accepts only boolean modifier state for iframe pointer messages", () => {
+test("accepts only complete physical modifier state for iframe pointer messages", () => {
   expect(
     parse(
       {
         namespace: HTML_IFRAME_MESSAGE_NAMESPACE,
         token: "frame",
         kind: "pointerdown",
-        primary: true,
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: true,
+        altKey: false,
       },
       "frame",
     ),
-  ).toEqual({ kind: "pointerdown", primary: true });
+  ).toEqual({
+    kind: "pointerdown",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: true,
+    altKey: false,
+  });
   expect(
     parse(
       {
         namespace: HTML_IFRAME_MESSAGE_NAMESPACE,
         token: "frame",
         kind: "pointerdown",
-        primary: "yes",
+        ctrlKey: "yes",
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
       },
       "frame",
     ),
@@ -88,7 +100,10 @@ test("accepts only boolean modifier state for iframe pointer messages", () => {
         namespace: HTML_IFRAME_MESSAGE_NAMESPACE,
         token: "other",
         kind: "pointerdown",
-        primary: true,
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
       },
       "frame",
     ),

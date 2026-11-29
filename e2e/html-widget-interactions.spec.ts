@@ -15,6 +15,7 @@ const WIDGET = `<style>
   body { margin: 0; font: 16px sans-serif; }
   #drag, #drop { width: 160px; height: 48px; background: #eee; margin: 12px; }
 </style>
+<div data-rivto-drag-handle>Widget</div>
 <input aria-label="Level" type="range" min="0" max="100" value="25">
 <input aria-label="Note" value="hello">
 <div id="drag" draggable="true"></div><div id="drop"></div>
@@ -513,8 +514,8 @@ test("copying an HTML block preserves its source and widget data", async ({ page
   const block = page.locator(`[data-block-id="${id}"]`);
   await block.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const backgrounds = block.locator("[data-html-editor-pointer]");
-  await expect.poll(() => backgrounds.count()).toBeGreaterThan(1);
-  await backgrounds.nth(1).click({ modifiers: ["Control"] });
+  await expect(backgrounds).toHaveCount(1);
+  await backgrounds.click({ modifiers: ["Control"] });
   await expect(block).toHaveAttribute("data-block-selected", "true");
   await page.keyboard.press("ControlOrMeta+c");
   await page.keyboard.press("ControlOrMeta+v");

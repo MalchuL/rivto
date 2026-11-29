@@ -308,8 +308,24 @@ function useControlAccessibility(
     adapter.decorateControls?.(box, id);
     const resizeWithKeyboard = createControlKeyboardHandler(moveable);
     box.addEventListener("keydown", resizeWithKeyboard);
-    return () => box.removeEventListener("keydown", resizeWithKeyboard);
+    box.addEventListener("pointerdown", captureControlPointer);
+    return () => {
+      box.removeEventListener("keydown", resizeWithKeyboard);
+      box.removeEventListener("pointerdown", captureControlPointer);
+    };
   }, [targets, id, edgeDraggable, resizable, rotatable, adapter]);
+}
+
+/**
+ * Keeps a native transform gesture in the canvas document while crossing an iframe.
+ *
+ * @param event - Primary trusted press on a mounted Moveable control.
+ * @returns The pressed control owns subsequent movement and release for this pointer.
+ */
+function captureControlPointer(event: PointerEvent): void {
+  if (event.isTrusted && event.isPrimary && event.button === 0 && event.target instanceof Element) {
+    event.target.setPointerCapture(event.pointerId);
+  }
 }
 
 /**

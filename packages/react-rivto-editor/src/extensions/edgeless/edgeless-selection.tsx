@@ -30,8 +30,10 @@ export function EdgelessInteractionOverlay() {
   const { element: root } = useEditorRoot();
   const controller = useMemo(
     () =>
-      root ? new EdgelessSelectionController(root, reactPanel.elements, selection) : undefined,
-    [root, reactPanel.elements, selection],
+      root
+        ? new EdgelessSelectionController(root, reactPanel.elements, reactPanel.keyboard, selection)
+        : undefined,
+    [root, reactPanel.elements, reactPanel.keyboard, selection],
   );
   useEffect(() => controller?.install(reactPanel.events), [controller, reactPanel.events]);
   useEffect(() => {

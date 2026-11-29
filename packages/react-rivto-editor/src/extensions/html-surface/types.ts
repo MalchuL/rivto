@@ -9,6 +9,7 @@
  */
 import type { EditorMode } from "@chulane/rivto";
 import type { PortableValue } from "@chulane/rivto-utils";
+import type { KeyboardModifiers } from "@chulane/rivto-keyboard";
 
 /**
  * Presentation of the block or element showing a widget.
@@ -108,14 +109,14 @@ export type HtmlNodeData = Omit<HtmlBlockView, "context"> | Omit<HtmlElementView
 /**
  * A command a widget sends to its block or element.
  *
- * - `pointerdown`: the user pressed inside the widget; `primary` is true when
- *   Ctrl or Cmd was held. Used to select canvas elements.
+ * - `pointerdown`: the user pressed inside the widget; its physical modifier
+ *   flags let the canvas apply the current selection binding.
  * - `set-prop` / `set-props`: merge props (`rivto.setProp` / `rivto.setProps`).
  * - `set-list-props`: merge block list props (`rivto.setListProps`).
  * - `set-content`: replace the HTML source (`rivto.setContent`).
  */
 export type HtmlWidgetCommand =
-  | { readonly kind: "pointerdown"; readonly primary: boolean }
+  | ({ readonly kind: "pointerdown" } & KeyboardModifiers)
   | { readonly kind: "set-prop"; readonly key: string; readonly value: PortableValue }
   | { readonly kind: "set-props"; readonly props: Record<string, PortableValue> }
   | { readonly kind: "set-list-props"; readonly listProps: Record<string, PortableValue> }

@@ -1,7 +1,7 @@
 /** Example unsafe HTML blocks demonstrating both bridge scopes. */
 
 /** One sandboxed example and its preceding paragraph. */
-export interface UnsafeHtmlSample {
+interface UnsafeHtmlSample {
   /** Stable sample key stored on the seeded block. */
   readonly sample: string;
   /** Text to place immediately before the block. */

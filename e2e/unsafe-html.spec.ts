@@ -452,11 +452,11 @@ for (const repeat of [0, 200]) {
 async function restoreUnsafeBlock(page: Page) {
   await page.waitForFunction(() => Boolean((window as unknown as DemoWindow).__rivtoDemo?.editor));
   await page.evaluate(() => {
-    (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
-      id: "persistent-unsafe-example",
-      type: "unsafe-html",
-      content: "<p>Original</p>",
-    });
+    const blocks = (window as unknown as DemoWindow).__rivtoDemo.editor.blocks;
+    blocks.insertBlock(
+      { id: "persistent-unsafe-example", type: "unsafe-html", content: "<p>Original</p>" },
+      { parentId: null, beforeId: blocks.getRootIds()[0] },
+    );
   });
   return page.locator('[data-block-id="persistent-unsafe-example"]');
 }

@@ -10,7 +10,7 @@ import { editorControlProps } from "../../../constants";
 import { HtmlWidgetApiHint } from "../editing/html-widget-api-hint";
 
 /** Props for {@link HtmlBlockEmpty}. */
-export interface HtmlBlockEmptyProps {
+interface HtmlBlockEmptyProps {
   /**
    * Receives the HTML when the user pastes it or presses Render. Blank text is never passed.
    *

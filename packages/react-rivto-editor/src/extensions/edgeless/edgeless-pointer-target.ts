@@ -1,35 +1,39 @@
-/** Inputs used to resolve a canvas click within a group. */
-export interface EdgelessPointerTarget {
-  /** Element directly under the pointer. */
-  readonly elementId: string;
-  /** Selectable direct group parent, when present. */
-  readonly parentId?: string;
-  /** Sole currently selected element, if there is exactly one. */
-  readonly selectedId?: string;
-  /** Selectable direct parent of the selected element, if any. */
-  readonly selectedParentId?: string;
-  /** Whether the toggle-selection modifier is held. */
-  readonly primary: boolean;
-}
-
 /**
- * Resolves the group or child reached by a canvas pointer gesture.
+ * Computes the canvas selection after a pointer press on an object.
  *
- * The first plain click enters the parent; a later click while that group or one
- * of its children is selected reaches the child. Modifier clicks target the child.
+ * The first plain press on a grouped child selects its group. A later press
+ * can reach the child. A plain press within the selection preserves all its
+ * members for dragging. The configured toggle modifier toggles the hit child. The caller owns
+ * focus and decides whether the press may start a drag or stays with a control.
  *
- * @param target - Hit element, current selection, and its group relationships.
- * @returns The selectable element ID for the gesture.
+ * @param elementId - Object directly under the pointer.
+ * @param current - Selected IDs before the press.
+ * @param primary - Whether the configured selection modifier matched.
+ * @param getParentId - Looks up a selectable parent within the receiving panel.
+ * @returns The resolved target, its original hit's parent, and the next selection.
+ * An unchanged selection retains the input array so callers can skip the write.
  */
-export function resolveEdgelessPointerTarget(target: EdgelessPointerTarget): string {
-  const { elementId, parentId, selectedId, selectedParentId, primary } = target;
-  if (!parentId || primary) {
-    return elementId;
+export function resolveEdgelessPointerSelection(
+  elementId: string,
+  current: readonly string[],
+  primary: boolean,
+  getParentId: (id: string) => string | undefined,
+) {
+  const parentId = getParentId(elementId);
+  const selectedId = current.length === 1 ? current[0] : undefined;
+  let id = elementId;
+  if (parentId && !primary && selectedId !== elementId && selectedId !== parentId) {
+    // A selected sibling has already opened the group. Otherwise the first press selects its shell.
+    if (!selectedId || getParentId(selectedId) !== parentId) {
+      id = parentId;
+    }
   }
-  // Purpose: second click (or sibling click) enters/switches the child under the active group.
-  if (selectedId === elementId || selectedId === parentId || selectedParentId === parentId) {
-    return elementId;
+  const selected = current.includes(id);
+  let items = current;
+  if (primary) {
+    items = selected ? current.filter((item) => item !== id) : [...current, id];
+  } else if (!selected) {
+    items = [id];
   }
-  // Purpose: first click on any grouped child selects the group shell first.
-  return parentId;
+  return { id, parentId, items };
 }

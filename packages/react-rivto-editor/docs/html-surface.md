@@ -96,7 +96,9 @@ become editor pointer regions while text, native controls, draggable elements an
 elements with recognized click, pointer or drag-and-drop listeners retain iframe
 interaction. Mark custom interactive content with
 `data-rivto-interactive` when its interaction is delegated to the document or window,
-or uses an event the bridge cannot identify. Regions follow normal layout, scrolling and element size;
+or uses an event the bridge cannot identify. Iframe pointer notifications carry the
+four physical modifier flags so Edgeless can apply the current selection binding.
+Regions follow normal layout, scrolling and element size;
 they are clipped to the iframe and rectangular overflow ancestors. Continuous
 CSS transforms on a marked region are not tracked frame by frame.
 Removing the last marker restores automatic background targets. Placement previews are inert.

@@ -10,7 +10,7 @@
 import type { PanelAPI } from "@chulane/rivto";
 
 /** Block operations borrowed from either a panel or the shared editor. */
-export type UnsafeHtmlBlocks = Pick<
+type UnsafeHtmlBlocks = Pick<
   PanelAPI["blocks"],
   "getParentId" | "getRootIds" | "getChildIds" | "getBlockNode" | "updateBlock"
 >;

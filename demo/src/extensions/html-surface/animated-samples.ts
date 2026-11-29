@@ -70,7 +70,7 @@ export const ORBIT_HTML = `<style>
   @media (prefers-reduced-motion: reduce) { .orbit { animation: none; } }
 </style>
 <section class="scene" aria-label="Animated focus orbit">
-  <div class="orbit" aria-hidden="true"></div><div class="center"><div><strong>Focus</strong><small id="status"></small></div></div>
+  <div data-rivto-drag-handle class="orbit" aria-hidden="true"></div><div class="center"><div><strong>Focus</strong><small id="status"></small></div></div>
   <button type="button" id="toggle"></button>
 </section>
 <script>

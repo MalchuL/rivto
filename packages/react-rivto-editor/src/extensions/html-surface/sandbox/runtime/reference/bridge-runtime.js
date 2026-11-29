@@ -120,7 +120,13 @@
 
   window.addEventListener("pointerdown", function (event) {
     if (event.isTrusted && event.button === 0) {
-      send({ kind: "pointerdown", primary: event.ctrlKey || event.metaKey });
+      send({
+        kind: "pointerdown",
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey
+      });
     }
   }, true);
 

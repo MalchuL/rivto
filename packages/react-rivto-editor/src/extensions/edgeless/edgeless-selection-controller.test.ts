@@ -12,6 +12,7 @@ it("rolls back acquired pointer registrations when setup fails, even if cleanup 
   const controller = new EdgelessSelectionController(
     root,
     panel.elements,
+    panel.keyboard,
     new EdgelessSelectionRuntime(panel),
   );
   const first = jestApi.fn(() => {

@@ -18,7 +18,7 @@ export const PRIORITY_BOARD_HTML = `<style>
   @media (prefers-reduced-motion: reduce) { .item { transition: none; } }
 </style>
 <section class="board">
-  <div class="heading"><h2>Priority board</h2><span id="total"></span></div>
+  <div data-rivto-drag-handle class="heading"><h2>Priority board</h2><span id="total"></span></div>
   <p>Drag a task or use its arrows to reorder.</p>
   <div class="list" id="list" aria-label="Priorities"></div>
   <form id="form"><input id="task" aria-label="New task" placeholder="Add a task" disabled><button id="add" disabled>Add</button></form>
@@ -212,7 +212,7 @@ export const MIXER_HTML = `<style>
   @media (prefers-reduced-motion: reduce) { .meter { animation: none !important; } }
 </style>
 <section class="mixer">
-  <div class="top"><h2>Sound mixer</h2><span class="meter" id="meter" aria-hidden="true"></span></div>
+  <div data-rivto-drag-handle class="top"><h2>Sound mixer</h2><span class="meter" id="meter" aria-hidden="true"></span></div>
   <label><span class="row">Volume <output id="value">40</output></span><input id="volume" aria-label="Volume" type="range" min="0" max="100" value="40"></label>
   <div class="row"><span>Playback</span><button id="play" type="button">Play</button></div>
   <p class="status" id="status" role="status">A gentle looping melody</p>

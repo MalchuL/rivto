@@ -145,14 +145,24 @@ export function parseFrameMessage(
  * @param message - Message that already matched this document's envelope.
  * @returns The command, or undefined for an unknown kind or invalid payload.
  */
-function parseWidgetCommand(message: HtmlWidgetCommand): HtmlWidgetCommand | undefined;
-function parseWidgetCommand(message: Record<string, unknown>): HtmlWidgetCommand | undefined;
 function parseWidgetCommand(message: Record<string, unknown>): HtmlWidgetCommand | undefined {
   switch (message.kind) {
     case "pointerdown":
-      return typeof message.primary === "boolean"
-        ? { kind: "pointerdown", primary: message.primary }
-        : undefined;
+      if (
+        typeof message.ctrlKey !== "boolean" ||
+        typeof message.metaKey !== "boolean" ||
+        typeof message.shiftKey !== "boolean" ||
+        typeof message.altKey !== "boolean"
+      ) {
+        return undefined;
+      }
+      return {
+        kind: "pointerdown",
+        ctrlKey: message.ctrlKey,
+        metaKey: message.metaKey,
+        shiftKey: message.shiftKey,
+        altKey: message.altKey,
+      };
     case "set-prop":
       return typeof message.key === "string" &&
         isWidgetPropKey(message.key) &&

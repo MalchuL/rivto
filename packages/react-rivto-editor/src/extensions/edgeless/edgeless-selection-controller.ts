@@ -1,3 +1,4 @@
+import { isSelectionTogglePress } from "../../managers/keyboard/keymap";
 import { CanvasMarquee, CanvasViewport } from "@chulane/rivto-edgeless/browser";
 import type { ReactPanelApi } from "../../panels/types";
 import type { EdgelessSelectionRuntime } from "../built-ins/selection/edgeless-runtime";
@@ -23,11 +24,13 @@ export class EdgelessSelectionController {
    *
    * @param root - Fixed mounted viewport receiving input.
    * @param elements - Borrowed group records, read once when a marquee crosses slop.
+   * @param keyboard - Effective selection bindings for the occurrence.
    * @param selection - Canonical host selection reads and writes, without teardown access.
    */
   constructor(
     private readonly root: HTMLElement,
     private readonly elements: Pick<ReactPanelApi["elements"], "getElementNodes">,
+    private readonly keyboard: Pick<ReactPanelApi["keyboard"], "list">,
     private readonly selection: Pick<EdgelessSelectionRuntime, "get" | "set" | "clear">,
   ) {
     const rectangle = root.ownerDocument.createElement("div");
@@ -181,7 +184,7 @@ export class EdgelessSelectionController {
     }
     const card = target.closest<HTMLElement>(ROOT_SELECTOR);
     const objectId = target.closest<HTMLElement>(OBJECT_SELECTOR)?.dataset.edgelessObjectId;
-    const primary = event.ctrlKey || event.metaKey;
+    const primary = isSelectionTogglePress(this.keyboard, event);
     if (objectId && !card) {
       this.selectObject(objectId, primary);
       root.ownerDocument.getSelection()?.removeAllRanges();

@@ -1,4 +1,4 @@
-import { resolveEdgelessPointerTarget } from "./edgeless-pointer-target";
+import { resolveEdgelessPointerSelection } from "./edgeless-pointer-target";
 import { CanvasViewport } from "@chulane/rivto-edgeless/browser";
 import { flushSync } from "react-dom";
 import { useReactPanel } from "../../hooks/editor/use-react-panel";
@@ -24,7 +24,7 @@ import type { ConnectorOverlayNode, ElementTransformPreview, TransformStart } fr
  */
 import type { EditorElementFrame } from "@chulane/rivto";
 import { elementContainsBlock } from "../../elements/block-element-projection";
-import { BUILTIN_KEYMAP, KEYBOARD_BINDING_IDS } from "../../managers";
+import { BUILTIN_KEYMAP, isSelectionTogglePress, KEYBOARD_BINDING_IDS } from "../../managers";
 import { getEdgelessRuntime } from "../built-ins/selection/edgeless-runtime";
 import {
   attachedConnectorsForTransform,
@@ -157,6 +157,9 @@ export class EdgelessTransformController {
   ): () => void {
     this.controls.set(reactPanel, controls);
     return () => {
+      if (this.controls.get(reactPanel) !== controls) {
+        return;
+      }
       this.finishControls(reactPanel, false);
       this.controls.delete(reactPanel);
     };
@@ -1189,7 +1192,7 @@ export class EdgelessTransformController {
     const childId = id;
     const parent = this.parentId(id);
     const current = this.selection.get().items;
-    const primary = event.ctrlKey || event.metaKey;
+    const primary = isSelectionTogglePress(reactPanel.keyboard, event);
     /**
      * AFFiNE-style progressive group selection (single clicks only).
      *
@@ -1206,13 +1209,10 @@ export class EdgelessTransformController {
      * they do not enter this pointer-based group selection path.
      */
     const selectedId = current.length === 1 ? current[0] : undefined;
-    id = resolveEdgelessPointerTarget({
-      elementId: childId,
-      parentId: parent,
-      selectedId,
-      selectedParentId: parent && !primary && selectedId ? this.parentId(selectedId) : undefined,
-      primary,
-    });
+    const pointerSelection = resolveEdgelessPointerSelection(childId, current, primary, (item) =>
+      this.parentId(item),
+    );
+    id = pointerSelection.id;
     let returnToGroup: string | undefined;
     if (parent && !primary && selectedId === childId) {
       // Purpose: allow drag on the drilled child; non-label shapes bounce back to group on click.
@@ -1241,20 +1241,19 @@ export class EdgelessTransformController {
       return false;
     }
     event.stopPropagation();
-    const selected = current.includes(id);
     if (primary) {
       // Primary toggles membership only — never start a move (that wiped multi-select
       // when adding a shape to an existing group selection for nested grouping).
       // Preserve canvas focus for clipboard shortcuts; this click does not start Moveable.
       event.preventDefault();
       root.focus({ preventScroll: true });
-      this.selection.set(selected ? current.filter((item) => item !== id) : [...current, id]);
+      this.selection.set(pointerSelection.items);
       return true;
     }
-    if (!selected) {
-      this.selection.set([id]);
+    if (pointerSelection.items !== current) {
+      this.selection.set(pointerSelection.items);
     }
-    const ids = selected ? [...current] : [id];
+    const ids = [...pointerSelection.items];
     const frames = new Map<string, EditorElementFrame>();
     ids.forEach((item) => {
       const frame = this.transformFrame(item);
@@ -1286,7 +1285,7 @@ export class EdgelessTransformController {
     this.start = {
       root,
       kind,
-      stopMoveable: controls.stop,
+      stopMoveable: () => controls.stop(),
       pointer: { target: event.target, id: event.pointerId, type: event.pointerType },
       dx: 0,
       dy: 0,

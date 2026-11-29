@@ -26,7 +26,7 @@ const htmlCodeTheme = EditorView.theme({
 });
 
 /** Syntax highlighting used by a field. */
-export type HtmlCodeLanguage = "html" | "json";
+type HtmlCodeLanguage = "html" | "json";
 
 /**
  * CodeMirror states owned by one editing session, keyed by field label.
@@ -37,7 +37,7 @@ export type HtmlCodeLanguage = "html" | "json";
 export type HtmlCodeFieldStates = Pick<Map<string, EditorState>, "get" | "set">;
 
 /** Props for {@link HtmlCodeField}. */
-export interface HtmlCodeFieldProps {
+interface HtmlCodeFieldProps {
   /** Saved CodeMirror states of the editing session; see {@link HtmlCodeFieldStates}. */
   readonly fieldStates: HtmlCodeFieldStates;
   /** Text the field should show. A change that did not come from typing replaces the contents. */

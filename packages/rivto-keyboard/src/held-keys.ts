@@ -47,13 +47,19 @@ export class HeldKeyBinding {
 /** Tracks physical keys without consuming text input or installing native listeners. */
 export class HeldKeys {
   private readonly keys = new Map<string, KeyboardEvent>();
-  private modifiers: KeyboardModifiers = {
-    ctrlKey: false,
-    metaKey: false,
-    altKey: false,
-    shiftKey: false,
-  };
+  private modifiers: KeyboardModifiers;
   private readonly listeners = new Listeners<{ changed: void }>();
+
+  /**
+   * Starts with no ordinary keys held and copies the modifiers of an optional input event.
+   *
+   * @param input - Physical flags from the originating document. Omitted flags
+   * count as released. Later updates to this tracker leave the source untouched.
+   */
+  constructor(input: Partial<KeyboardModifiers> = {}) {
+    const { ctrlKey = false, metaKey = false, shiftKey = false, altKey = false } = input;
+    this.modifiers = { ctrlKey, metaKey, shiftKey, altKey };
+  }
 
   /**
    * Updates physical state before shortcut dispatch.
