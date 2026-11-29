@@ -53,7 +53,12 @@ export const WEEKLY_PROGRESS_HTML = `<style>
   });
 </script>`;
 
-/** A responsive orbit with an editable, persisted motion state. */
+/**
+ * A responsive orbit with an editable, persisted motion state.
+ *
+ * Automatic editor pointer regions keep the pause button clickable while the
+ * ring rotates and can overlap it geometrically.
+ */
 export const ORBIT_HTML = `<style>
   * { box-sizing: border-box; } html, body { width: 100%; height: 100%; margin: 0; }
   body { display: grid; place-items: center; font: 14px system-ui, sans-serif; color: #151522; background: #edeafa; }
@@ -70,7 +75,7 @@ export const ORBIT_HTML = `<style>
   @media (prefers-reduced-motion: reduce) { .orbit { animation: none; } }
 </style>
 <section class="scene" aria-label="Animated focus orbit">
-  <div data-rivto-drag-handle class="orbit" aria-hidden="true"></div><div class="center"><div><strong>Focus</strong><small id="status"></small></div></div>
+  <div class="orbit" aria-hidden="true"></div><div class="center"><div><strong>Focus</strong><small id="status"></small></div></div>
   <button type="button" id="toggle"></button>
 </section>
 <script>

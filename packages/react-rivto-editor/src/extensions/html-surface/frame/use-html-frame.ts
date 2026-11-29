@@ -36,8 +36,9 @@ export interface UseHtmlFrameOptions {
   /** Whether widget writes and editor pointer targets are enabled. False for placement previews. */
   readonly interactive: boolean;
   /**
-   * Frame limits of the extension installation. `maxEditorPointerRegions` is baked into
-   * the page, so changing it rebuilds the page; `maxBlockHeight` caps `auto` frames.
+   * Frame limits of the extension installation. The region limit and edge width
+   * are baked into the page, so changing either rebuilds it. `maxBlockHeight`
+   * caps `auto` frames.
    */
   readonly limits: HtmlSurfaceLimits;
   /** Editor access for an Unsafe HTML block. Changing `enabled` rebuilds the page. */
@@ -68,7 +69,7 @@ export interface UseHtmlFrameResult {
  * Builds the widget page, connects to it, and keeps it up to date.
  *
  * What rebuilds the page and what does not:
- * - Rebuilt: `source`, `fit`, `limits.maxEditorPointerRegions` or the unsafe grant.
+ * - Rebuilt: `source`, `fit`, the pointer region limit, edge width or the unsafe grant.
  *   Each rebuild gets a new token, and replacing the connection closes the
  *   old page's port.
  * - Posted into the running page: `node` and `context`. Widget state such as
@@ -148,6 +149,7 @@ interface ComposedFrameDocument extends HtmlFrameDocument {
 function useFrameDocument(options: UseHtmlFrameOptions): ComposedFrameDocument {
   const { source, fit } = options;
   const { maxEditorPointerRegions } = options.limits;
+  const editorPointerEdgeWidth = options.interactive ? options.limits.canvasDragEdgeWidth : 0;
   const unsafeAccessEnabled = options.unsafeAccess?.enabled;
   return useMemo(() => {
     const token = crypto.randomUUID();
@@ -156,10 +158,11 @@ function useFrameDocument(options: UseHtmlFrameOptions): ComposedFrameDocument {
       token,
       fit,
       maxEditorPointerRegions,
+      editorPointerEdgeWidth,
       unsafeAccessEnabled,
     });
     return { token, maxEditorPointerRegions, srcDoc };
-  }, [source, fit, maxEditorPointerRegions, unsafeAccessEnabled]);
+  }, [source, fit, maxEditorPointerRegions, editorPointerEdgeWidth, unsafeAccessEnabled]);
 }
 
 /**

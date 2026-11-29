@@ -25,6 +25,8 @@ export interface SrcDocOptions {
   readonly fit: HtmlFrameFit;
   /** Most editor pointer regions the page reports; the editor's parser must use the same limit. */
   readonly maxEditorPointerRegions: number;
+  /** Width of the editor's drag bands in iframe CSS pixels. Values below 1 disable them. */
+  readonly editorPointerEdgeWidth?: number;
   /** Whether Unsafe HTML access is granted. Omit for ordinary widgets: then `rivto.panel` does not exist at all. */
   readonly unsafeAccessEnabled?: boolean;
 }
@@ -111,7 +113,7 @@ function bridgeScript(options: SrcDocOptions): string {
     `var namespace = ${JSON.stringify(HTML_IFRAME_MESSAGE_NAMESPACE)};`,
     bridgeCoreScript(),
     pointerNotificationScript(),
-    editorPointerRegionScript(options.maxEditorPointerRegions),
+    editorPointerRegionScript(options.maxEditorPointerRegions, options.editorPointerEdgeWidth),
     frameHeightScript(),
     options.unsafeAccessEnabled === undefined
       ? ""

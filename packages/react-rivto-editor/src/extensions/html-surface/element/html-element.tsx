@@ -1,14 +1,15 @@
 /**
  * Edgeless canvas element that runs an HTML widget.
  *
- * The canvas owns the element's position and size; the widget page fills the
- * space inside the configured drag area. Because the iframe follows the host
- * size, a widget scales live while a resize gesture is still in progress.
+ * The canvas owns the element's position and size. The widget fills it up
+ * to its edges, with the configured drag targets laid over the iframe.
+ * Because the iframe follows the host size, a widget scales live while a
+ * resize gesture is still in progress.
  *
  * @module
  */
 import type { EditorElementNode, PanelAPI } from "@chulane/rivto";
-import { useCallback, useMemo, type CSSProperties } from "react";
+import { useCallback, useMemo } from "react";
 import { useReactPanel } from "../../../hooks/editor/use-react-panel";
 import type { ElementRenderProps } from "../../../managers/elements/types";
 import type { ElementSlotProps } from "../../../managers/surfaces/types";
@@ -131,11 +132,8 @@ export function HtmlElement(
       />
     );
   }
-  const style = {
-    "--rivto-html-canvas-drag-edge-width": `${limits.canvasDragEdgeWidth}px`,
-  } as CSSProperties;
   return (
-    <div className="html-surface-canvas" data-html-surface="element" style={style}>
+    <div className="html-surface-canvas" data-html-surface="element">
       {body}
     </div>
   );

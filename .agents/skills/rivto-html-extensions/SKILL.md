@@ -144,8 +144,8 @@ real layout can move another control between pointer-down and release. Check rea
 scroll and pointer behavior before adding content-visibility optimizations.
 
 Use editor-side hit targets (editor pointer regions) for gestures that start on the widget background. Unmarked HTML
-backgrounds receive automatic targets; text, native controls and recognized
-interactive elements retain their iframe events. Native draggable elements and
+backgrounds receive automatic targets that leave text, native controls and
+recognized interactive elements available to the iframe. Native draggable elements and
 elements with detected `dragstart`, `dragenter`, `dragover` or `drop` listeners
 remain available to HTML drag-and-drop inside the iframe. Use `data-rivto-interactive` for
 custom interactive areas whose handlers cannot be detected, including handlers
@@ -189,6 +189,29 @@ the editable surface so Page recognizes the whole control. Check inherited
 `user-select` styles, especially in a canvas visual host, and preserve the source
 editor's focus, native selection, clipboard and local history.
 
+### Editor-owned edge regions
+
+The HTML surface extension adds invisible edge targets to interactive HTML
+blocks and Edgeless HTML elements. A drag starting on one extends block
+selection in Page or moves the element in Edgeless. The host configures them with
+`canvasDragEdgeWidth` in `htmlSurfaceExtension()`. The default is 16 CSS
+pixels in the iframe, so the screen width scales with Edgeless zoom. Values
+below 1 disable the bands. Widget CSS, `rivto.props`, `data-rivto-interactive`
+and `data-rivto-drag-handle` cannot override these bands.
+
+The bands begin on the content side of detected viewport scrollbar gutters.
+Overlapping nested layout scrollbar gutters and selectable text are cut out.
+The extension caps each band at a quarter of its axis and overlays it on the
+existing iframe box.
+
+Inset the press area of buttons, sliders, sortable rows and custom drag handles
+from the edges at the widget's smallest supported size. A widget drag needs
+its own native pointer-down before it can capture the pointer and continue past
+that area. Verify editor gestures from the bands, widget gestures from their
+controls, and both scrollbar thumbs with real input at supported sizes and
+zooms. Use [HTML interaction tests](../../../e2e/html-interaction.spec.ts) and
+[scrollbar tests](../../../e2e/html-scrollbar.spec.ts) as coverage examples.
+
 ## When editor pointer regions update
 
 The host starts with an empty region list and clears it when the iframe document
@@ -205,26 +228,28 @@ Several signals can schedule a measurement.
   child-list and text changes and a fixed set of attributes, including `class`,
   `style`, `hidden`, `data-rivto-drag-handle` and `data-rivto-interactive`.
 - The browser's `ResizeObserver` watches element size. With explicit handles it
-  observes the marked elements and their ancestors. In automatic mode it observes
-  the body and its descendants.
+  observes marked elements, their ancestors and relevant scroll containers.
+  Edge bands extend scroll-container observation across the viewport. In
+  automatic mode it observes the body and its descendants.
 - `DOMContentLoaded`, resource and font loading, iframe viewport resize and
   scrolling can change the measured geometry. Adding or removing a tracked
   pointer, click or drag listener also schedules a measurement.
 
 The iframe batches these signals into one pending `requestAnimationFrame`. At
 that point it reads element bounds with `getBoundingClientRect()`, reads text line
-bounds in automatic mode, and compares the clipped region list with the last
-report. A measurement sends `editor-pointer-regions` only when the list changes. A write to
-`rivto.props` affects the targets when the widget's response changes the
-measured geometry and triggers a measurement. On `pagehide`, the iframe reports
-an empty list.
+bounds for automatic regions and enabled edge bands, and compares the clipped
+region list with the last report. A measurement sends `editor-pointer-regions`
+only when the list changes. A write to `rivto.props` affects the targets when
+the widget's response changes the measured geometry and triggers a measurement.
+On `pagehide`, the iframe reports an empty list.
 [`editor-pointer-region-runtime.ts`](../../../packages/react-rivto-editor/src/extensions/html-surface/sandbox/runtime/editor-pointer-region-runtime.ts)
 
 For large or frequently updated widgets, mark a few dedicated drag handles. This
-avoids the automatic scan of controls, descendants and text lines on each
-measurement. The mutation observer still watches the subtree, so keep per-frame
-DOM writes out of decorative animations. Batch related DOM changes so they can
-share one measurement.
+avoids the automatic scan for ordinary background regions. Enabled edge bands
+still look for nested scrollbar gutters and text throughout the widget. The
+mutation observer still watches the subtree, so keep per-frame DOM writes out
+of decorative animations. Batch related DOM changes so they can share one
+measurement.
 
 Keep handle geometry stable and place handles outside the full motion path of
 animated controls. A CSS `transform` animation that leaves DOM attributes and observed sizes

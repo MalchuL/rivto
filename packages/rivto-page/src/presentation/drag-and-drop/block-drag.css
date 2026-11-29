@@ -1,7 +1,9 @@
 /* Gesture cleanup releases this document-wide cursor, including cross-editor drags.
- * Only hovered elements need to override their own cursor during the gesture. */
+ * Hovered elements override their own cursor during the gesture. Pointer capture
+ * keeps :hover on the source, so the handle under the pointer also needs a rule. */
 :root[data-block-drag-active],
-:root[data-block-drag-active] :hover {
+:root[data-block-drag-active] :hover,
+:root[data-block-drag-active] [data-block-drag-handle] {
   cursor: default !important;
 }
 

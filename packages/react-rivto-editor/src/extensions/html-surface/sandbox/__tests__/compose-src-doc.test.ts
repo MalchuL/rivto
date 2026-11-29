@@ -76,7 +76,9 @@ test("the editor-pointer-region limit is baked into the widget runtime", () => {
     token: "t",
     fit: "auto",
     maxEditorPointerRegions: 5,
+    editorPointerEdgeWidth: 12,
   });
-  expect(document.match(/\.slice\(0, 5\)/g)).toHaveLength(2);
+  expect(document.match(/\.slice\(0, 5\)/g)).toHaveLength(3);
   expect(document).not.toMatch(/\.slice\(0, 64\)/);
+  expect(document).toContain("var editorPointerEdgeWidth = 12;");
 });

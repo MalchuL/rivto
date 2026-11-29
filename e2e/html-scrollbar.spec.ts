@@ -13,10 +13,15 @@ test.use({
   },
 });
 
-for (const scenario of ["Page viewport", "Page nested", "Edgeless marked nested"] as const) {
+for (const scenario of [
+  "Page viewport",
+  "Page nested",
+  "Edgeless viewport",
+  "Edgeless marked nested",
+] as const) {
   test(`can drag both scrollbars in the ${scenario}`, async ({ page }) => {
     const canvas = scenario.startsWith("Edgeless");
-    const root = scenario === "Page viewport";
+    const root = scenario.endsWith("viewport");
     const host = await mountScrollWidget(page, root, canvas);
     const iframe = host.locator("iframe");
     await iframe.scrollIntoViewIfNeeded();
@@ -51,6 +56,21 @@ for (const scenario of ["Page viewport", "Page nested", "Edgeless marked nested"
       { x: x + 35 * scaleX, y: y + 35 * scaleY },
     );
     expect(backgroundIsOwned).toBe(true);
+    if (root) {
+      const edgeX = x + (geometry.clientWidth - 4) * scaleX;
+      const trackY = y + 30 * scaleY;
+      await expect
+        .poll(() =>
+          page.evaluate(
+            ({ edgeX, thumbX, y }) =>
+              [edgeX, thumbX].map((x) =>
+                document.elementFromPoint(x, y)?.hasAttribute("data-html-editor-pointer"),
+              ),
+            { edgeX, thumbX, y: trackY },
+          ),
+        )
+        .toEqual([true, false]);
+    }
     await dragScrollbar(page, thumbX, y + 30 * scaleY, 0, 35 * scaleY);
     await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(10);
     await dragScrollbar(page, x + 30 * scaleX, thumbY, 35 * scaleX, 0);
@@ -74,13 +94,14 @@ for (const scenario of ["Page viewport", "Page nested", "Edgeless marked nested"
 async function mountScrollWidget(page: Page, root: boolean, canvas: boolean): Promise<Locator> {
   await page.goto("/");
   await page.waitForFunction(() => "__rivtoDemo" in window);
-  const scroller =
-    '<div id="scroller" style="overflow:auto;width:260px;height:160px"><div style="width:650px;height:420px"></div></div>';
+  const size = canvas ? "width:100%;height:100%" : "width:260px;height:160px";
+  const scroller = `<div id="scroller" style="overflow:auto;${size}"><div style="width:650px;height:420px"></div></div>`;
   let content = scroller;
   if (root) {
-    content = '<style>html{overflow:scroll}</style><div style="width:1800px;height:1400px"></div>';
+    content =
+      '<style>html{overflow:scroll}body{overflow:visible}</style><div style="width:1800px;height:1400px"><div data-rivto-drag-handle style="width:80px;height:80px"></div></div>';
   } else if (canvas) {
-    content = `<div data-rivto-drag-handle style="width:260px;height:160px">${scroller}</div>`;
+    content = `<div data-rivto-drag-handle style="${size}">${scroller}</div>`;
   }
   const frame = { x: 4000, y: 80, width: 320, height: 200 };
   const id = await page.evaluate(

@@ -13,6 +13,8 @@
  *   those elements supply the regions, excluding native scrollbar gutters.
  * - Automatic: otherwise the whole viewport is a region, minus text, native
  *   controls, scrollbar gutters, and any element with a click, pointer or drag listener.
+ * Configured edge regions use the same report and sit inside viewport scrollbar
+ * gutters. Nested layout scrollbar gutters and native text stay open wherever they overlap.
  *
  * To find elements with listeners, the script wraps
  * `EventTarget.prototype.addEventListener` / `removeEventListener` before any
@@ -85,10 +87,15 @@ const OBSERVED_ATTRIBUTES = [
  *
  * @param maxEditorPointerRegions - Most regions the script measures or reports. Must
  * equal the limit the editor's message parser enforces for this page.
+ * @param editorPointerEdgeWidth - Width of the edge regions in iframe CSS pixels. Values below 1 disable them.
  * @returns ES5 source; uses `send`.
  */
-export function editorPointerRegionScript(maxEditorPointerRegions: number): string {
+export function editorPointerRegionScript(
+  maxEditorPointerRegions: number,
+  editorPointerEdgeWidth = 0,
+): string {
   return `
+  var editorPointerEdgeWidth = ${editorPointerEdgeWidth};
   var sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleMeasurement) : null;
   /** Elements the ResizeObserver currently watches. */
   var sizeObservedElements = new Set();
@@ -215,6 +222,29 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
   }
 
   /**
+   * Places the edge regions inside the viewport's native scrollbar gutters.
+   *
+   * A narrow widget keeps at least half of each axis outside its edge regions.
+   *
+   * @param width - Full viewport width in CSS pixels.
+   * @param height - Full viewport height in CSS pixels.
+   * @returns Edge rectangles and a place to keep them as nested gutters are removed.
+   */
+  function edgeRegionsInsideViewport(width, height) {
+    var box = excludeViewportScrollbars([{ x: 0, y: 0, width: 1, height: 1 }], width, height)[0];
+    if (!box) { return { regions: [] }; }
+    var edgeX = Math.min(editorPointerEdgeWidth / width, box.width / 4);
+    var edgeY = Math.min(editorPointerEdgeWidth / height, box.height / 4);
+    var middleY = box.y + edgeY, middleHeight = box.height - edgeY * 2;
+    return { regions: [
+      { x: box.x, y: box.y, width: box.width, height: edgeY },
+      { x: box.x, y: box.y + box.height - edgeY, width: box.width, height: edgeY },
+      { x: box.x, y: middleY, width: edgeX, height: middleHeight },
+      { x: box.x + box.width - edgeX, y: middleY, width: edgeX, height: middleHeight }
+    ] };
+  }
+
+  /**
    * Removes a scroll container's native scrollbar gutters from the editor's regions.
    *
    * The client box excludes scrollbars and clientLeft includes a left gutter.
@@ -227,9 +257,10 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
    * @param width - Full viewport width in CSS pixels.
    * @param height - Full viewport height in CSS pixels.
    * @param observed - Optional set of explicit-region scroll containers to watch for size changes.
+   * @param edges - Optional edge regions that must leave the same nested gutters open.
    * @returns Regions with the visible scrollbar strips removed.
    */
-  function excludeScrollbars(regions, element, style, width, height, observed) {
+  function excludeScrollbars(regions, element, style, width, height, observed, edges) {
     var vertical = /^(auto|scroll)$/.test(style.overflowY);
     var horizontal = /^(auto|scroll)$/.test(style.overflowX);
     if (!vertical && !horizontal) { return regions; }
@@ -250,7 +281,9 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
       width: clientWidth * scaleX / width,
       height: clientHeight * scaleY / height
     };
-    return subtractRectangle([outer], scrollport).reduce(subtractRectangle, regions);
+    var gutters = subtractRectangle([outer], scrollport);
+    if (edges) { edges.regions = gutters.reduce(subtractRectangle, edges.regions); }
+    return gutters.reduce(subtractRectangle, regions);
   }
 
   /**
@@ -259,23 +292,24 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
    * @param markers - Elements explicitly marked as editor pointer regions.
    * @param width - Full viewport width in CSS pixels.
    * @param height - Full viewport height in CSS pixels.
+   * @param edges - Optional edge regions, which can overlap scrollbars outside the marked elements.
    * @returns Regions under markers, with native scrollbar gutters removed.
    */
-  function markedRegions(markers, width, height) {
+  function markedRegions(markers, width, height, edges) {
     var regions = excludeViewportScrollbars(
       markers.map(function (marker) { return visibleRectangle(marker, width, height); }),
       width,
       height
     );
-    var visited = new Set();
     var scrollContainers = new Set();
-    markers.forEach(function (marker) {
-      [marker].concat(Array.from(marker.querySelectorAll("*"))).forEach(function (element) {
-        if (visited.has(element) || element === document.documentElement) { return; }
-        visited.add(element);
-        regions = excludeScrollbars(regions, element, getComputedStyle(element), width, height, scrollContainers);
-      });
+    var candidates = edges
+      ? [document.body].concat(Array.from(document.body.querySelectorAll("*")))
+      : markers.flatMap(function (marker) { return [marker].concat(Array.from(marker.querySelectorAll("*"))); });
+    new Set(candidates).forEach(function (element) {
+      if (element === document.documentElement) { return; }
+      regions = excludeScrollbars(regions, element, getComputedStyle(element), width, height, scrollContainers, edges);
     });
+    if (edges) { edges.regions = excludeText(edges.regions, width, height); }
     observeRelevantSizes(markers, scrollContainers);
     return regions;
   }
@@ -290,18 +324,19 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
    *
    * @param viewportWidth - Viewport width in CSS pixels.
    * @param viewportHeight - Viewport height in CSS pixels.
+   * @param edges - Optional edge regions that must leave the same nested gutters open.
    * @returns The background rectangles, as viewport fractions.
    */
-  function automaticRegions(viewportWidth, viewportHeight) {
+  function automaticRegions(viewportWidth, viewportHeight, edges) {
     var regions = excludeViewportScrollbars([{ x: 0, y: 0, width: 1, height: 1 }], viewportWidth, viewportHeight);
     function exclude(element) {
       regions = subtractRectangle(regions, visibleRectangle(element, viewportWidth, viewportHeight));
     }
     document.querySelectorAll(${JSON.stringify(INTERACTIVE_SELECTOR)}).forEach(exclude);
-    regions = excludeScrollbars(regions, document.body, getComputedStyle(document.body), viewportWidth, viewportHeight);
+    regions = excludeScrollbars(regions, document.body, getComputedStyle(document.body), viewportWidth, viewportHeight, null, edges);
     document.body.querySelectorAll("*").forEach(function (element) {
       var style = getComputedStyle(element);
-      regions = excludeScrollbars(regions, element, style, viewportWidth, viewportHeight);
+      regions = excludeScrollbars(regions, element, style, viewportWidth, viewportHeight, null, edges);
       var hasInlineHandler = element.onclick || element.onmousedown || element.onpointerdown ||
         element.ondragstart || element.ondragenter || element.ondragover || element.ondrop;
       if (hasInlineHandler || style.cursor === "pointer") { exclude(element); }
@@ -311,6 +346,21 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
       if (!element) { listenerElements.delete(reference); }
       else if (element.isConnected) { exclude(element); }
     });
+    return excludeText(regions, viewportWidth, viewportHeight, edges);
+  }
+
+  /**
+   * Leaves visible text selectable, including text that reaches a widget edge.
+   *
+   * Automatic regions and edge regions share the same text measurements.
+   *
+   * @param regions - The regions to cut, as viewport fractions.
+   * @param viewportWidth - Viewport width in CSS pixels.
+   * @param viewportHeight - Viewport height in CSS pixels.
+   * @param edges - Optional edge regions to cut alongside the automatic regions.
+   * @returns Regions outside the measured text.
+   */
+  function excludeText(regions, viewportWidth, viewportHeight, edges) {
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     var textNode;
     while ((textNode = walker.nextNode())) {
@@ -318,12 +368,14 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
       var range = document.createRange();
       range.selectNodeContents(textNode);
       Array.from(range.getClientRects()).forEach(function (line) {
-        regions = subtractRectangle(regions, {
+        var bounds = {
           x: line.left / viewportWidth,
           y: line.top / viewportHeight,
           width: line.width / viewportWidth,
           height: line.height / viewportHeight
-        });
+        };
+        regions = subtractRectangle(regions, bounds);
+        if (edges && edges.regions.length) { edges.regions = subtractRectangle(edges.regions, bounds); }
       });
     }
     return regions;
@@ -333,8 +385,8 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
    * Points the ResizeObserver at the elements whose size can move a region.
    *
    * In explicit mode those are the markers, their ancestors and scroll containers
-   * in the marked areas. In automatic mode any element can matter, so the
-   * whole body is observed.
+   * in the marked areas, or throughout the viewport when edge regions are enabled.
+   * In automatic mode any element can matter, so the whole body is observed.
    *
    * @param markers - Elements marked with ${HTML_DRAG_HANDLE_ATTRIBUTE}.
    * @param scrollContainers - Optional explicit-region scroll containers.
@@ -364,13 +416,22 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
     var markers = Array.from(document.querySelectorAll("[${HTML_DRAG_HANDLE_ATTRIBUTE}]")).slice(0, ${maxEditorPointerRegions});
     var width = window.innerWidth, height = window.innerHeight;
     var regions = [];
+    var edges = editorPointerEdgeWidth >= 1 && width && height && document.body
+      ? edgeRegionsInsideViewport(width, height)
+      : null;
     if (width && height && markers.length) {
-      regions = markedRegions(markers, width, height);
+      regions = markedRegions(markers, width, height, edges);
     } else {
       observeRelevantSizes(markers);
       if (width && height && document.body) {
-        regions = automaticRegions(width, height);
+        regions = automaticRegions(width, height, edges);
       }
+    }
+    if (edges) {
+      var uncoveredEdges = regions.reduce(function (uncovered, region) {
+        return uncovered.length ? subtractRectangle(uncovered, region) : uncovered;
+      }, edges.regions);
+      regions = regions.concat(uncoveredEdges).slice(0, ${maxEditorPointerRegions});
     }
     var serialized = JSON.stringify(regions);
     if (serialized !== lastSentRegions) {

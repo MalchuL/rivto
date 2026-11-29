@@ -3,6 +3,7 @@ import {
   HTML_IFRAME_MESSAGE_NAMESPACE,
   HTML_INTERACTIVE_ATTRIBUTE,
 } from "../../constants";
+import { DEFAULT_HTML_SURFACE_LIMITS } from "../../options";
 import type { HtmlBlockView, HtmlWidgetContext } from "../../types";
 import { UNSAFE_HTML_METHODS } from "../../unsafe/unsafe-requests";
 import type { HtmlHostMessage } from "../frame-messages";
@@ -29,7 +30,10 @@ test.each([
       connectionTeardownScript(),
     ].join("\n"),
   ],
-  ["editor-pointer-region-runtime", editorPointerRegionScript(5)],
+  [
+    "editor-pointer-region-runtime",
+    editorPointerRegionScript(5, DEFAULT_HTML_SURFACE_LIMITS.canvasDragEdgeWidth),
+  ],
   ["unsafe-runtime", unsafeAccessScript(true)],
 ])("%s emits the same code as its JavaScript reference", (name, script) => {
   expect(script.trim()).toBe(readRuntimeReference(name));
@@ -38,10 +42,12 @@ test.each([
 /**
  * Reads the iframe script after the reference file's metadata header.
  *
- * Substitutes only shared constants, leaving the rest of the script for exact comparison.
+ * Substitutes shared constants and the configured default edge width, leaving
+ * the rest of the script for exact comparison.
  *
  * @param name - Reference file name without the extension.
- * @returns JavaScript with current constant values, normalized line endings, and surrounding whitespace removed.
+ * @returns JavaScript with current constants and edge width, normalized line
+ * endings, and surrounding whitespace removed.
  */
 function readRuntimeReference(name: string): string {
   const reference = readFileSync(
@@ -55,6 +61,9 @@ function readRuntimeReference(name: string): string {
     .trim()
     .replaceAll("__HTML_DRAG_HANDLE_ATTRIBUTE__", () => HTML_DRAG_HANDLE_ATTRIBUTE)
     .replaceAll("__HTML_INTERACTIVE_ATTRIBUTE__", () => HTML_INTERACTIVE_ATTRIBUTE)
+    .replaceAll("__EDITOR_POINTER_EDGE_WIDTH__", () =>
+      String(DEFAULT_HTML_SURFACE_LIMITS.canvasDragEdgeWidth),
+    )
     .replaceAll("__UNSAFE_HTML_METHODS__", () => JSON.stringify(UNSAFE_HTML_METHODS));
 }
 

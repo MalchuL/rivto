@@ -189,7 +189,7 @@ test("Page editor pointer regions keep ordinary click and modifier selection beh
   );
   const block = page.locator(`[data-block-id="${id}"]`);
   await block.scrollIntoViewIfNeeded();
-  const handle = block.locator("[data-html-editor-pointer]");
+  const handle = block.locator("[data-html-editor-pointer]").first();
   await handle.click();
   await expect(block).not.toHaveAttribute("data-block-selected", "true");
   const sandbox = await attachedFrame(block.locator("iframe"));
@@ -242,7 +242,7 @@ test("HTML editor pointer regions retain block interaction inside a container", 
   });
   const block = page.locator(`[data-block-id="${id}"]`);
   await block.scrollIntoViewIfNeeded();
-  const handle = block.locator("[data-html-editor-pointer]");
+  const handle = block.locator("[data-html-editor-pointer]").first();
   await handle.click();
   await expect(block).not.toHaveAttribute("data-block-selected", "true");
   await handle.click({ modifiers: ["Control"] });
@@ -255,7 +255,7 @@ test("dragging the clock inside its iframe moves the canvas element", async ({ p
   await panToHtmlElement(page, "clock");
   const host = await htmlSample(page, "clock", "element");
   const frame = host.locator("iframe");
-  await expect(host.locator("[data-html-editor-pointer]")).toBeVisible();
+  await expect(host.locator("[data-html-editor-pointer]").first()).toBeVisible();
   const before = await host.boundingBox();
   const box = await frame.boundingBox();
   const id = await host.getAttribute("data-edgeless-object-id");
@@ -366,8 +366,7 @@ test("an invisible inner edge moves an unselected HTML widget at reduced canvas 
   await expect(host).not.toHaveAttribute("data-selected", "true");
   const frame = (await host.boundingBox())!;
   const box = (await iframe.boundingBox())!;
-  expect(box.x - frame.x).toBeCloseTo(6);
-  expect(box.width).toBeCloseTo(frame.width - 12);
+  expect(box).toEqual(frame);
   await expect(host.locator(".html-surface-canvas")).toHaveCSS("box-shadow", "none");
   const x = frame.x + 3;
   const y = box.y + box.height / 2;
@@ -400,7 +399,7 @@ test("clock border drag continues across its iframe", async ({ page }) => {
   await page.locator('[data-editor-mode="edgeless"]').click();
   await panToHtmlElement(page, "clock");
   const host = page.locator(`[data-edgeless-object-id="${id}"]`);
-  await host.locator("[data-html-editor-pointer]").click();
+  await host.locator("[data-html-editor-pointer]").first().click();
   const edge = page.locator(
     `[data-edgeless-controls-for="${id}"] .moveable-edgeDraggable[data-direction="w"]`,
   );
@@ -440,7 +439,7 @@ test("clock editor pointer region moves its selected group and undoes together",
   });
   await panToHtmlElement(page, "clock");
   const clock = page.locator(`[data-edgeless-object-id="${ids.clock}"]`);
-  const handle = clock.locator("[data-html-editor-pointer]");
+  const handle = clock.locator("[data-html-editor-pointer]").first();
   await expect(handle).toBeVisible();
   const box = await handle.boundingBox();
   const before = {
@@ -478,7 +477,7 @@ test("new HTML elements provide an editor pointer region without covering their 
   await page.locator('[data-editor-mode="edgeless"]').click();
   await panToHtmlElement(page, "starter");
   const host = page.locator(`[data-edgeless-object-id="${id}"]`);
-  const handle = host.locator("[data-html-editor-pointer]");
+  const handle = host.locator("[data-html-editor-pointer]").first();
   await expect(handle).toBeVisible();
   const frame = host.locator("iframe").contentFrame();
   await expect(frame.getByText("HTML", { exact: false })).toBeVisible();
@@ -542,8 +541,63 @@ test("HTML placement preview exposes preview context without active editor point
     .toBe(count);
 });
 
+for (const repeat of [0, 200]) {
+  test(`HTML toolbar drag preserves the full iframe bounds on drop, repeat=${repeat}`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.goto(`/?repeat=${repeat}`);
+    await page.locator('[data-editor-mode="edgeless"]').click();
+    const viewport = page.locator(".edgeless-viewport");
+    for (let step = 0; step < 5; step += 1) {
+      await page.getByRole("button", { name: "Zoom out" }).click();
+    }
+    await expect
+      .poll(async () => Number(await viewport.getAttribute("data-edgeless-zoom")))
+      .toBeCloseTo(0.5);
+    const toolbar = page.getByRole("toolbar", { name: "Visual objects" });
+    const button = (await toolbar
+      .getByRole("button", { name: "HTML", exact: true })
+      .boundingBox())!;
+    const canvas = (await viewport.boundingBox())!;
+    const existingIds = await page.evaluate(() =>
+      (window as unknown as DemoWindow).__rivtoDemo.editor.elements
+        .getElementNodes()
+        .map((element) => element.id),
+    );
+    await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + 600, canvas.y + 250, { steps: 8 });
+    const preview = page.locator('.edgeless-preset-ghost [data-edgeless-creation-preview="html"]');
+    const iframe = preview.locator("iframe");
+    await expect(iframe).toBeVisible();
+    const previewBox = (await preview.boundingBox())!;
+    const previewFrame = (await iframe.boundingBox())!;
+    await page.mouse.up();
+    await expect(preview).toHaveCount(0);
+    const id = await page.evaluate(
+      (ids) =>
+        (window as unknown as DemoWindow).__rivtoDemo.editor.elements
+          .getElementNodes()
+          .find((element) => !ids.includes(element.id) && element.type === "html")?.id,
+      existingIds,
+    );
+    const placed = page.locator(`[data-edgeless-object-id="${id}"]`);
+    await expect(placed.locator("iframe")).toBeVisible();
+    const placedBox = (await placed.boundingBox())!;
+    const placedFrame = (await placed.locator("iframe").boundingBox())!;
+    expect(placedFrame).toEqual(placedBox);
+    expect(previewFrame).toEqual(previewBox);
+    expect(previewFrame.width).toBeCloseTo(placedFrame.width);
+    expect(previewFrame.height).toBeCloseTo(placedFrame.height);
+  });
+}
+
 /**
  * Inserts a canvas widget with an editor pointer region and a separate native button.
+ *
+ * The authored region sits inside the widget so the edge overlay does not
+ * mask changes to its clipping or visibility.
  *
  * @param page - Demo page containing the editor.
  * @returns The inserted element's stable ID.
@@ -558,7 +612,7 @@ async function createDragControl(page: Page): Promise<string> {
         props: {
           sample: "drag-control",
           count: 0,
-          html: '<div style="height:20px;overflow:hidden"><div id="grip" data-rivto-drag-handle style="height:45px;background:#ddd"></div></div><button onclick="rivto.setProp(\'count\', 1)">Activate</button>',
+          html: '<div style="height:20px;overflow:hidden;margin-top:40px"><div id="grip" data-rivto-drag-handle style="height:45px;background:#ddd"></div></div><button onclick="rivto.setProp(\'count\', 1)">Activate</button>',
         },
       }).id,
   );
@@ -612,7 +666,17 @@ async function checkEditorPointerRegionChanges(
   await grip.evaluate((element) => {
     element.style.visibility = "hidden";
   });
-  await expect(handle).toHaveCount(0);
+  await expect
+    .poll(() =>
+      handle.evaluate(
+        (target, box) =>
+          target.ownerDocument
+            .elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+            ?.hasAttribute("data-html-editor-pointer"),
+        before,
+      ),
+    )
+    .toBe(false);
   await grip.evaluate((element) => {
     element.style.visibility = "visible";
   });
@@ -620,8 +684,7 @@ async function checkEditorPointerRegionChanges(
   await grip.evaluate((element) => element.removeAttribute("data-rivto-drag-handle"));
   await expect.poll(() => handle.count()).toBeGreaterThan(0);
   await grip.evaluate((element) => element.setAttribute("data-rivto-drag-handle", ""));
-  await expect(handle).toHaveCount(1);
-  await expect(handle).toBeVisible();
+  await expect.poll(async () => (await handle.boundingBox())?.height).toBeCloseTo(before.height);
 }
 
 test("HTML editor pointer regions coexist with native controls and follow markup changes", async ({
@@ -632,7 +695,7 @@ test("HTML editor pointer regions coexist with native controls and follow markup
   await page.locator('[data-editor-mode="edgeless"]').click();
   await panToHtmlElement(page, "drag-control");
   const host = page.locator(`[data-edgeless-object-id="${id}"]`);
-  const handle = host.locator("[data-html-editor-pointer]");
+  const handle = host.locator("[data-html-editor-pointer]").first();
   await expect(handle).toBeVisible();
   const frame = host.locator("iframe").contentFrame();
   await frame.getByRole("button", { name: "Activate" }).click();
@@ -1339,7 +1402,7 @@ for (const repeat of [0, 200]) {
     await expect(block).not.toHaveAttribute("data-block-selected", "true");
     await expect(next).not.toHaveAttribute("data-block-selected", "true");
 
-    await block.locator("[data-html-editor-pointer]").hover();
+    await block.locator("[data-html-editor-pointer]").first().hover();
     await page.mouse.down();
     await page.mouse.move(target.x + 15, target.y + 8, { steps: 5 });
     await page.mouse.up();
@@ -1380,7 +1443,7 @@ for (const release of [
       return block.id;
     });
     const block = page.locator(`[data-block-id="${id}"]`);
-    const handle = block.locator("[data-html-editor-pointer]");
+    const handle = block.locator("[data-html-editor-pointer]").first();
     await handle.scrollIntoViewIfNeeded();
     await handle.hover();
     await handle.evaluate((element) => {
