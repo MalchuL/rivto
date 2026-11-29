@@ -3,6 +3,7 @@ import { htmlSurfaceExtension } from "../extension";
 
 test("omitted options take the documented defaults", () => {
   expect(resolveHtmlSurfaceLimits()).toEqual({
+    canvasDragEdgeWidth: 6,
     maxBlockHeight: 720,
     maxEditorPointerRegions: 64,
     previewDelayMs: 400,
@@ -13,7 +14,16 @@ test("omitted options take the documented defaults", () => {
   });
 });
 
+test.each([0, 12])("uses the configured canvas drag edge width %s", (canvasDragEdgeWidth) => {
+  expect(resolveHtmlSurfaceLimits({ canvasDragEdgeWidth }).canvasDragEdgeWidth).toBe(
+    canvasDragEdgeWidth,
+  );
+});
+
 test.each([
+  { canvasDragEdgeWidth: -1 },
+  { canvasDragEdgeWidth: Number.POSITIVE_INFINITY },
+  { canvasDragEdgeWidth: Number.NaN },
   { maxBlockHeight: 0 },
   { maxBlockHeight: -1 },
   { maxBlockHeight: Number.POSITIVE_INFINITY },

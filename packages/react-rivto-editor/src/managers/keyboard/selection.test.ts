@@ -1,5 +1,6 @@
-import { KEYBOARD_BINDING_IDS, isSelectionTogglePress } from "./keymap";
+import { KEYBOARD_BINDING_IDS } from "./keymap";
 import type { KeyboardApi } from "./keyboard-api";
+import { isSelectionTogglePress } from "./selection";
 
 const keyboard: Pick<KeyboardApi, "list"> = {
   list: () => [

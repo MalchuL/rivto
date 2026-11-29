@@ -335,6 +335,57 @@ test("scripted HTML controls keep clicks while the background can be dragged", a
   await expect.poll(() => readElementX(page, id)).not.toBe(originalX);
 });
 
+test("an invisible inner edge moves an unselected HTML widget at reduced canvas zoom", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await page.evaluate(
+    () =>
+      (window as unknown as DemoWindow).__rivtoDemo.editor.elements.insertElement({
+        type: "html",
+        frame: { x: 4000, y: 80, width: 260, height: 160 },
+        zIndex: 999,
+        props: {
+          sample: "html-boundary",
+          html: '<button style="display:block;width:100%;height:100%" onclick="this.textContent=&quot;Activated&quot;">Activate widget</button>',
+        },
+      }).id,
+  );
+  await page.locator('[data-editor-mode="edgeless"]').click();
+  for (let step = 0; step < 5; step += 1) {
+    await page.getByRole("button", { name: "Zoom out" }).click();
+  }
+  await expect
+    .poll(async () =>
+      Number(await page.locator(".edgeless-viewport").getAttribute("data-edgeless-zoom")),
+    )
+    .toBeCloseTo(0.5);
+  await panToHtmlElement(page, "html-boundary");
+  const host = page.locator(`[data-edgeless-object-id="${id}"]`);
+  const iframe = host.locator("iframe");
+  await expect(host).not.toHaveAttribute("data-selected", "true");
+  const frame = (await host.boundingBox())!;
+  const box = (await iframe.boundingBox())!;
+  expect(box.x - frame.x).toBeCloseTo(6);
+  expect(box.width).toBeCloseTo(frame.width - 12);
+  await expect(host.locator(".html-surface-canvas")).toHaveCSS("box-shadow", "none");
+  const x = frame.x + 3;
+  const y = box.y + box.height / 2;
+  const original = await readElementX(page, id);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 70, y + 15, { steps: 4 });
+  await expect.poll(async () => (await iframe.boundingBox())?.x).toBeGreaterThan(box.x + 30);
+  expect(await readElementX(page, id)).toBe(original);
+  await page.mouse.up();
+  await expect.poll(() => readElementX(page, id)).not.toBe(original);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => readElementX(page, id)).toBe(original);
+  const widget = iframe.contentFrame();
+  await widget.getByRole("button", { name: "Activate widget" }).click();
+  await expect(widget.getByRole("button", { name: "Activated" })).toBeVisible();
+});
+
 test("clock border drag continues across its iframe", async ({ page }) => {
   await page.goto("/");
   const id = await page.evaluate(() => {

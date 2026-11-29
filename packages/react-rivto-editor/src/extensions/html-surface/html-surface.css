@@ -94,6 +94,10 @@
   flex-direction: column;
 }
 
+.html-surface-canvas:has(> .html-frame-container-fill) {
+  cursor: grab;
+}
+
 .html-surface-empty button {
   justify-self: start;
 }
@@ -106,6 +110,12 @@
 .html-frame-container-fill {
   flex: 1;
   min-height: 0;
+}
+
+/* Keep the grab area inside the element and leave the iframe's controls and scrollbars exposed. */
+.html-surface-canvas > .html-frame-container-fill {
+  position: absolute;
+  inset: min(calc(var(--rivto-html-canvas-drag-edge-width) / var(--rivto-edgeless-zoom, 1)), 25%);
 }
 
 .html-surface-frame {

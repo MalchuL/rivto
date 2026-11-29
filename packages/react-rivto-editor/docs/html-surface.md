@@ -6,7 +6,7 @@ Edgeless placement tool. Import `@chulane/rivto-react/styles.css` for the UI.
 The exported `HTML_BLOCK_TYPE` and `HTML_ELEMENT_TYPE` identify the persisted
 types. Uninstalling the extension removes its registrations, not document data.
 
-`htmlSurfaceExtension(options)` accepts limits for widget frames. Each is
+`htmlSurfaceExtension(options)` accepts frame limits and interaction settings. Each is
 validated when the extension is created; an out-of-range value throws a
 `RangeError`. `DEFAULT_HTML_SURFACE_LIMITS` exports the defaults.
 
@@ -15,11 +15,14 @@ validated when the extension is created; an out-of-range value throws a
 | `maxBlockHeight`          | `720`   | Maximum height of a Page block iframe in CSS pixels. Taller content scrolls inside the frame. Canvas elements ignore it. Positive, finite.                 |
 | `maxEditorPointerRegions` | `64`    | Maximum number of editor pointer regions one widget reports. The widget runtime stops at this count and the editor rejects longer lists. Positive integer. |
 | `previewDelayMs`          | `400`   | Idle time after typing before the source editor updates Preview, in milliseconds. Integer from 0 to 2147483647.                                            |
+| `canvasDragEdgeWidth`     | `6`     | Width of the invisible drag area inside an Edgeless HTML element in screen CSS pixels. Finite and nonnegative. Zero disables it.                           |
+
+The drag area is capped at a quarter of each axis to leave space for the widget.
 
 The source editor's **Preview** toggle runs the current draft inline or beside the fields in a wide fullscreen editor. Invalid Props JSON pauses updates. Changing HTML restarts the sandbox, while changing only Props updates the running widget. The preview has local DOM interaction and exposes `rivto.context.preview` as true. Widget commands and unsafe editor access are disabled there. **Done** saves the draft and **Close** discards it.
 
 ```ts
-htmlSurfaceExtension({ maxBlockHeight: 1200 });
+htmlSurfaceExtension({ maxBlockHeight: 1200, canvasDragEdgeWidth: 8 });
 ```
 
 A block stores its HTML in `content`; an element stores it in `props.html`.
@@ -54,7 +57,7 @@ The script API is available as `window.rivto` before the authored markup runs:
 
 Writes go through the current panel's managers and participate in document
 history. Placement previews ignore writes. Block iframe height follows its content
-up to `maxBlockHeight`; an element iframe fills the host frame.
+up to `maxBlockHeight`; an element iframe fills the space inside its drag area.
 
 In an interactive HTML block, dragging selected text into a neighboring Page block
 selects both blocks and the range between them. Returning to the starting block

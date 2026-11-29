@@ -1,4 +1,5 @@
 // Keep this reference in sync with ../editor-pointer-region-runtime.ts. iframe-runtime.test.ts checks the emitted code.
+// The test substitutes the current widget attribute names.
 /* global ResizeObserver, requestAnimationFrame, getComputedStyle, document, NodeFilter, window, send, MutationObserver, Element */
 /* eslint-disable @stylistic/curly-newline -- Preserve the layout of the emitted script. */
 
@@ -210,7 +211,7 @@ var sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(sch
     function exclude(element) {
       regions = subtractRectangle(regions, visibleRectangle(element, viewportWidth, viewportHeight));
     }
-    document.querySelectorAll("summary, label, audio[controls], video[controls], button, a[href], input, textarea, select, [contenteditable], [tabindex], [role=\"button\"], [draggable=\"true\"], [onclick], [onmousedown], [onpointerdown], [ondragstart], [ondragenter], [ondragover], [ondrop], [data-rivto-interactive]").forEach(exclude);
+    document.querySelectorAll("summary, label, audio[controls], video[controls], button, a[href], input, textarea, select, [contenteditable], [tabindex], [role=\"button\"], [draggable=\"true\"], [onclick], [onmousedown], [onpointerdown], [ondragstart], [ondragenter], [ondragover], [ondrop], [__HTML_INTERACTIVE_ATTRIBUTE__]").forEach(exclude);
     regions = excludeScrollbars(regions, document.body, getComputedStyle(document.body), viewportWidth, viewportHeight);
     document.body.querySelectorAll("*").forEach(function (element) {
       var style = getComputedStyle(element);
@@ -249,7 +250,7 @@ var sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(sch
    * in the marked areas. In automatic mode any element can matter, so the
    * whole body is observed.
    *
-   * @param markers - Elements marked with data-rivto-drag-handle.
+   * @param markers - Elements marked with __HTML_DRAG_HANDLE_ATTRIBUTE__.
    * @param scrollContainers - Optional explicit-region scroll containers.
    */
   function observeRelevantSizes(markers, scrollContainers) {
@@ -274,7 +275,7 @@ var sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(sch
   /** Measures the regions and sends them to the editor if they changed. */
   function measureAndReport() {
     pendingFrame = 0;
-    var markers = Array.from(document.querySelectorAll("[data-rivto-drag-handle]")).slice(0, 5);
+    var markers = Array.from(document.querySelectorAll("[__HTML_DRAG_HANDLE_ATTRIBUTE__]")).slice(0, 5);
     var width = window.innerWidth, height = window.innerHeight;
     var regions = [];
     if (width && height && markers.length) {
@@ -297,7 +298,7 @@ var sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(sch
     // schedules a measurement; the animation frame batches bursts of changes.
     new MutationObserver(scheduleMeasurement).observe(document.documentElement, {
       subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ["open","hidden","controls","style","class","dir","data-rivto-drag-handle","data-rivto-interactive","onclick","onmousedown","onpointerdown","ondragstart","ondragenter","ondragover","ondrop","draggable","tabindex","contenteditable","role","href"]
+      attributeFilter: ["open","hidden","controls","style","class","dir","__HTML_DRAG_HANDLE_ATTRIBUTE__","__HTML_INTERACTIVE_ATTRIBUTE__","onclick","onmousedown","onpointerdown","ondragstart","ondragenter","ondragover","ondrop","draggable","tabindex","contenteditable","role","href"]
     });
   }
   // Images and fonts can finish loading and move controls without any DOM mutation.

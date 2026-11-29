@@ -1,18 +1,18 @@
 /**
  * Edgeless canvas element that runs an HTML widget.
  *
- * The canvas owns the element's position and size; the widget page fills that
- * box. Because the iframe follows the host box, a widget scales live while a
- * resize gesture is still in progress.
+ * The canvas owns the element's position and size; the widget page fills the
+ * space inside the configured drag area. Because the iframe follows the host
+ * size, a widget scales live while a resize gesture is still in progress.
  *
  * @module
  */
 import type { EditorElementNode, PanelAPI } from "@chulane/rivto";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type CSSProperties } from "react";
 import { useReactPanel } from "../../../hooks/editor/use-react-panel";
 import type { ElementRenderProps } from "../../../managers/elements/types";
 import type { ElementSlotProps } from "../../../managers/surfaces/types";
-import { isSelectionTogglePress } from "../../../managers/keyboard/keymap";
+import { isSelectionTogglePress } from "../../../managers/keyboard/selection";
 import { resolveEdgelessPointerSelection } from "../../edgeless/edgeless-pointer-target";
 import { HtmlEditButton } from "../editing/html-edit-button";
 import { HtmlSourceEditor } from "../editing/html-source-editor";
@@ -90,8 +90,8 @@ export function HtmlElementEditSlot({
  * @param props.selected - Whether the canvas selection includes the element.
  * @param props.operations - Canvas selection operations of this panel.
  * @param props.editingStore - Editing state shared with the element's edit slot.
- * @param props.limits - Frame limits of this extension installation.
- * @returns The editor or the widget, filling the element box.
+ * @param props.limits - The installation's frame limits and canvas drag edge width.
+ * @returns The editor or the widget within the element box.
  */
 export function HtmlElement(
   props: ElementRenderProps & HtmlEditingStoreProps & HtmlSurfaceLimitsProps,
@@ -131,8 +131,11 @@ export function HtmlElement(
       />
     );
   }
+  const style = {
+    "--rivto-html-canvas-drag-edge-width": `${limits.canvasDragEdgeWidth}px`,
+  } as CSSProperties;
   return (
-    <div className="html-surface-canvas" data-html-surface="element">
+    <div className="html-surface-canvas" data-html-surface="element" style={style}>
       {body}
     </div>
   );

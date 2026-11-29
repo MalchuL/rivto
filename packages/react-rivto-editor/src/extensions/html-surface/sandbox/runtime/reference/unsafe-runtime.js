@@ -1,5 +1,6 @@
 // Keep this reference in sync with ../unsafe-runtime.ts. iframe-runtime.test.ts checks the emitted code.
-/* global send, port, namespace, token, window */
+// The test substitutes the current widget API method names.
+/* global send, port, namespace, token, window, __UNSAFE_HTML_METHODS__ */
 /* eslint-disable @stylistic/curly-newline -- Preserve the layout of the emitted script. */
 
   (function () {
@@ -39,7 +40,7 @@
      */
     function proxy(target) {
       var blocks = {};
-      ["getRootIds","getParentId","getChildIds","getBlockNode","setContent"].forEach(function (method) {
+      __UNSAFE_HTML_METHODS__.forEach(function (method) {
         blocks[method] = function () { return request(target, method, Array.from(arguments)); };
       });
       return Object.freeze({ blocks: Object.freeze(blocks) });

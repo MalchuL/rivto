@@ -3,10 +3,15 @@
  * on Rivto's portable selection while respecting the browser's latest native
  * caret, including clicks dispatched before `selectionchange` synchronization.
  *
+ * Also matches pointer presses against the current selection modifier binding.
+ *
  * @module
  */
 import type { Selection } from "@chulane/rivto";
 import { createCaretSelection, isCaretSelection } from "@chulane/rivto";
+import { HeldKeyBinding, HeldKeys, type KeyboardModifiers } from "@chulane/rivto-keyboard";
+import type { KeyboardApi } from "./keyboard-api";
+import { BUILTIN_KEYMAP, KEYBOARD_BINDING_IDS } from "./keymap";
 import type { PanelSelectionApi } from "../selection/api";
 import type { BlocksApi } from "../blocks/blocks-api";
 import { findBlockFromEvent, focusBlock } from "../../dom/block-dom";
@@ -94,4 +99,24 @@ export function focusSelectionCaret(
 ): boolean {
   const target = firstKeyboardTarget(selectionManager.get());
   return Boolean(target?.collapsed && focusBlock(root, target.blockId, target.offset ?? 0));
+}
+
+/**
+ * Matches a native pointer press or an iframe press notification against the
+ * currently configured selection modifier.
+ *
+ * @param keyboard - Host inventory including live overrides and disabled bindings.
+ * @param modifiers - Physical modifier flags from the document receiving the press.
+ * @returns Whether the press toggles membership in the current selection.
+ */
+export function isSelectionTogglePress(
+  keyboard: Pick<KeyboardApi, "list">,
+  modifiers: KeyboardModifiers,
+): boolean {
+  if (!modifiers.ctrlKey && !modifiers.metaKey && !modifiers.altKey && !modifiers.shiftKey) {
+    return false;
+  }
+  const id = KEYBOARD_BINDING_IDS.blockSelectionModifierDown;
+  const keys = keyboard.list().find((entry) => entry.id === id)?.keys ?? BUILTIN_KEYMAP[id]!;
+  return new HeldKeyBinding(keys).matches(new HeldKeys(modifiers));
 }

@@ -1,5 +1,5 @@
 /**
- * Host-configurable limits of the HTML surface extension.
+ * Host-configurable limits and interaction settings of the HTML surface extension.
  *
  * @module
  */
@@ -17,6 +17,13 @@ export interface HtmlSurfaceOptions {
   readonly permissions?: (document: HtmlPermissionDocument) => HtmlPermissions;
   /** Quiet time after the last draft edit before refreshing Preview, in milliseconds. Defaults to 400. */
   readonly previewDelayMs?: number;
+  /**
+   * Width of the invisible drag area inside an Edgeless HTML element, in screen CSS pixels.
+   *
+   * Defaults to 6. Must be finite and nonnegative. Zero disables the area.
+   * The inset is capped at a quarter of each axis to leave space for the widget.
+   */
+  readonly canvasDragEdgeWidth?: number;
   /**
    * Maximum height of an auto-sized Page block iframe, in CSS pixels.
    *
@@ -43,12 +50,13 @@ export type HtmlSurfaceLimits = Required<Omit<HtmlSurfaceOptions, "permissions">
 
 /** Props through which a registration hands its installation's limits to a renderer. */
 export interface HtmlSurfaceLimitsProps {
-  /** Frame limits of the extension installation. */
+  /** Frame limits and interaction settings of the extension installation. */
   readonly limits: HtmlSurfaceLimits;
 }
 
 /** Limits used for options the host application leaves out. */
 export const DEFAULT_HTML_SURFACE_LIMITS: HtmlSurfaceLimits = Object.freeze({
+  canvasDragEdgeWidth: 6,
   previewDelayMs: 400,
   maxBlockHeight: 720,
   maxEditorPointerRegions: 64,
@@ -60,7 +68,8 @@ export const DEFAULT_HTML_SURFACE_LIMITS: HtmlSurfaceLimits = Object.freeze({
  * @param options - Options passed by the host application; omitted fields take their defaults.
  * @returns Frozen limits for one installation.
  * @throws RangeError if `maxBlockHeight` is not a positive finite number or
- * `maxEditorPointerRegions` is not a positive integer, or the delay is outside the browser timer range.
+ * `maxEditorPointerRegions` is not a positive integer, the delay is outside the
+ * browser timer range, or `canvasDragEdgeWidth` is negative or not finite.
  */
 export function resolveHtmlSurfaceLimits(options: HtmlSurfaceOptions = {}): HtmlSurfaceLimits {
   const maxBlockHeight = options.maxBlockHeight ?? DEFAULT_HTML_SURFACE_LIMITS.maxBlockHeight;
@@ -78,5 +87,15 @@ export function resolveHtmlSurfaceLimits(options: HtmlSurfaceOptions = {}): Html
   if (!Number.isInteger(previewDelayMs) || previewDelayMs < 0 || previewDelayMs > 2_147_483_647) {
     throw new RangeError("previewDelayMs must be an integer between 0 and 2147483647");
   }
-  return Object.freeze({ maxBlockHeight, maxEditorPointerRegions, previewDelayMs });
+  const canvasDragEdgeWidth =
+    options.canvasDragEdgeWidth ?? DEFAULT_HTML_SURFACE_LIMITS.canvasDragEdgeWidth;
+  if (!Number.isFinite(canvasDragEdgeWidth) || canvasDragEdgeWidth < 0) {
+    throw new RangeError("canvasDragEdgeWidth must be a finite nonnegative number");
+  }
+  return Object.freeze({
+    maxBlockHeight,
+    maxEditorPointerRegions,
+    previewDelayMs,
+    canvasDragEdgeWidth,
+  });
 }

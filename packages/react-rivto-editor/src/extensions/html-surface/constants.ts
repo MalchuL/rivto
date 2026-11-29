@@ -7,6 +7,12 @@ export const UNSAFE_HTML_BLOCK_TYPE = "unsafe-html";
 /** Persisted type of HTML widget canvas elements. The widget's HTML lives in `props.html`. */
 export const HTML_ELEMENT_TYPE = "html";
 
+/** Widget markup attribute for an explicit editor pointer region. */
+export const HTML_DRAG_HANDLE_ATTRIBUTE = "data-rivto-drag-handle";
+
+/** Widget markup attribute that keeps automatic pointer targets off an interactive element. */
+export const HTML_INTERACTIVE_ATTRIBUTE = "data-rivto-interactive";
+
 /**
  * Namespace tag of every message between the editor and a widget iframe.
  *

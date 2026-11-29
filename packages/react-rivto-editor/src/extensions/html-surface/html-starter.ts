@@ -1,3 +1,5 @@
+import { HTML_DRAG_HANDLE_ATTRIBUTE } from "./constants";
+
 /** Document shown when someone places a new HTML element from the toolbar. */
 export const HTML_STARTER = `<style>
   html, body { height: 100%; margin: 0; }
@@ -14,5 +16,5 @@ export const HTML_STARTER = `<style>
   small { display: block; margin-top: 6px; color: #5c6478; font-size: 12px; }
   .drag-region { position: absolute; inset: 0 0 auto; height: 24px; cursor: grab; }
 </style>
-<div class="drag-region" data-rivto-drag-handle aria-hidden="true"></div>
+<div class="drag-region" ${HTML_DRAG_HANDLE_ATTRIBUTE} aria-hidden="true"></div>
 <p id="label">HTML<small>Edit to paste markup</small></p>`;

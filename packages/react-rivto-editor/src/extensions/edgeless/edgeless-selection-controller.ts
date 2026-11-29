@@ -1,4 +1,4 @@
-import { isSelectionTogglePress } from "../../managers/keyboard/keymap";
+import { isSelectionTogglePress } from "../../managers/keyboard/selection";
 import { CanvasMarquee, CanvasViewport } from "@chulane/rivto-edgeless/browser";
 import type { ReactPanelApi } from "../../panels/types";
 import type { EdgelessSelectionRuntime } from "../built-ins/selection/edgeless-runtime";

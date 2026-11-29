@@ -24,6 +24,7 @@
  *
  * @module
  */
+import { HTML_DRAG_HANDLE_ATTRIBUTE, HTML_INTERACTIVE_ATTRIBUTE } from "../../constants";
 
 /** Elements whose own area always stays with the widget: controls, links, editable and draggable content. */
 const INTERACTIVE_SELECTOR = [
@@ -47,7 +48,7 @@ const INTERACTIVE_SELECTOR = [
   "[ondragenter]",
   "[ondragover]",
   "[ondrop]",
-  "[data-rivto-interactive]",
+  `[${HTML_INTERACTIVE_ATTRIBUTE}]`,
 ].join(", ");
 
 /** Attributes whose change can add, remove or move an editor pointer region. */
@@ -58,8 +59,8 @@ const OBSERVED_ATTRIBUTES = [
   "style",
   "class",
   "dir",
-  "data-rivto-drag-handle",
-  "data-rivto-interactive",
+  HTML_DRAG_HANDLE_ATTRIBUTE,
+  HTML_INTERACTIVE_ATTRIBUTE,
   "onclick",
   "onmousedown",
   "onpointerdown",
@@ -335,7 +336,7 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
    * in the marked areas. In automatic mode any element can matter, so the
    * whole body is observed.
    *
-   * @param markers - Elements marked with data-rivto-drag-handle.
+   * @param markers - Elements marked with ${HTML_DRAG_HANDLE_ATTRIBUTE}.
    * @param scrollContainers - Optional explicit-region scroll containers.
    */
   function observeRelevantSizes(markers, scrollContainers) {
@@ -360,7 +361,7 @@ export function editorPointerRegionScript(maxEditorPointerRegions: number): stri
   /** Measures the regions and sends them to the editor if they changed. */
   function measureAndReport() {
     pendingFrame = 0;
-    var markers = Array.from(document.querySelectorAll("[data-rivto-drag-handle]")).slice(0, ${maxEditorPointerRegions});
+    var markers = Array.from(document.querySelectorAll("[${HTML_DRAG_HANDLE_ATTRIBUTE}]")).slice(0, ${maxEditorPointerRegions});
     var width = window.innerWidth, height = window.innerHeight;
     var regions = [];
     if (width && height && markers.length) {

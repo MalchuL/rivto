@@ -1,5 +1,10 @@
-import { HTML_IFRAME_MESSAGE_NAMESPACE } from "../../constants";
+import {
+  HTML_DRAG_HANDLE_ATTRIBUTE,
+  HTML_IFRAME_MESSAGE_NAMESPACE,
+  HTML_INTERACTIVE_ATTRIBUTE,
+} from "../../constants";
 import type { HtmlBlockView, HtmlWidgetContext } from "../../types";
+import { UNSAFE_HTML_METHODS } from "../../unsafe/unsafe-requests";
 import type { HtmlHostMessage } from "../frame-messages";
 import {
   bridgeCoreScript,
@@ -31,10 +36,12 @@ test.each([
 });
 
 /**
- * Reads the exact iframe script after the reference file's metadata header.
+ * Reads the iframe script after the reference file's metadata header.
+ *
+ * Substitutes only shared constants, leaving the rest of the script for exact comparison.
  *
  * @param name - Reference file name without the extension.
- * @returns JavaScript with normalized line endings and surrounding whitespace removed.
+ * @returns JavaScript with current constant values, normalized line endings, and surrounding whitespace removed.
  */
 function readRuntimeReference(name: string): string {
   const reference = readFileSync(
@@ -43,7 +50,12 @@ function readRuntimeReference(name: string): string {
   ).replace(/\r\n/g, "\n");
   const headerEnd = reference.indexOf("\n\n");
   expect(headerEnd).toBeGreaterThan(0);
-  return reference.slice(headerEnd + 2).trim();
+  return reference
+    .slice(headerEnd + 2)
+    .trim()
+    .replaceAll("__HTML_DRAG_HANDLE_ATTRIBUTE__", () => HTML_DRAG_HANDLE_ATTRIBUTE)
+    .replaceAll("__HTML_INTERACTIVE_ATTRIBUTE__", () => HTML_INTERACTIVE_ATTRIBUTE)
+    .replaceAll("__UNSAFE_HTML_METHODS__", () => JSON.stringify(UNSAFE_HTML_METHODS));
 }
 
 type WidgetApi = {
