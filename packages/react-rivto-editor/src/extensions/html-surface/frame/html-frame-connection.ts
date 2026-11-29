@@ -9,14 +9,11 @@ import {
   type HtmlFrameMessage,
   type HtmlHostMessage,
 } from "../sandbox/frame-messages";
-import { createIframeTextSelectionRelay } from "./iframe-text-selection";
 
-/** Secrets and limits baked into one composed widget page. */
+/** The token and limits baked into one composed widget page. */
 export interface HtmlFrameDocument {
   /** Secret the page must include in every message, and that the editor includes in its replies. */
   readonly token: string;
-  /** Separate secret for text-selection reports. Present only when the relay is installed. */
-  readonly selectionKey?: string;
   /** Editor-pointer-region limit the page's script was built with; the parser enforces the same limit. */
   readonly maxEditorPointerRegions: number;
 }
@@ -61,14 +58,12 @@ export interface HtmlFrameConnectionHandlers {
 export class HtmlFrameConnection {
   /** Port of the currently connected page, or null before `ready` and after dispose. */
   private port: MessagePort | null = null;
-  /** Aborted when the connected page is replaced or the connection is disposed. */
-  private realm: AbortController | null = null;
 
   /**
    * Starts listening for the page's `ready` message.
    *
    * @param iframe - The iframe whose window may send `ready`.
-   * @param frameDocument - Secrets and limits of the composed page.
+   * @param frameDocument - Token and limits of the composed page.
    * @param handlers - Callbacks to the owner.
    */
   constructor(
@@ -92,7 +87,7 @@ export class HtmlFrameConnection {
   }
 
   /**
-   * Stops listening, closes the port and releases the text-selection relay.
+   * Removes the window message listener and closes the connected page's port.
    *
    * @returns Nothing. The connection can no longer send or receive.
    */
@@ -113,9 +108,8 @@ export class HtmlFrameConnection {
       return;
     }
     this.disconnect();
-    this.realm = new AbortController();
     this.port = port;
-    port.onmessage = this.createPortListener(port, this.realm.signal);
+    port.onmessage = this.createPortListener(port);
     this.handlers.onConnect();
   };
 
@@ -136,29 +130,17 @@ export class HtmlFrameConnection {
   /**
    * Builds the port listener for one connected page.
    *
-   * Text-selection reports are authenticated with their own secret and handled
-   * here. Everything else is validated by the message parser and passed to
-   * the owner.
+   * Checks the current port, then validates the page token and message payload.
+   * Only messages from the active connection are passed to the owner. A `ready`
+   * message on the port cannot reconnect the page.
    *
    * @param port - The page's port.
-   * @param signal - Aborted when the page is replaced or the connection is disposed.
    * @returns A listener that ignores messages once this page is no longer the connected one.
    */
-  private createPortListener(port: MessagePort, signal: AbortSignal) {
-    const { token, selectionKey, maxEditorPointerRegions } = this.frameDocument;
-    const textSelection = selectionKey
-      ? createIframeTextSelectionRelay(this.iframe, selectionKey, signal)
-      : undefined;
+  private createPortListener(port: MessagePort) {
+    const { token, maxEditorPointerRegions } = this.frameDocument;
     return ({ data }: MessageEvent) => {
       if (this.port !== port) {
-        return;
-      }
-      if (textSelection?.isReport(data)) {
-        // When Page took over the drag as a block selection, clear the
-        // widget's own text highlight so only one selection is visible.
-        if (textSelection.relay(data)) {
-          this.post({ kind: "clear-text-selection" });
-        }
         return;
       }
       const message = parseFrameMessage(data, token, maxEditorPointerRegions);
@@ -169,13 +151,11 @@ export class HtmlFrameConnection {
   }
 
   /**
-   * Closes the connected page's port and aborts its lifetime signal.
+   * Closes the connected page's port and clears its identity for pending messages.
    *
    * @returns Nothing. No page is connected.
    */
   private disconnect(): void {
-    this.realm?.abort();
-    this.realm = null;
     this.port?.close();
     this.port = null;
   }

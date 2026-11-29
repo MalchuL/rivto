@@ -137,6 +137,11 @@ test("Page selection continues over an HTML frame", async ({ page }) => {
       type: "html",
       content: '<div style="height:120px">Embedded</div>',
     });
+    editor.blocks.insertBlock({
+      id: "selection-next-html",
+      type: "html",
+      content: '<div style="height:120px">Next widget</div>',
+    });
   });
   const source = page.locator('[data-block-id="selection-source"]');
   const target = page.locator('[data-block-id="selection-html"]');
@@ -147,6 +152,15 @@ test("Page selection continues over an HTML frame", async ({ page }) => {
   await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2, { steps: 8 });
   await page.mouse.move(frame.x + frame.width / 2 + 1, frame.y + frame.height / 2);
   await expect(target).toHaveAttribute("data-block-selected", "true");
+  const targetBox = (await target.boundingBox())!;
+  const next = page.locator('[data-block-id="selection-next-html"]');
+  const nextBox = (await next.boundingBox())!;
+  const gapX = frame.x + frame.width / 2;
+  const gapY = (targetBox.y + targetBox.height + nextBox.y) / 2;
+  expect(nextBox.y).toBeGreaterThan(targetBox.y + targetBox.height);
+  await page.mouse.move(gapX, gapY);
+  await expect(target).toHaveAttribute("data-block-selected", "true");
+  await expect(next).not.toHaveAttribute("data-block-selected", "true");
   await page.mouse.up();
   await expect(target).toHaveAttribute("data-block-selected", "true");
   const background = (await target.locator("[data-html-editor-pointer]").first().boundingBox())!;
@@ -1234,7 +1248,7 @@ async function panToCard(page: Page, cardId: string): Promise<void> {
 }
 
 for (const repeat of [0, 200]) {
-  test(`dragging selected iframe text into a sibling selects Page blocks, repeat=${repeat}`, async ({
+  test(`iframe text selection stays in the widget when dragged into a sibling, repeat=${repeat}`, async ({
     page,
   }) => {
     await page.goto(`/?repeat=${repeat}`);
@@ -1242,7 +1256,8 @@ for (const repeat of [0, 200]) {
       const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
       const widget = editor.blocks.insertBlock({
         type: "html",
-        content: '<div style="height:56px"><span>Selectable widget text</span></div>',
+        content:
+          '<div style="height:32px" data-rivto-drag-handle></div><span>Selectable widget text</span>',
       });
       editor.blocks.insertBlock(
         { id: "iframe-text-next", type: "paragraph", content: "Next paragraph" },
@@ -1262,24 +1277,19 @@ for (const repeat of [0, 200]) {
     await expect.poll(() => text.evaluate(() => getSelection()?.toString())).toContain("widget");
     await expect(block).not.toHaveAttribute("data-block-selected", "true");
     await page.mouse.move(target.x + 15, target.y + target.height / 2, { steps: 5 });
-    await expect(next).toHaveAttribute("data-block-selected", "true");
-    await expect(block).toHaveAttribute("data-block-selected", "true");
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
-    await expect(next).not.toHaveAttribute("data-block-selected", "true");
-    await expect.poll(() => text.evaluate(() => getSelection()?.toString())).toContain("Select");
-    await page.mouse.move(target.x + 15, target.y + target.height / 2, { steps: 5 });
-    await expect(next).toHaveAttribute("data-block-selected", "true");
-    await page.keyboard.press("Escape");
-    await expect(next).not.toHaveAttribute("data-block-selected", "true");
     await page.mouse.up();
-    await text.click();
-    await page.mouse.move(box.x + 2, box.y + box.height / 2);
+    await expect
+      .poll(() => text.evaluate(() => getSelection()?.toString()))
+      .toContain("Selectable widget");
+    await expect(block).not.toHaveAttribute("data-block-selected", "true");
+    await expect(next).not.toHaveAttribute("data-block-selected", "true");
+
+    await block.locator("[data-html-editor-pointer]").hover();
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width - 5, box.y + box.height / 2, { steps: 4 });
-    await page.mouse.move(target.x + 15, target.y + target.height / 2, { steps: 5 });
+    await page.mouse.move(target.x + 15, target.y + 8, { steps: 5 });
     await page.mouse.up();
-    await expect(next).toHaveAttribute("data-block-selected", "true");
     await expect(block).toHaveAttribute("data-block-selected", "true");
+    await expect(next).toHaveAttribute("data-block-selected", "true");
   });
 }
 

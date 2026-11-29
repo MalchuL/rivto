@@ -40,24 +40,21 @@ test("the bridge is installed before body content even when head is omitted", ()
   expect(document.indexOf("window.rivto =")).toBeLessThan(document.indexOf("window.seen"));
 });
 
-test("optional capabilities are installed only when requested", () => {
+test("unsafe access is installed only when requested", () => {
   const plain = composeSrcDoc({
     source: "<p></p>",
     token: "t",
     fit: "auto",
     maxEditorPointerRegions: 64,
   });
-  expect(plain).not.toMatch(/selectionKey/);
   expect(plain).not.toMatch(/unsafe-request/);
   const extended = composeSrcDoc({
     source: "<p></p>",
     token: "t",
     fit: "auto",
     maxEditorPointerRegions: 64,
-    selectionKey: "secret",
     unsafeAccessEnabled: false,
   });
-  expect(extended).toMatch(/"secret"/);
   expect(extended).toMatch(/unsafe-request/);
 });
 
@@ -67,7 +64,6 @@ test("the composed bridge is syntactically valid JavaScript", () => {
     token: "t",
     fit: "fill",
     maxEditorPointerRegions: 64,
-    selectionKey: "k",
     unsafeAccessEnabled: true,
   });
   const script = /<script>([\s\S]*)<\/script>/.exec(document)?.[1] ?? "";

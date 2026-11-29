@@ -8,7 +8,6 @@ import {
   pointerNotificationScript,
 } from "../runtime/bridge-runtime";
 import { editorPointerRegionScript } from "../runtime/editor-pointer-region-runtime";
-import { textSelectionScript } from "../runtime/text-selection-runtime";
 import { unsafeAccessScript } from "../runtime/unsafe-runtime";
 
 const { readFileSync } = import.meta.jest.requireActual<{
@@ -26,7 +25,6 @@ test.each([
     ].join("\n"),
   ],
   ["editor-pointer-region-runtime", editorPointerRegionScript(5)],
-  ["text-selection-runtime", textSelectionScript("reference-selection-key")],
   ["unsafe-runtime", unsafeAccessScript(true)],
 ])("%s emits the same code as its JavaScript reference", (name, script) => {
   expect(script.trim()).toBe(readRuntimeReference(name));

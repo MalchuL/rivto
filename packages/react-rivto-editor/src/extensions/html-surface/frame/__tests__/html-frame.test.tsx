@@ -92,12 +92,6 @@ test("only the authenticated document port receives snapshots, permission decisi
         node: expect.objectContaining({ props: { label: "original" } }),
       }),
     );
-    let selectionEvents = 0;
-    iframe.addEventListener("rivto-block-content-text-selection", () => {
-      selectionEvents++;
-    });
-    port.onmessage!({ data: { selectionKey: token, phase: "move", x: 2, y: 120 } });
-    expect(selectionEvents).toBe(0);
     port.onmessage!({
       data: {
         ...data,

@@ -24,7 +24,7 @@ also read [rivto-blocks](../rivto-blocks/SKILL.md),
   - `sandbox/` owns everything that crosses into the iframe: `compose-src-doc.ts`
     assembles the srcdoc, `frame-messages.ts` types and parses messages in both
     directions, and `runtime/` holds the iframe-side script fragments (bridge API,
-    editor pointer regions, text-selection relay, unsafe proxies) that share one documented scope.
+    editor pointer regions and unsafe proxies) that share one documented scope.
   - `frame/` contains `HtmlFrame`, `useHtmlFrame` and `HtmlFrameConnection`, the
     port-owning connection to one composed document.
   - `editing/` holds the per-panel editing store, source editor, CodeMirror field,
@@ -37,9 +37,8 @@ also read [rivto-blocks](../rivto-blocks/SKILL.md),
   `frame/use-html-widget-context.ts` builds `rivto.context`. They belong to the HTML
   surface; "embed"/"embedding" in this repo means nested Rivto content (the
   `embedding` block, `EditorEmbed`), so do not reuse that term for iframes.
-- Page exports `BLOCK_CONTENT_TEXT_SELECTION_EVENT` for relaying native text drags out of
-  an iframe. `packages/rivto-page/src/editor/pointer/` and HTML surface CSS
-  own gesture continuity across iframes.
+- `packages/rivto-page/src/editor/pointer/` and HTML surface CSS own gesture
+  continuity when a Page gesture passes over an iframe.
 - `demo/src/extensions/html-surface/` contains host-owned examples;
   `e2e/html-interaction.spec.ts` and `e2e/html-surface.spec.ts` exercise real input,
   editing, iframe controls and both surfaces.
@@ -152,20 +151,14 @@ custom interactive areas whose handlers cannot be detected, including handlers
 delegated to `document` or `window`. An explicit `data-rivto-drag-handle` marks a
 noninteractive region and takes precedence over automatic background targets.
 Do not mark controls, editable content or text that must remain selectable.
-Regions follow layout, scrolling and size and are clipped to the iframe and
-rectangular overflow ancestors; continuous CSS transforms on marked regions are
-not tracked frame by frame. Placement previews are inert. Removing the last marker
-restores automatic targets.
+Regions are clipped to the iframe and rectangular overflow ancestors.
+Placement previews are inert. Removing the last marker restores automatic targets.
 
-Keep ordinary text in an interactive HTML block selectable. When the primary mouse
-button stays down and a nonempty native selection crosses the iframe boundary,
-the bridge reports movement and release through the originating document's port.
-Page resolves the block IDs from host geometry and starts whole-block selection
-when the pointer reaches another block. Returning to the source block resumes
-native selection. Escape cancels the provisional range. Releasing over the
-neighbor commits it. Keep this path internal to the bridge. The widget API has
-no need for a command that selects neighboring blocks. The
-[iframe selection test](../../../e2e/html-interaction.spec.ts) exercises all three outcomes.
+Keep ordinary text in an interactive HTML block selectable. Text drags that
+start in the iframe stay with its native selection, including when the pointer
+crosses into a neighboring block. To start a Page block range from the widget,
+press on one of its editor pointer regions. Both paths are covered in
+[`html-interaction.spec.ts`](../../../e2e/html-interaction.spec.ts).
 
 `HtmlEditorPointerTargets` draws clipped, viewport-relative regions in a positioned box;
 `blockSelectionAnchor` is set for Page block content. An ordinary click in an HTML preview must not select the whole Page block; a
@@ -195,6 +188,54 @@ the editable surface so Page recognizes the whole control. Check inherited
 `user-select` styles, especially in a canvas visual host, and preserve the source
 editor's focus, native selection, clipboard and local history.
 
+## When editor pointer regions update
+
+The host starts with an empty region list and clears it when the iframe document
+is replaced. During document loading, the iframe schedules its first measurement.
+For an interactive widget, React creates one transparent `div` per accepted
+rectangle after the first report, then updates the targets from later reports.
+The coordinates are fractions of the iframe viewport. See
+[`useHtmlFrame`](../../../packages/react-rivto-editor/src/extensions/html-surface/frame/use-html-frame.ts)
+and [`HtmlEditorPointerTargets`](../../../packages/react-rivto-editor/src/extensions/html-surface/frame/html-editor-pointer-targets.tsx).
+
+Several signals can schedule a measurement.
+
+- The browser's `MutationObserver` watches the iframe's document subtree for
+  child-list and text changes and a fixed set of attributes, including `class`,
+  `style`, `hidden`, `data-rivto-drag-handle` and `data-rivto-interactive`.
+- The browser's `ResizeObserver` watches element size. With explicit handles it
+  observes the marked elements and their ancestors. In automatic mode it observes
+  the body and its descendants.
+- `DOMContentLoaded`, resource and font loading, iframe viewport resize and
+  scrolling can change the measured geometry. Adding or removing a tracked
+  pointer, click or drag listener also schedules a measurement.
+
+The iframe batches these signals into one pending `requestAnimationFrame`. At
+that point it reads element bounds with `getBoundingClientRect()`, reads text line
+bounds in automatic mode, and compares the clipped region list with the last
+report. A measurement sends `editor-pointer-regions` only when the list changes. A write to
+`rivto.props` affects the targets when the widget's response changes the
+measured geometry and triggers a measurement. On `pagehide`, the iframe reports
+an empty list.
+[`editor-pointer-region-runtime.ts`](../../../packages/react-rivto-editor/src/extensions/html-surface/sandbox/runtime/editor-pointer-region-runtime.ts)
+
+For large or frequently updated widgets, mark a few dedicated drag handles. This
+avoids the automatic scan of controls, descendants and text lines on each
+measurement. The mutation observer still watches the subtree, so keep per-frame
+DOM writes out of decorative animations. Batch related DOM changes so they can
+share one measurement.
+
+Keep handle geometry stable and place handles outside the full motion path of
+animated controls. A CSS `transform` animation that leaves DOM attributes and observed sizes
+alone keeps using the last measured rectangles until another signal arrives.
+Writing `element.style.transform` changes the observed `style` attribute and can
+schedule a measurement on every frame. Animate decoration inside fixed geometry
+and verify that editor targets stay clear of controls throughout the animation.
+Use the existing markup-change and control-click scenarios in
+[`html-interaction.spec.ts`](../../../e2e/html-interaction.spec.ts) when changing
+this behavior. Count measurements separately from messages when checking
+performance. An unchanged rectangle list still costs a geometry read.
+
 ## Reorder items inside an HTML widget
 
 For an in-widget reorder, follow the [Priority board](../../../demo/src/extensions/html-surface/interactive-samples.ts).
@@ -202,9 +243,8 @@ Use native HTML drag-and-drop when the interaction needs browser data transfer.
 For local sorting, delegate pointer events to the list and capture the primary
 pointer on the pressed row. Leave nested buttons and inputs available to their
 own handlers. On the reorderable row, `user-select: none` keeps dragging its
-label from selecting text. The bridge stops tracking text selection on
-`gotpointercapture` for that pointer or on native `dragstart`, so dragging
-outside the widget keeps the gesture with the sorter. Scope `touch-action` to the drag surface so the rest of the widget
+label from selecting text. Pointer capture keeps the gesture with the sorter
+when the pointer leaves the row. Scope `touch-action` to the drag surface so the rest of the widget
 can still scroll.
 
 During capture, `event.target` continues to identify the captured element. Find

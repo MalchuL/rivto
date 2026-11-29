@@ -95,7 +95,6 @@
     if (!data || data.namespace !== namespace || data.token !== token) { return; }
     if (data.kind === "node") { publishNode(data.node); }
     else if (data.kind === "context") { publishContext(data.context); }
-    else if (data.kind === "clear-text-selection") { window.getSelection()?.removeAllRanges(); }
   });
 
   window.rivto = {

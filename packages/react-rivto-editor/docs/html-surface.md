@@ -106,7 +106,8 @@ Removing the last marker restores automatic background targets. Placement previe
 The host draws these regions as transparent `HtmlEditorPointerTargets` targets over the
 iframe. In a Page block they are block-selection anchors, so Page can start a
 range gesture without selecting the block on a plain click. The surrounding
-surface owns the actual gesture and document mutation. `rivto.context` is an
+surface owns the actual gesture and document mutation. Text selection that starts
+inside the iframe stays with the widget when the pointer leaves it. `rivto.context` is an
 `HtmlWidgetContext`, combining the actual surface with the block's or element's
 existing selection state.
 

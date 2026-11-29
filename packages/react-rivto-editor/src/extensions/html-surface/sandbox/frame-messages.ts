@@ -66,13 +66,11 @@ type HtmlFrameMessageInput = {
  *
  * - `node`: a new snapshot (`rivto.node`), including its context.
  * - `context`: presentation changed but the data did not (`rivto.context`).
- * - `clear-text-selection`: Page took over a text drag; drop the widget's own highlight.
  * - `unsafe-result`: the answer to an `unsafe-request`.
  */
 export type HtmlHostMessage =
   | { readonly kind: "node"; readonly node: HtmlNodeView }
   | { readonly kind: "context"; readonly context: HtmlWidgetContext }
-  | { readonly kind: "clear-text-selection" }
   | ({ readonly kind: "unsafe-result" } & UnsafeHtmlResult);
 
 /**

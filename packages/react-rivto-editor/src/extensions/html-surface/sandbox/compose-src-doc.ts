@@ -13,7 +13,6 @@ import {
   pointerNotificationScript,
 } from "./runtime/bridge-runtime";
 import { editorPointerRegionScript } from "./runtime/editor-pointer-region-runtime";
-import { textSelectionScript } from "./runtime/text-selection-runtime";
 import { unsafeAccessScript } from "./runtime/unsafe-runtime";
 
 /** Everything that determines one widget page. */
@@ -26,8 +25,6 @@ export interface SrcDocOptions {
   readonly fit: HtmlFrameFit;
   /** Most editor pointer regions the page reports; the editor's parser must use the same limit. */
   readonly maxEditorPointerRegions: number;
-  /** Secret for text-selection reports. Omit to leave the relay out. */
-  readonly selectionKey?: string;
   /** Whether Unsafe HTML access is granted. Omit for ordinary widgets: then `rivto.panel` does not exist at all. */
   readonly unsafeAccessEnabled?: boolean;
 }
@@ -100,8 +97,8 @@ function findBridgeInsertionPoint(source: string): { insertAt: number; hasDoctyp
  * The order matters:
  * 1. `token` and `namespace` are declared first; every piece uses them.
  * 2. The core declares `port` and `send` and defines `window.rivto`.
- * 3. The text-selection relay takes private copies of native APIs before
- *    editor-pointer-region tracking wraps `addEventListener`.
+ * 3. The pointer notification listener is installed before editor-pointer-region
+ *    tracking wraps `addEventListener`.
  * 4. Teardown registers the last `pagehide` handler, so the others can still
  *    send before the port closes.
  *
@@ -113,7 +110,6 @@ function bridgeScript(options: SrcDocOptions): string {
     `var token = ${JSON.stringify(options.token)};`,
     `var namespace = ${JSON.stringify(HTML_IFRAME_MESSAGE_NAMESPACE)};`,
     bridgeCoreScript(),
-    options.selectionKey ? textSelectionScript(options.selectionKey) : "",
     pointerNotificationScript(),
     editorPointerRegionScript(options.maxEditorPointerRegions),
     frameHeightScript(),

@@ -1,3 +1,6 @@
+import { HeldKeyBinding, HeldKeys, type KeyboardModifiers } from "@chulane/rivto-keyboard";
+import type { KeyboardApi } from "./keyboard-api";
+
 /**
  * Stable action IDs used by keymap overrides and inventory rows.
  *
@@ -118,3 +121,22 @@ export const BUILTIN_KEYMAP: Readonly<Record<string, readonly string[]>> = {
   [KEYBOARD_BINDING_IDS.edgelessPanStart]: ["Space"],
   [KEYBOARD_BINDING_IDS.edgelessPanStop]: ["Space"],
 };
+
+/**
+ * Matches a native or relayed press against the currently configured selection modifier.
+ *
+ * @param keyboard - Host inventory including live overrides and disabled bindings.
+ * @param modifiers - Physical modifier flags from the document receiving the press.
+ * @returns Whether the press toggles membership in the current selection.
+ */
+export function isSelectionTogglePress(
+  keyboard: Pick<KeyboardApi, "list">,
+  modifiers: KeyboardModifiers,
+): boolean {
+  if (!modifiers.ctrlKey && !modifiers.metaKey && !modifiers.altKey && !modifiers.shiftKey) {
+    return false;
+  }
+  const id = KEYBOARD_BINDING_IDS.blockSelectionModifierDown;
+  const keys = keyboard.list().find((entry) => entry.id === id)?.keys ?? BUILTIN_KEYMAP[id]!;
+  return new HeldKeyBinding(keys).matches(new HeldKeys(modifiers));
+}

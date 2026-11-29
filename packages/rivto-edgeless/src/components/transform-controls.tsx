@@ -323,8 +323,16 @@ function useControlAccessibility(
  * @returns The pressed control owns subsequent movement and release for this pointer.
  */
 function captureControlPointer(event: PointerEvent): void {
-  if (event.isTrusted && event.isPrimary && event.button === 0 && event.target instanceof Element) {
-    event.target.setPointerCapture(event.pointerId);
+  const control = event.target;
+  if (
+    event.isTrusted &&
+    event.isPrimary &&
+    event.button === 0 &&
+    control &&
+    "setPointerCapture" in control &&
+    typeof control.setPointerCapture === "function"
+  ) {
+    control.setPointerCapture(event.pointerId);
   }
 }
 

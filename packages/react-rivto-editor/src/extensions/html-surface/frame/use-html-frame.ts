@@ -68,9 +68,9 @@ export interface UseHtmlFrameResult {
  * Builds the widget page, connects to it, and keeps it up to date.
  *
  * What rebuilds the page and what does not:
- * - Rebuilt: `source`, `fit`, `limits.maxEditorPointerRegions`, the unsafe grant, or
- *   whether a text-selection relay is needed. Each rebuild gets new secrets,
- *   which cuts off the old page's connection.
+ * - Rebuilt: `source`, `fit`, `limits.maxEditorPointerRegions` or the unsafe grant.
+ *   Each rebuild gets a new token, and replacing the connection closes the
+ *   old page's port.
  * - Posted into the running page: `node` and `context`. Widget state such as
  *   a running timer or focus survives.
  *
@@ -130,7 +130,7 @@ export function useHtmlFrame(options: UseHtmlFrameOptions): UseHtmlFrameResult {
   return { iframeRef, srcDoc: frameDocument.srcDoc, height, editorPointerRegions };
 }
 
-/** A composed page and the secrets and limits baked into it. */
+/** A composed page and the token and limits baked into it. */
 interface ComposedFrameDocument extends HtmlFrameDocument {
   /** The page to load into the iframe's `srcdoc`. */
   readonly srcDoc: string;
@@ -139,30 +139,27 @@ interface ComposedFrameDocument extends HtmlFrameDocument {
 /**
  * Composes the widget page, recomposing only when something baked into it changes.
  *
- * Every composition gets a fresh token, and a fresh text-selection key when
- * the relay is needed (interactive Page blocks only).
+ * Every composition gets a fresh token for the new page and its editor connection.
+ * The current token is reused until a value baked into the page changes.
  *
  * @param options - The frame options; only the fields baked into the page are read.
- * @returns The page with its secrets and editor-pointer-region limit.
+ * @returns The page with its token and editor-pointer-region limit.
  */
 function useFrameDocument(options: UseHtmlFrameOptions): ComposedFrameDocument {
-  const { source, fit, interactive } = options;
+  const { source, fit } = options;
   const { maxEditorPointerRegions } = options.limits;
   const unsafeAccessEnabled = options.unsafeAccess?.enabled;
-  const relayTextSelection = interactive && options.node.kind === "block";
   return useMemo(() => {
     const token = crypto.randomUUID();
-    const selectionKey = relayTextSelection ? crypto.randomUUID() : undefined;
     const srcDoc = composeSrcDoc({
       source,
       token,
       fit,
       maxEditorPointerRegions,
-      selectionKey,
       unsafeAccessEnabled,
     });
-    return { token, selectionKey, maxEditorPointerRegions, srcDoc };
-  }, [source, fit, maxEditorPointerRegions, unsafeAccessEnabled, relayTextSelection]);
+    return { token, maxEditorPointerRegions, srcDoc };
+  }, [source, fit, maxEditorPointerRegions, unsafeAccessEnabled]);
 }
 
 /**
