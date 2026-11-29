@@ -2,7 +2,7 @@
 /* global ResizeObserver, requestAnimationFrame, getComputedStyle, document, NodeFilter, window, send, MutationObserver, Element */
 /* eslint-disable @stylistic/curly-newline -- Preserve the layout of the emitted script. */
 
-  var sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleMeasurement) : null;
+var sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleMeasurement) : null;
   /** Elements the ResizeObserver currently watches. */
   var sizeObservedElements = new Set();
   /** Weak references to elements that have click, pointer or drag listeners. */
@@ -29,14 +29,15 @@
    * @param element - The element to measure.
    * @param viewportWidth - Viewport width in CSS pixels.
    * @param viewportHeight - Viewport height in CSS pixels.
+   * @param bounds - Optional border box already measured by the caller.
    * @returns The visible rectangle as fractions of the viewport (possibly empty).
    */
-  function visibleRectangle(element, viewportWidth, viewportHeight) {
+  function visibleRectangle(element, viewportWidth, viewportHeight, bounds) {
     var style = getComputedStyle(element);
     if (style.visibility !== "visible" || style.pointerEvents === "none") {
       return { x: 0, y: 0, width: 0, height: 0 };
     }
-    var bounds = element.getBoundingClientRect();
+    bounds = bounds || element.getBoundingClientRect();
     var left = bounds.left, top = bounds.top, right = bounds.right, bottom = bounds.bottom;
     for (var ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
       var ancestorStyle = getComputedStyle(ancestor);
@@ -97,10 +98,106 @@
   }
 
   /**
+   * Leaves layout scrollbar gutters of the iframe viewport to the browser.
+   *
+   * The frame and all region coordinates still use the full viewport size.
+   * Right-to-left and both-edges layouts can reserve space on the left as well.
+   *
+   * @param regions - The editor's regions, normalized to the iframe.
+   * @param width - Full viewport width in CSS pixels.
+   * @param height - Full viewport height in CSS pixels.
+   * @returns Regions outside the reserved viewport edges.
+   */
+  function excludeViewportScrollbars(regions, width, height) {
+    var root = document.documentElement;
+    var gutterWidth = (width - root.clientWidth) / width;
+    var gutterHeight = (height - root.clientHeight) / height;
+    if (gutterWidth > 0) {
+      regions = subtractRectangle(regions, { x: 1 - gutterWidth, y: 0, width: gutterWidth, height: 1 });
+      var style = getComputedStyle(root);
+      if (style.scrollbarGutter.indexOf("both-edges") !== -1 ||
+          getComputedStyle(document.body || root).direction === "rtl") {
+        // The root scrollbar's side depends on the browser and its preferences.
+        regions = subtractRectangle(regions, { x: 0, y: 0, width: gutterWidth, height: 1 });
+      }
+    }
+    if (gutterHeight > 0) {
+      regions = subtractRectangle(regions, { x: 0, y: 1 - gutterHeight, width: 1, height: gutterHeight });
+    }
+    return regions;
+  }
+
+  /**
+   * Removes a scroll container's native scrollbar gutters from the editor's regions.
+   *
+   * The client box excludes scrollbars and clientLeft includes a left gutter.
+   * Compare the client and border boxes only for containers that can show scrollbars.
+   * Preserve the region inside the scrollport, where gestures can still start.
+   *
+   * @param regions - The editor's regions, normalized to the iframe.
+   * @param element - Candidate scroll container inside the viewport.
+   * @param style - Computed style of the candidate, reused by the automatic scan.
+   * @param width - Full viewport width in CSS pixels.
+   * @param height - Full viewport height in CSS pixels.
+   * @param observed - Optional set of explicit-region scroll containers to watch for size changes.
+   * @returns Regions with the visible scrollbar strips removed.
+   */
+  function excludeScrollbars(regions, element, style, width, height, observed) {
+    var vertical = /^(auto|scroll)$/.test(style.overflowY);
+    var horizontal = /^(auto|scroll)$/.test(style.overflowX);
+    if (!vertical && !horizontal) { return regions; }
+    if (observed) { observed.add(element); }
+    var offsetWidth = element.offsetWidth, offsetHeight = element.offsetHeight;
+    if (!offsetWidth || !offsetHeight) { return regions; }
+    var clientWidth = element.clientWidth, clientHeight = element.clientHeight;
+    var borderX = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+    var borderY = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    if (!(vertical && offsetWidth - clientWidth > Math.round(borderX)) &&
+        !(horizontal && offsetHeight - clientHeight > Math.round(borderY))) { return regions; }
+    var box = element.getBoundingClientRect();
+    var outer = visibleRectangle(element, width, height, box);
+    var scaleX = box.width / offsetWidth, scaleY = box.height / offsetHeight;
+    var scrollport = {
+      x: (box.left + element.clientLeft * scaleX) / width,
+      y: (box.top + element.clientTop * scaleY) / height,
+      width: clientWidth * scaleX / width,
+      height: clientHeight * scaleY / height
+    };
+    return subtractRectangle([outer], scrollport).reduce(subtractRectangle, regions);
+  }
+
+  /**
+   * Clips explicit regions to the viewport and leaves descendant scrollbars usable.
+   *
+   * @param markers - Elements explicitly marked as editor pointer regions.
+   * @param width - Full viewport width in CSS pixels.
+   * @param height - Full viewport height in CSS pixels.
+   * @returns Regions under markers, with native scrollbar gutters removed.
+   */
+  function markedRegions(markers, width, height) {
+    var regions = excludeViewportScrollbars(
+      markers.map(function (marker) { return visibleRectangle(marker, width, height); }),
+      width,
+      height
+    );
+    var visited = new Set();
+    var scrollContainers = new Set();
+    markers.forEach(function (marker) {
+      [marker].concat(Array.from(marker.querySelectorAll("*"))).forEach(function (element) {
+        if (visited.has(element) || element === document.documentElement) { return; }
+        visited.add(element);
+        regions = excludeScrollbars(regions, element, getComputedStyle(element), width, height, scrollContainers);
+      });
+    });
+    observeRelevantSizes(markers, scrollContainers);
+    return regions;
+  }
+
+  /**
    * Computes automatic regions: the whole viewport minus everything interactive.
    *
    * Removed from the viewport, in order: controls and elements matching the
-   * interactive selector; elements with inline handlers or a pointer cursor;
+   * interactive selector; scrollbar gutters and elements with inline handlers or a pointer cursor;
    * elements with tracked listeners; and every line of visible text, so text
    * stays selectable.
    *
@@ -109,15 +206,18 @@
    * @returns The background rectangles, as viewport fractions.
    */
   function automaticRegions(viewportWidth, viewportHeight) {
-    var regions = [{ x: 0, y: 0, width: 1, height: 1 }];
+    var regions = excludeViewportScrollbars([{ x: 0, y: 0, width: 1, height: 1 }], viewportWidth, viewportHeight);
     function exclude(element) {
       regions = subtractRectangle(regions, visibleRectangle(element, viewportWidth, viewportHeight));
     }
     document.querySelectorAll("summary, label, audio[controls], video[controls], button, a[href], input, textarea, select, [contenteditable], [tabindex], [role=\"button\"], [draggable=\"true\"], [onclick], [onmousedown], [onpointerdown], [ondragstart], [ondragenter], [ondragover], [ondrop], [data-rivto-interactive]").forEach(exclude);
+    regions = excludeScrollbars(regions, document.body, getComputedStyle(document.body), viewportWidth, viewportHeight);
     document.body.querySelectorAll("*").forEach(function (element) {
+      var style = getComputedStyle(element);
+      regions = excludeScrollbars(regions, element, style, viewportWidth, viewportHeight);
       var hasInlineHandler = element.onclick || element.onmousedown || element.onpointerdown ||
         element.ondragstart || element.ondragenter || element.ondragover || element.ondrop;
-      if (hasInlineHandler || getComputedStyle(element).cursor === "pointer") { exclude(element); }
+      if (hasInlineHandler || style.cursor === "pointer") { exclude(element); }
     });
     listenerElements.forEach(function (reference) {
       var element = reference.deref();
@@ -145,14 +245,16 @@
   /**
    * Points the ResizeObserver at the elements whose size can move a region.
    *
-   * In explicit mode those are the markers and their ancestors. In automatic
-   * mode any element can matter, so the whole body is observed.
+   * In explicit mode those are the markers, their ancestors and scroll containers
+   * in the marked areas. In automatic mode any element can matter, so the
+   * whole body is observed.
    *
    * @param markers - Elements marked with data-rivto-drag-handle.
+   * @param scrollContainers - Optional explicit-region scroll containers.
    */
-  function observeRelevantSizes(markers) {
+  function observeRelevantSizes(markers, scrollContainers) {
     if (!sizeObserver) { return; }
-    var nextElements = new Set();
+    var nextElements = scrollContainers || new Set();
     if (!markers.length && document.body) {
       nextElements.add(document.body);
       document.body.querySelectorAll("*").forEach(function (element) { nextElements.add(element); });
@@ -173,13 +275,15 @@
   function measureAndReport() {
     pendingFrame = 0;
     var markers = Array.from(document.querySelectorAll("[data-rivto-drag-handle]")).slice(0, 5);
-    observeRelevantSizes(markers);
     var width = window.innerWidth, height = window.innerHeight;
     var regions = [];
     if (width && height && markers.length) {
-      regions = markers.map(function (marker) { return visibleRectangle(marker, width, height); });
-    } else if (width && height && document.body) {
-      regions = automaticRegions(width, height);
+      regions = markedRegions(markers, width, height);
+    } else {
+      observeRelevantSizes(markers);
+      if (width && height && document.body) {
+        regions = automaticRegions(width, height);
+      }
     }
     var serialized = JSON.stringify(regions);
     if (serialized !== lastSentRegions) {
@@ -193,7 +297,7 @@
     // schedules a measurement; the animation frame batches bursts of changes.
     new MutationObserver(scheduleMeasurement).observe(document.documentElement, {
       subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ["open","hidden","controls","style","class","data-rivto-drag-handle","data-rivto-interactive","onclick","onmousedown","onpointerdown","ondragstart","ondragenter","ondragover","ondrop","draggable","tabindex","contenteditable","role","href"]
+      attributeFilter: ["open","hidden","controls","style","class","dir","data-rivto-drag-handle","data-rivto-interactive","onclick","onmousedown","onpointerdown","ondragstart","ondragenter","ondragover","ondrop","draggable","tabindex","contenteditable","role","href"]
     });
   }
   // Images and fonts can finish loading and move controls without any DOM mutation.
