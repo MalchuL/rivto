@@ -8,20 +8,17 @@ export class BlockPointerOwnership {
    * The gesture owner releases its reservation on completion, cancellation,
    * attachment loss and extension removal. A stale disposer cannot release a later gesture.
    *
-   * @param root - Attached editor root to mark while Page owns this gesture.
    * @returns Idempotent release function, or undefined while another gesture owns input.
    */
-  acquire(root?: HTMLElement): (() => void) | undefined {
+  acquire(): (() => void) | undefined {
     if (this.active) {
       return undefined;
     }
     const token = {};
     this.active = token;
-    root?.setAttribute("data-rivto-pointer-active", "");
     return () => {
       if (this.active === token) {
         this.active = undefined;
-        root?.removeAttribute("data-rivto-pointer-active");
       }
     };
   }

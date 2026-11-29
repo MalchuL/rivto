@@ -106,7 +106,7 @@ it("withholds forbidden feedback and rechecks permission at pointer release", ()
 });
 
 it.each([false, true])(
-  "borrows movement targets and refreshes release geometry for capture=%s",
+  "shares movement hit testing and refreshes release geometry for capture=%s",
   (capturedRelease) => {
     const editor = new BlockEditorController({ adapter: new TestBlockEditorAdapter() });
     const resolve = jest.fn<undefined, [number, number, ReadonlySet<string>, Element?]>(
@@ -119,25 +119,36 @@ it.each([false, true])(
     const root = document.createElement("div");
     root.dataset.rivtoBlockEditor = "true";
     root.innerHTML =
-      '<div data-block-id="source"><button data-block-drag-handle></button></div><div id="hit"></div>';
+      '<div data-block-id="source"><button data-block-drag-handle></button></div><div id="hit"></div><div id="geometry"></div>';
     document.body.append(root);
     editor.attach(root);
     const target = root.querySelector<HTMLElement>("#hit")!;
+    const geometry = root.querySelector<HTMLElement>("#geometry")!;
+    const previousHitTest = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+    const hitTest = jest.fn(() => geometry);
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hitTest });
     const capture = jest.fn(() => false);
     Object.defineProperty(target, "hasPointerCapture", { value: capture });
     try {
       pointer(root.querySelector("button")!, "pointerdown", 100);
       pointer(target, "pointermove", 110);
       expect(resolve.mock.calls.at(-1)?.[3]).toBe(target);
+      expect(hitTest).not.toHaveBeenCalled();
       capture.mockReturnValue(true);
       pointer(target, "pointermove", 120);
-      expect(resolve.mock.calls.at(-1)?.[3]).toBeUndefined();
+      expect(resolve.mock.calls.at(-1)?.[3]).toBe(geometry);
+      expect(hitTest).toHaveBeenCalledTimes(1);
       capture.mockReturnValue(capturedRelease);
       pointer(target, "pointerup", 120);
       expect(resolve.mock.calls.at(-1)?.[3]).toBeUndefined();
     } finally {
       editor.destroy();
       root.remove();
+      if (previousHitTest) {
+        Object.defineProperty(document, "elementFromPoint", previousHitTest);
+      } else {
+        Reflect.deleteProperty(document, "elementFromPoint");
+      }
     }
   },
 );

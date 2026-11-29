@@ -163,7 +163,7 @@ export interface BlockDropTargetsApi {
    * @param clientX - Viewport X coordinate in CSS pixels.
    * @param clientY - Viewport Y coordinate in CSS pixels.
    * @param excluded - Optional moving roots removed from validated gap neighbors.
-   * @param nativeHit - Connected uncaptured hit from the current native event; omitted to hit-test current geometry.
+   * @param nativeHit - Connected element under the current pointer; omitted to hit-test current geometry.
    * @param accepts - Optional policy applied only to the selected region; rejection returns undefined.
    * @returns Selected region and destination, or undefined outside this attachment,
    * inside another editor, at nonfinite coordinates, or without a current valid target.

@@ -1,4 +1,5 @@
 import { BlockAutoScroll } from "../pointer/block-auto-scroll";
+import { captureBlockPointer } from "../pointer/capture-block-pointer";
 import type { HeldKeyBinding } from "@chulane/rivto-keyboard";
 import type { BlockEditorApi } from "../block-editor-api";
 import type { BlockInputEvent, BlockInputResult } from "../events/block-input-event";
@@ -160,6 +161,25 @@ export class BlockPointerSelection {
           (event) => {
             if (event.raw.pointerId === this.pointerId) {
               this.cancel();
+            }
+          },
+        );
+        events.observe(
+          "selection.lost-capture",
+          {
+            type: "lostpointercapture",
+            target: "window",
+            capture: true,
+            priority: BLOCK_SELECTION_INPUT_PRIORITY,
+          },
+          ({ raw }) => {
+            if (this.pointer && raw.pointerId === this.pointerId) {
+              // Finish on implicit button release even when Page missed pointerup.
+              if ((raw.buttons & 1) === 0) {
+                this.stop();
+              } else {
+                this.cancel();
+              }
             }
           },
         );
@@ -451,12 +471,13 @@ export class BlockPointerSelection {
    */
   private stop = (): false => {
     this.stopAutoScroll();
-    this.releasePointer?.();
+    const releasePointer = this.releasePointer;
     this.releasePointer = undefined;
     this.latestPointer = undefined;
     const completed = this.pointer;
     const root = completed?.root;
     this.pointer = null;
+    releasePointer?.();
     if (
       !root ||
       !completed?.selection ||
@@ -574,7 +595,7 @@ export class BlockPointerSelection {
       crossBlock: false,
       wholeBlocks: false,
     };
-    this.releasePointer = this.editor.pointer.acquire(root);
+    this.releasePointer = captureBlockPointer(this.editor.pointer, target, raw);
     if (!this.releasePointer) {
       return "continue";
     }
@@ -744,7 +765,7 @@ export class BlockPointerSelection {
    */
   private cancel = (): void => {
     this.stopAutoScroll();
-    this.releasePointer?.();
+    const releasePointer = this.releasePointer;
     this.releasePointer = undefined;
     if (this.releaseTimer !== undefined) {
       this.timerView?.clearTimeout(this.releaseTimer);
@@ -757,6 +778,7 @@ export class BlockPointerSelection {
     this.latestPointer = undefined;
     this.ownsCrossBlockSelection = false;
     this.suppressClickBlockId = undefined;
+    releasePointer?.();
   };
 
   /**

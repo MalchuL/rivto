@@ -89,7 +89,8 @@ test("Page dragging continues over an HTML frame", async ({ page }) => {
     editor.blocks.insertBlock({
       id: "gesture-html",
       type: "html",
-      content: '<div style="height:120px">Embedded</div>',
+      content:
+        '<div data-rivto-drag-handle style="height:16px"></div><button style="width:100%;height:104px">Widget control</button>',
     });
   });
   const source = page.locator('[data-block-id="gesture-source"]');
@@ -99,6 +100,7 @@ test("Page dragging continues over an HTML frame", async ({ page }) => {
   const frame = (await target.locator("iframe").boundingBox())!;
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();
+  await expect(target.locator("iframe")).toHaveCSS("pointer-events", "auto");
   await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2, { steps: 8 });
   await page.mouse.up();
   await expect(page.locator(".rivto-block-drag-preview")).toHaveCount(0);
@@ -135,7 +137,8 @@ test("Page selection continues over an HTML frame", async ({ page }) => {
     editor.blocks.insertBlock({
       id: "selection-html",
       type: "html",
-      content: '<div style="height:120px">Embedded</div>',
+      content:
+        '<div data-rivto-drag-handle style="height:16px"></div><button style="width:100%;height:104px">Widget control</button>',
     });
     editor.blocks.insertBlock({
       id: "selection-next-html",
@@ -149,6 +152,7 @@ test("Page selection continues over an HTML frame", async ({ page }) => {
   const frame = (await target.locator("iframe").boundingBox())!;
   await page.mouse.move(text.x + 10, text.y + text.height / 2);
   await page.mouse.down();
+  await expect(target.locator("iframe")).toHaveCSS("pointer-events", "auto");
   await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2, { steps: 8 });
   await page.mouse.move(frame.x + frame.width / 2 + 1, frame.y + frame.height / 2);
   await expect(target).toHaveAttribute("data-block-selected", "true");
@@ -1293,7 +1297,12 @@ for (const repeat of [0, 200]) {
   });
 }
 
-for (const release of ["outside", "after returning", "outside with missed pointerup"] as const) {
+for (const release of [
+  "outside",
+  "after returning",
+  "outside with missed pointerup",
+  "after Escape",
+] as const) {
   test(`Page HTML selection releases the pointer ${release}`, async ({ page }) => {
     if (release === "outside with missed pointerup") {
       // Model a release delivered to another window. The browser still updates buttons.
@@ -1323,20 +1332,36 @@ for (const release of ["outside", "after returning", "outside with missed pointe
     const handle = block.locator("[data-html-editor-pointer]");
     await handle.scrollIntoViewIfNeeded();
     await handle.hover();
+    await handle.evaluate((element) => {
+      element.addEventListener(
+        "pointerdown",
+        (event) =>
+          element.setAttribute("data-test-pointer-id", String((event as PointerEvent).pointerId)),
+        { once: true },
+      );
+    });
     const neighbor = page.locator('[data-block-id="outside-sibling"]');
     const target = (await neighbor.locator("[data-block-content]").boundingBox())!;
-    const root = block.locator("xpath=ancestor::*[@data-rivto-block-editor][1]");
     await page.mouse.down();
+    const pointerId = await handle.getAttribute("data-test-pointer-id");
+    expect(pointerId).not.toBeNull();
+    const hasCapture = () =>
+      handle.evaluate((element, id) => element.hasPointerCapture(id), Number(pointerId));
+    await expect.poll(hasCapture).toBe(true);
     await page.mouse.move(target.x + 10, target.y + 8, { steps: 4 });
     await expect(neighbor).toHaveAttribute("data-block-selected", "true");
     await page.mouse.move(-40, target.y + 8);
     if (release === "after returning") {
       await page.mouse.move(target.x + 10, target.y + 8);
-      await expect(root).toHaveAttribute("data-rivto-pointer-active", "");
+      await expect.poll(hasCapture).toBe(true);
+    }
+    if (release === "after Escape") {
+      await page.keyboard.press("Escape");
+      await expect.poll(hasCapture).toBe(false);
     }
     await page.mouse.up();
     await page.mouse.move(target.x + 15, target.y + 8);
-    await expect(root).not.toHaveAttribute("data-rivto-pointer-active", "");
+    await expect.poll(hasCapture).toBe(false);
     const button = block.frameLocator("iframe").getByRole("button");
     await button.click();
     await expect(button).toHaveText("Clicked");

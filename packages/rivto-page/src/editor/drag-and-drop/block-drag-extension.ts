@@ -2,6 +2,7 @@ import { BlockDropFeedback } from "./block-drop-feedback";
 import { BlockDragSourceFeedback } from "./block-drag-source-feedback";
 import { BLOCK_EDITOR_CLASSES } from "../../presentation/block-editor-classes";
 import { BlockAutoScroll } from "../pointer/block-auto-scroll";
+import { captureBlockPointer } from "../pointer/capture-block-pointer";
 import type { BlockInputResult } from "../events/block-input-event";
 import type { BlockEditorApi } from "../block-editor-api";
 import type { BlockEditorBlocks, BlockEditorSelection } from "../../adapter/types";
@@ -259,6 +260,25 @@ class BlockDragController {
         }
       },
     );
+    this.editor.events.observe(
+      `${this.prefix}.lost-capture`,
+      {
+        type: "lostpointercapture",
+        target: "window",
+        capture: true,
+        priority: BLOCK_DRAG_INPUT_PRIORITY,
+      },
+      ({ raw }) => {
+        if (raw.pointerId === this.gesture?.pointerId) {
+          // An implicit release can arrive after pointerup was lost to another window.
+          if ((raw.buttons & 1) === 0) {
+            this.finish(raw);
+          } else {
+            this.cancel();
+          }
+        }
+      },
+    );
     this.editor.events.register(
       `${this.prefix}.escape`,
       { type: "keydown", target: "window", priority: BLOCK_DRAG_INPUT_PRIORITY },
@@ -365,7 +385,7 @@ class BlockDragController {
       return "continue";
     }
     this.cancel();
-    const releasePointer = this.editor.pointer.acquire(event.root);
+    const releasePointer = captureBlockPointer(this.editor.pointer, target, event.raw);
     if (!releasePointer) {
       return "continue";
     }
@@ -418,7 +438,7 @@ class BlockDragController {
         gesture.selected = new Set(gesture.ids);
       }
       event.preventDefault();
-      const hit = this.uncapturedHit(event, gesture.root);
+      const hit = this.movementHit(event, gesture.root);
       // Scroll preflight reads styles and geometry before feedback changes the DOM.
       this.schedule(gesture, hit);
       this.resolve(gesture, hit);
@@ -442,7 +462,7 @@ class BlockDragController {
    * live permission check. Its later coordinates cannot alter that destination;
    * Escape, blur, pointercancel and detach still cancel without committing.
    *
-   * @param event - Actual release or first movement reporting the primary button released.
+   * @param event - Pointer-up, capture loss after release, or first movement with the button released.
    * @returns "handled" for release of a pending or active gesture; otherwise "continue".
    * @throws Host failures propagate after attempting every cleanup and focus restoration;
    * concurrent failures are reported together in an AggregateError.
@@ -497,7 +517,7 @@ class BlockDragController {
    * inferred release reads the captured target without moving its visual frame.
    *
    * @param gesture - Captured sources and the last held pointer target.
-   * @param event - Native release or movement reporting the primary button released.
+   * @param event - Pointer-up or the capture-loss or movement event that inferred release.
    * @returns Current permitted target, or undefined for pending, neutral or rejected gestures.
    * @throws Propagates delegated geometry and permission failures to completion cleanup.
    */
@@ -526,18 +546,21 @@ class BlockDragController {
   }
 
   /**
-   * Borrows this native event's target unless pointer capture redirected delivery.
+   * Resolves the hit shared by drop geometry and auto-scroll for this move.
    *
-   * The result is consumed synchronously during movement; scroll reconciliation
-   * and release still hit-test geometry afresh. No native hit survives into another
-   * input event, including release after pointer capture has already been cleared.
+   * Pointer capture redirects delivery to the source, so hit-test the coordinates
+   * once when capture is active. A connected uncaptured target can be used
+   * directly. Scroll reconciliation and release still hit-test geometry afresh.
+   * No hit survives into another input event, including release after pointer
+   * capture has already been cleared.
    *
    * @param event - Current pointer movement event, before release-time capture cleanup.
    * @param root - Gesture attachment supplying the correct DOM realm.
-   * @returns Connected uncaptured element, or undefined to request geometric resolution.
+   * @returns Element under the pointer, or undefined when no DOM hit is available.
    */
-  private uncapturedHit(event: PointerEvent, root: HTMLElement): Element | undefined {
-    const ElementType = root.ownerDocument.defaultView!.Element;
+  private movementHit(event: PointerEvent, root: HTMLElement): Element | undefined {
+    const document = root.ownerDocument;
+    const ElementType = document.defaultView!.Element;
     if (
       event.target instanceof ElementType &&
       event.target.isConnected &&
@@ -545,14 +568,14 @@ class BlockDragController {
     ) {
       return event.target;
     }
-    return undefined;
+    return document.elementFromPoint?.(event.clientX, event.clientY) ?? undefined;
   }
 
   /**
    * Resolves mounted targets and rejects a parent inside a captured source subtree.
    *
    * @param gesture - Active captured roots and latest viewport coordinates.
-   * @param hit - Current uncaptured native pointer target; omitted when geometry must be re-read.
+   * @param hit - Current element under the pointer; omitted when geometry must be re-read.
    * @returns Target highlight and count preview reflect the current permitted hit.
    * @throws Target or permission failures propagate after gesture resources are released.
    */
@@ -643,7 +666,7 @@ class BlockDragController {
    * Scrolls nested containers and the window near their edges, then resolves moved targets.
    *
    * @param gesture - Current gesture; cancellation prevents further scheduling.
-   * @param hit - Current uncaptured native target, used only to skip unnecessary scroll frames.
+   * @param hit - Current element under the pointer, used only to skip unnecessary scroll frames.
    * @returns At most one scroll frame is pending; no selected subtree is traversed per frame.
    */
   private schedule(gesture: BlockDragGesture, hit?: Element): void {

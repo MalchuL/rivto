@@ -86,7 +86,7 @@ export class PageBlockDrag implements BlockDragAdapter {
    * @param x - Viewport pointer X in CSS pixels.
    * @param y - Viewport pointer Y in CSS pixels.
    * @param excluded - Captured roots in the source model, including unmounted selection.
-   * @param nativeHit - Current uncaptured native hit; otherwise geometry is refreshed once.
+   * @param nativeHit - Element under the current pointer; otherwise geometry is refreshed once.
    * @returns Local or scoped foreign target, or undefined outside a registered destination.
    */
   resolve(
@@ -111,7 +111,7 @@ export class PageBlockDrag implements BlockDragAdapter {
    * @param x - Viewport X in CSS pixels.
    * @param y - Viewport Y in CSS pixels.
    * @param excluded - Captured source model roots.
-   * @param hit - Current uncaptured native hit supplied by Page routing.
+   * @param hit - Current element under the pointer supplied by Page routing.
    * @returns Accepted geometry, or undefined when the receiving host rejects the drop.
    * @throws Propagates source reads, receiving policy, and DOM lookup failures.
    */

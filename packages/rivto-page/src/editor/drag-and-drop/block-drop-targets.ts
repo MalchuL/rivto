@@ -112,7 +112,7 @@ export class BlockDropTargets implements BlockDropTargetsApi {
    * @param clientX - Viewport X coordinate in CSS pixels.
    * @param clientY - Viewport Y coordinate in CSS pixels.
    * @param excluded - Captured moving roots omitted after validating the registered gap.
-   * @param nativeHit - Connected uncaptured hit from the current native event; omitted to hit-test current geometry.
+   * @param nativeHit - Connected element under the current pointer; omitted to hit-test current geometry.
    * @param accepts - Optional source policy applied to the winner without searching alternative regions.
    * @returns Highest-priority valid candidate, preserving nearest/earliest tie order,
    * or undefined for detached, clipped, foreign, or invalid destinations.
