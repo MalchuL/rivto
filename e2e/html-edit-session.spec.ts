@@ -74,13 +74,21 @@ test("a native disclosure and its relocated button retain pointer input", async 
   await page.goto("/");
   const { host } = await insertWidget(
     page,
-    '<main style="height:200px"><details><summary style="height:36px;width:200px">Title</summary><p>Details</p></details><button onclick="this.textContent=\'Clicked\'">Action</button></main>',
+    `<main style="box-sizing:border-box;height:200px;padding:24px">
+      <details><summary style="height:36px;width:200px">Title</summary><p>Details</p></details>
+      <button onclick="this.textContent='Clicked'">Action</button>
+    </main>`,
   );
   const frame = host.locator("iframe").contentFrame();
   await expect(host.locator("[data-html-editor-pointer]").first()).toBeVisible();
+  const button = frame.getByRole("button", { name: "Action" });
+  const initialTop = await button.evaluate((element) => element.getBoundingClientRect().top);
   await frame.locator("summary").click({ position: { x: 180, y: 15 } });
   await expect(frame.locator("details")).toHaveAttribute("open", "");
-  await frame.getByRole("button", { name: "Action" }).click();
+  await expect
+    .poll(() => button.evaluate((element) => element.getBoundingClientRect().top))
+    .toBeGreaterThan(initialTop);
+  await button.click();
   await expect(frame.getByRole("button", { name: "Clicked" })).toBeVisible();
 });
 
@@ -229,7 +237,9 @@ for (const repeat of [0, 200]) {
     const size = await inline.boundingBox();
     await inline.click();
     await expect(inline).toHaveAttribute("aria-pressed", "true");
-    await expect(host.locator("iframe").contentFrame().locator("p")).toHaveText("Original");
+    const iframe = host.getByRole("region", { name: "HTML preview" }).locator("iframe");
+    await expect(iframe).toHaveAttribute("srcdoc", /<p>Original<\/p>/);
+    await expect(iframe.contentFrame().locator("p")).toHaveText("Original");
     await inline.evaluate((button) =>
       Promise.allSettled(button.getAnimations().map((animation) => animation.finished)),
     );
@@ -252,12 +262,18 @@ for (const repeat of [0, 200]) {
     });
   });
 
-  test(`draft preview coalesces typing and isolates widget commands, repeat=${repeat}`, async ({
+  test(`draft preview keeps local interaction and isolates widget commands, repeat=${repeat}`, async ({
     page,
   }) => {
     test.setTimeout(90_000);
     await page.goto(`/?repeat=${repeat}`);
     const { host, id } = await insertWidget(page, "<p>Original</p>");
+    const liveListener = await host
+      .locator("iframe")
+      .contentFrame()
+      .locator("p")
+      .evaluate(() => Function.prototype.toString.call(EventTarget.prototype.addEventListener));
+    expect(liveListener).not.toContain("[native code]");
     await host.hover();
     await host.getByRole("button", { name: "Edit HTML" }).click();
     const source = host.getByRole("textbox", { name: "HTML source" });
@@ -265,28 +281,30 @@ for (const repeat of [0, 200]) {
     const toggle = host.getByRole("button", { name: "Preview", exact: true });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    const frame = host.locator("iframe").contentFrame();
+    const iframe = host.getByRole("region", { name: "HTML preview" }).locator("iframe");
+    const frame = iframe.contentFrame();
+    await expect(iframe).toHaveAttribute("srcdoc", /<p>Original<\/p>/);
     await expect(frame.locator("p")).toHaveText("Original");
+    const previewListener = await frame
+      .locator("p")
+      .evaluate(() => Function.prototype.toString.call(EventTarget.prototype.addEventListener));
+    expect(previewListener).toContain("[native code]");
+    await expect(iframe).toHaveAttribute("aria-label", "HTML widget preview");
+    await expect
+      .poll(() => iframe.evaluate((element) => element.getBoundingClientRect().height))
+      .toBeLessThan(180);
     await expect(source).toBeFocused();
-    const previewFrame = await attachedFrame(host.locator("iframe"));
+    const previewFrame = await attachedFrame(iframe);
     let navigations = 0;
     page.on("framenavigated", (item) => {
       if (item === previewFrame) {
         navigations += 1;
       }
     });
-    const time = new Date();
-    await page.clock.install({ time });
-    await page.clock.pauseAt(new Date(time.getTime() + 60_000));
-    await source.fill(
-      "<button onclick=\"this.textContent='Clicked';rivto.setProp('write',true)\">Try</button><output></output><script>rivto.subscribe(n => document.querySelector(\"output\").textContent=n.props.label)</script>",
+    await source.press("ControlOrMeta+a");
+    await page.keyboard.insertText(
+      "<button onclick=\"this.textContent='Clicked';rivto.setProp('write',true)\">Try</button><output></output><script>rivto.subscribe(n => document.querySelector(\"output\").textContent=n.props.label)</script>draft",
     );
-    await page.clock.runFor(200);
-    await source.press("ControlOrMeta+End");
-    await page.keyboard.type("draft");
-    await page.clock.runFor(399);
-    await expect(frame.locator("p")).toHaveText("Original");
-    await page.clock.resume();
     await expect(frame.locator("body")).toContainText("draft");
     await expect(source).toBeFocused();
     await frame.getByRole("button", { name: "Try" }).click();
@@ -301,6 +319,7 @@ for (const repeat of [0, 200]) {
     await expect(frame.locator("output")).toHaveText("Updated");
     await expect(frame.locator("button")).toHaveText("Clicked");
     expect(navigations).toBe(1);
+    expect(await attachedFrame(iframe)).toBe(previewFrame);
     await checkFullscreenPreview(page, host);
     const saved = await page.evaluate(
       (blockId) =>

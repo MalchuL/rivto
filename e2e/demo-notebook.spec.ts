@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
+import type { ReactEditorApi } from "@chulane/rivto-react";
 
 test("opens a readable notebook with matching canvas cards", async ({ page }) => {
   await page.goto("/");
@@ -13,6 +14,15 @@ test("opens a readable notebook with matching canvas cards", async ({ page }) =>
   await expect(today.locator('[data-block-type="separator"]')).toHaveCount(3);
   await expect(today.getByRole("button", { name: /Status: doing/ })).toHaveCount(1);
   await expect(today.locator('[data-block-type="bento"]')).toHaveCount(1);
+  const seededCanvas = await page.evaluate(() => {
+    const { editor } = (window as unknown as { __rivtoDemo: { editor: ReactEditorApi } })
+      .__rivtoDemo;
+    return {
+      hasHtmlElements: editor.elements.getElementNodes().some((element) => element.type === "html"),
+      selection: editor.commands.execute("edgeless.selection.get").items,
+    };
+  });
+  expect(seededCanvas).toEqual({ hasHtmlElements: true, selection: [] });
   await page.getByRole("button", { name: "Edgeless", exact: true }).click();
   await expect(today.getByRole("heading", { name: "A weekend outdoors" })).toBeVisible();
   await expect(today.getByText("If it rains", { exact: true })).toBeVisible();

@@ -32,7 +32,7 @@ test.each([
   ],
   [
     "editor-pointer-region-runtime",
-    editorPointerRegionScript(5, DEFAULT_HTML_SURFACE_LIMITS.canvasDragEdgeWidth),
+    editorPointerRegionScript(5, DEFAULT_HTML_SURFACE_LIMITS.editorPointerEdgeWidth),
   ],
   ["unsafe-runtime", unsafeAccessScript(true)],
 ])("%s emits the same code as its JavaScript reference", (name, script) => {
@@ -62,7 +62,7 @@ function readRuntimeReference(name: string): string {
     .replaceAll("__HTML_DRAG_HANDLE_ATTRIBUTE__", () => HTML_DRAG_HANDLE_ATTRIBUTE)
     .replaceAll("__HTML_INTERACTIVE_ATTRIBUTE__", () => HTML_INTERACTIVE_ATTRIBUTE)
     .replaceAll("__EDITOR_POINTER_EDGE_WIDTH__", () =>
-      String(DEFAULT_HTML_SURFACE_LIMITS.canvasDragEdgeWidth),
+      String(DEFAULT_HTML_SURFACE_LIMITS.editorPointerEdgeWidth),
     )
     .replaceAll("__UNSAFE_HTML_METHODS__", () => JSON.stringify(UNSAFE_HTML_METHODS));
 }

@@ -48,10 +48,11 @@ export interface HtmlEditorPointerRegion {
 /**
  * Determines how the editor sizes an HTML widget iframe.
  *
- * - `auto` is used for Page blocks. The iframe takes the available width, and
- *   the editor sizes its height from the content height reported by the widget.
- *   The height is capped at `maxBlockHeight` (720 CSS pixels by default).
- *   Taller content can scroll inside the iframe.
+ * - `auto` is used for blocks, including those displayed in Edgeless cards.
+ *   The iframe takes the available width, and the editor sizes its height
+ *   from the content height reported by the widget. The initial height and
+ *   subsequent measurements are capped at `maxBlockHeight` (720 CSS pixels
+ *   by default). Taller content can scroll inside the iframe.
  * - `fill` is used for canvas elements. The iframe fills the width and height
  *   of the element's frame. The editor ignores reported content heights in
  *   this mode.

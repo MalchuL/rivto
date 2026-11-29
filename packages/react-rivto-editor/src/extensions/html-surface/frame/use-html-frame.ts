@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { HtmlSurfaceLimits } from "../options";
 import { composeSrcDoc } from "../sandbox/compose-src-doc";
-import type { HtmlFrameMessage, HtmlHostMessage } from "../sandbox/frame-messages";
+import type { HtmlHostMessage } from "../sandbox/frame-messages";
 import type {
   HtmlEditorPointerRegion,
   HtmlFrameFit,
@@ -15,9 +15,13 @@ import type {
   HtmlWidgetContext,
 } from "../types";
 import { answerUnsafeHtmlRequest, type UnsafeHtmlFrameAccess } from "../unsafe/unsafe-requests";
-import { HtmlFrameConnection, type HtmlFrameDocument } from "./html-frame-connection";
+import {
+  HtmlFrameConnection,
+  type HtmlFrameDocument,
+  type HtmlFramePortMessage,
+} from "./html-frame-connection";
 
-/** Height of an auto-sized frame until its page reports one, in CSS pixels. */
+/** Starting height of an auto-sized frame before applying its cap, in CSS pixels. */
 const INITIAL_AUTO_HEIGHT = 180;
 
 /** Inputs of {@link useHtmlFrame}. */
@@ -36,11 +40,15 @@ export interface UseHtmlFrameOptions {
   /** Whether widget writes and editor pointer targets are enabled. False for placement previews. */
   readonly interactive: boolean;
   /**
-   * Frame limits of the extension installation. The region limit and edge width
-   * are baked into the page, so changing either rebuilds it. `maxBlockHeight`
-   * caps `auto` frames.
+   * Frame limits of the extension installation. The region limit and the
+   * interactive edge width are baked into the page, so changing either
+   * rebuilds it. `maxBlockHeight` caps the initial height and later
+   * measurements of `auto` frames.
    */
-  readonly limits: HtmlSurfaceLimits;
+  readonly limits: Pick<
+    HtmlSurfaceLimits,
+    "editorPointerEdgeWidth" | "maxBlockHeight" | "maxEditorPointerRegions"
+  >;
   /** Editor access for an Unsafe HTML block. Changing `enabled` rebuilds the page. */
   readonly unsafeAccess?: UnsafeHtmlFrameAccess;
   /**
@@ -69,9 +77,9 @@ export interface UseHtmlFrameResult {
  * Builds the widget page, connects to it, and keeps it up to date.
  *
  * What rebuilds the page and what does not:
- * - Rebuilt: `source`, `fit`, the pointer region limit, edge width or the unsafe grant.
- *   Each rebuild gets a new token, and replacing the connection closes the
- *   old page's port.
+ * - Rebuilt: `source`, `fit`, interactivity, the pointer region limit,
+ *   the active edge width or the unsafe grant. Each rebuild gets a new token,
+ *   and replacing the connection closes the old page's port.
  * - Posted into the running page: `node` and `context`. Widget state such as
  *   a running timer or focus survives.
  *
@@ -87,7 +95,9 @@ export function useHtmlFrame(options: UseHtmlFrameOptions): UseHtmlFrameResult {
   const frameDocument = useFrameDocument(options);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const connectionRef = useRef<HtmlFrameConnection | null>(null);
-  const [height, setHeight] = useState(INITIAL_AUTO_HEIGHT);
+  const [height, setHeight] = useState(() =>
+    clampFrameHeight(INITIAL_AUTO_HEIGHT, options.limits.maxBlockHeight),
+  );
   const [editorPointerRegions, setEditorPointerRegions] = useState<
     readonly HtmlEditorPointerRegion[]
   >([]);
@@ -147,9 +157,9 @@ interface ComposedFrameDocument extends HtmlFrameDocument {
  * @returns The page with its token and editor-pointer-region limit.
  */
 function useFrameDocument(options: UseHtmlFrameOptions): ComposedFrameDocument {
-  const { source, fit } = options;
+  const { source, fit, interactive } = options;
   const { maxEditorPointerRegions } = options.limits;
-  const editorPointerEdgeWidth = options.interactive ? options.limits.canvasDragEdgeWidth : 0;
+  const editorPointerEdgeWidth = interactive ? options.limits.editorPointerEdgeWidth : 0;
   const unsafeAccessEnabled = options.unsafeAccess?.enabled;
   return useMemo(() => {
     const token = crypto.randomUUID();
@@ -157,12 +167,20 @@ function useFrameDocument(options: UseHtmlFrameOptions): ComposedFrameDocument {
       source,
       token,
       fit,
+      interactive,
       maxEditorPointerRegions,
       editorPointerEdgeWidth,
       unsafeAccessEnabled,
     });
     return { token, maxEditorPointerRegions, srcDoc };
-  }, [source, fit, maxEditorPointerRegions, editorPointerEdgeWidth, unsafeAccessEnabled]);
+  }, [
+    source,
+    fit,
+    interactive,
+    maxEditorPointerRegions,
+    editorPointerEdgeWidth,
+    unsafeAccessEnabled,
+  ]);
 }
 
 /**
@@ -182,10 +200,10 @@ interface FrameStateSetters {
   /**
    * Updates the frame height.
    *
-   * @param update - Receives the current height and returns the new one.
-   * @returns Nothing.
+   * @param height - New auto-sized frame height, capped in CSS pixels.
+   * @returns Nothing. React has received the requested height.
    */
-  readonly setHeight: (update: (current: number) => number) => void;
+  readonly setHeight: (height: number) => void;
   /**
    * Replaces the editor pointer regions.
    *
@@ -204,28 +222,24 @@ interface FrameStateSetters {
  *   answers an editor-access request. Only Unsafe HTML blocks handle these.
  * - Anything else is a widget command, passed to `onCommand` when interactive.
  *
- * @param message - The parsed message. `ready` never arrives here; the connection handles it.
+ * @param message - The parsed message from the connected widget's port after its handshake.
  * @param current - The latest frame options.
  * @param connection - Connection used to answer access requests.
  * @param state - Setters for the frame height and editor pointer regions.
  * @returns Nothing. The message has been applied, answered or ignored.
  */
 function handleFrameMessage(
-  message: HtmlFrameMessage,
+  message: HtmlFramePortMessage,
   current: UseHtmlFrameOptions,
-  connection: HtmlFrameConnection,
+  connection: Pick<HtmlFrameConnection, "post">,
   state: FrameStateSetters,
 ): void {
   switch (message.kind) {
-    case "ready":
-      return;
-    case "resize": {
+    case "resize":
       if (current.fit === "auto") {
-        const next = clampFrameHeight(message.height, current.limits.maxBlockHeight);
-        state.setHeight((previous) => (previous === next ? previous : next));
+        state.setHeight(clampFrameHeight(message.height, current.limits.maxBlockHeight));
       }
       return;
-    }
     case "editor-pointer-regions":
       if (current.interactive) {
         state.setEditorPointerRegions(message.regions);
@@ -249,11 +263,11 @@ function handleFrameMessage(
 }
 
 /**
- * Limits a reported page height, so a runaway widget cannot grow its block without bound.
+ * Caps the initial frame height and subsequent page measurements so widgets cannot grow their blocks without bound.
  *
- * @param height - Height reported by the page, in CSS pixels.
+ * @param height - Initial height or height reported by the page, in CSS pixels.
  * @param maxHeight - The configured `maxBlockHeight`, in CSS pixels.
- * @returns The height rounded to whole pixels, from 0 through `maxHeight`.
+ * @returns The rounded height constrained to 0 through `maxHeight`. A fractional cap is preserved.
  */
 export function clampFrameHeight(height: number, maxHeight: number): number {
   return Math.min(maxHeight, Math.max(0, Math.round(height)));

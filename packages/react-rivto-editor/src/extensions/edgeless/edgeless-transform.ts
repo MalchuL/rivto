@@ -542,7 +542,10 @@ export class EdgelessTransformController {
           target: "window",
           mode: "edgeless",
         },
-        () => this.finish(false),
+        ({ raw }) => {
+          const pointer = this.start?.pointer;
+          return (!pointer || pointer.id === raw.pointerId) && this.finish(false);
+        },
       ),
     );
     disposers.push(
@@ -1190,16 +1193,15 @@ export class EdgelessTransformController {
     }
     this.reactPanel = reactPanel;
     const childId = id;
-    const parent = this.parentId(id);
     const current = this.selection.get().items;
-    const primary = isSelectionTogglePress(reactPanel.keyboard, event);
+    const togglesSelection = isSelectionTogglePress(reactPanel.keyboard, event);
     /**
      * AFFiNE-style progressive group selection (single clicks only).
      *
      * Purpose: let users enter a group one level at a time, then edit children,
      * without double-click stack-cycling (which stole dblclick from text/sticky edit).
      *
-     * Flow when the hit target is a grouped child and Ctrl/Cmd is not held:
+     * Flow when the hit target is a grouped child and the selection modifier is not held:
      * 1. Outside drill-in → select the parent group (first click targets the group).
      * 2. Group or a sibling already selected → drill into / switch to this child.
      * 3. This child already selected → keep it for drag/resize; click-without-drag
@@ -1209,16 +1211,20 @@ export class EdgelessTransformController {
      * they do not enter this pointer-based group selection path.
      */
     const selectedId = current.length === 1 ? current[0] : undefined;
-    const pointerSelection = resolveEdgelessPointerSelection(childId, current, primary, (item) =>
-      this.parentId(item),
+    const pointerSelection = resolveEdgelessPointerSelection(
+      childId,
+      current,
+      togglesSelection,
+      (item) => this.parentId(item),
     );
     id = pointerSelection.id;
+    const parentId = pointerSelection.parentId;
     let returnToGroup: string | undefined;
-    if (parent && !primary && selectedId === childId) {
+    if (parentId && !togglesSelection && selectedId === childId) {
       // Purpose: allow drag on the drilled child; non-label shapes bounce back to group on click.
       const kind = this.elements.getElementNode(childId)?.type;
       if (!this.reactEditor.elementTypes.get(kind ?? "")?.behavior?.editableLabel) {
-        returnToGroup = parent;
+        returnToGroup = parentId;
       }
     }
     const hitBlock = event.target.closest<HTMLElement>(BLOCK_SELECTOR);
@@ -1241,8 +1247,8 @@ export class EdgelessTransformController {
       return false;
     }
     event.stopPropagation();
-    if (primary) {
-      // Primary toggles membership only — never start a move (that wiped multi-select
+    if (togglesSelection) {
+      // The modifier toggles membership without starting a move (that wiped multi-select
       // when adding a shape to an existing group selection for nested grouping).
       // Preserve canvas focus for clipboard shortcuts; this click does not start Moveable.
       event.preventDefault();

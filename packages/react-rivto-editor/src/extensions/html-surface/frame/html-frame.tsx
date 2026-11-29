@@ -13,24 +13,24 @@ import { useHtmlFrame, type UseHtmlFrameOptions } from "./use-html-frame";
  * widget cannot read the editor's DOM, cookies or storage. It talks to the
  * editor only through the message bridge (`window.rivto`).
  *
- * The page is rebuilt only when the source or sizing changes; node updates
- * are posted into the running page, so widget state such as a running timer
- * is not reset.
+ * The page is rebuilt when its source, sizing, interactivity, pointer-region
+ * settings or unsafe grant changes. Node and context updates are posted into
+ * the running page, so widget state such as a running timer survives.
  *
  * For interactive occurrences, transparent targets are laid over the iframe
  * where the widget reports editor pointer regions, so pressing there reaches
  * the surface: on the canvas it selects and moves the element; in a Page block
  * the targets act as block-selection anchors.
  *
- * @param props - HTML source, node snapshot, and frame options.
- * @param props.source - The widget's HTML.
- * @param props.node - Document data posted to the widget as `rivto.node`.
- * @param props.context - Presentation posted to the widget as `rivto.context`.
- * @param props.fit - `auto` grows with the content (Page); `fill` fills the host box (canvas).
- * @param props.limits - Frame limits of the extension installation.
- * @param props.interactive - Whether widget writes and editor pointer targets are enabled.
- * @param props.unsafeAccess - Editor access for an Unsafe HTML block, if any.
- * @param props.onCommand - Receives validated pointer notifications and writes.
+ * @param options - HTML source, node snapshot, and frame options.
+ * @param options.source - The widget's HTML.
+ * @param options.node - Document data posted to the widget as `rivto.node`.
+ * @param options.context - Presentation posted to the widget as `rivto.context`.
+ * @param options.fit - `auto` grows with the block content; `fill` fills the element box.
+ * @param options.limits - Frame limits of the extension installation.
+ * @param options.interactive - Whether widget writes and editor pointer targets are enabled.
+ * @param options.unsafeAccess - Editor access for an Unsafe HTML block, if any.
+ * @param options.onCommand - Receives validated pointer notifications and writes.
  * @returns The iframe and its editor pointer targets inside a positioned container.
  */
 export function HtmlFrame(options: UseHtmlFrameOptions) {
@@ -42,6 +42,7 @@ export function HtmlFrame(options: UseHtmlFrameOptions) {
     >
       <iframe
         ref={iframeRef}
+        aria-label={options.context.preview ? "HTML widget preview" : "HTML widget"}
         className={fill ? "html-surface-frame html-surface-frame-fill" : "html-surface-frame"}
         sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"

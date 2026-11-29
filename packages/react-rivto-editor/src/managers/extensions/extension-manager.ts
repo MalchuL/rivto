@@ -1,5 +1,6 @@
 import type { ReactEditorApi } from "../../editor/types";
 import { RevisionStore } from "../../internal-store";
+import { releaseResources } from "../../utils/release-resources";
 import type { ExtensionsApi } from "./api";
 import type {
   ExtensionComponent,
@@ -150,7 +151,10 @@ export class ExtensionManager implements ExtensionsApi {
     }
     this.destroyed = true;
     try {
-      this.releaseAll([...this.registrations, ...this.extensionDisposers]);
+      releaseResources(
+        [...this.registrations, ...this.extensionDisposers].reverse(),
+        "Extension cleanup failed",
+      );
     } finally {
       this.components.length = 0;
       this.store.clear();
@@ -190,7 +194,7 @@ export class ExtensionManager implements ExtensionsApi {
     } catch (error) {
       this.extensionIds.delete(extension.id);
       // Rollback attempts every resource and retains both setup and release failures.
-      this.releaseAll(owned, [error]);
+      releaseResources(owned.reverse(), "Extension cleanup failed", [error]);
       throw error;
     } finally {
       this.activeExtensionRegistrations = parent;
@@ -234,35 +238,8 @@ export class ExtensionManager implements ExtensionsApi {
       if (cleanup) {
         releases.push(cleanup);
       }
-      this.releaseAll(releases);
+      releaseResources(releases.reverse(), "Extension cleanup failed");
     };
     return dispose;
-  }
-
-  /**
-   * Attempts every captured cleanup in reverse order and retains all failures.
-   *
-   * A snapshot permits callbacks to remove other registrations during teardown.
-   * A single failure keeps its original identity; multiple failures are aggregated.
-   *
-   * @param releases - Resources ordered by acquisition, including nested installations.
-   * @param errors - Earlier failures to preserve, such as the original setup error.
-   * @returns Every cleanup was attempted without failure.
-   * @throws The single failure, or AggregateError after all cleanup attempts.
-   */
-  private releaseAll(releases: readonly RegistrationDisposer[], errors: unknown[] = []): void {
-    for (const release of [...releases].reverse()) {
-      try {
-        release();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    if (errors.length === 1) {
-      throw errors[0];
-    }
-    if (errors.length > 1) {
-      throw new AggregateError(errors, "Extension cleanup failed");
-    }
   }
 }

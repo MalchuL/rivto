@@ -75,6 +75,7 @@ test("only the authenticated document port receives snapshots, permission decisi
   try {
     render("original");
     const iframe = host.querySelector("iframe")!;
+    expect(iframe.getAttribute("aria-label")).toBe("HTML widget");
     expect(iframe.hasAttribute("title")).toBe(false);
     expect(iframe.hasAttribute("name")).toBe(false);
     let windowPosts = 0;
@@ -159,6 +160,7 @@ test("an auto-sized frame grows with its document up to the configured maxBlockH
       ),
     );
     const iframe = host.querySelector("iframe")!;
+    expect(iframe.style.height).toBe("100px");
     const token = JSON.parse(/var token = ("[^"]+")/.exec(iframe.srcdoc)![1]!);
     const envelope = { namespace: HTML_IFRAME_MESSAGE_NAMESPACE, token };
     window.dispatchEvent(

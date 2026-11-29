@@ -213,10 +213,10 @@ function HtmlBlockBody({
  * command handler that writes through the panel.
  *
  * @param block - Current snapshot of the block.
- * @param panel - Panel the widget's writes go through.
+ * @param panel - Panel access to reads and writes for the widget's block.
  * @returns The memoized snapshot, the context and a stable command handler.
  */
-function useBlockWidget(block: EditorBlockNode, panel: HtmlBlockPanel) {
+function useBlockWidget(block: EditorBlockNode, panel: Pick<HtmlBlockPanel, "blocks">) {
   const selected = useBlockSelected(block.id);
   const context = useHtmlWidgetContext(selected);
   const node = useMemo(() => toBlockView(block), [block]);

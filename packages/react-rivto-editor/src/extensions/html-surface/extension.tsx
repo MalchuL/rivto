@@ -23,11 +23,17 @@ import {
 import { createLocalHtmlPermissions, type HtmlPermissions } from "./unsafe/permissions";
 import { UnsafeHtmlBlock } from "./unsafe/unsafe-html-block";
 
-/** Registries borrowed while installing the extension. */
-type HtmlSurfaceRegistries = Pick<
-  ReactEditorApi,
-  "blockTypes" | "elementTypes" | "surfaces" | "blockContextMenu"
->;
+/** Registration capabilities for the safe HTML block and its edit button. */
+interface HtmlBlockRegistries {
+  readonly blockTypes: Pick<ReactEditorApi["blockTypes"], "register">;
+  readonly surfaces: Pick<ReactEditorApi["surfaces"], "registerBlockSlot">;
+}
+
+/** Registration capabilities for the HTML element and its edit button. */
+interface HtmlElementRegistries {
+  readonly elementTypes: Pick<ReactEditorApi["elementTypes"], "register">;
+  readonly surfaces: Pick<ReactEditorApi["surfaces"], "registerElementSlot">;
+}
 
 /** State and settings of one installation, handed to every renderer and slot it registers. */
 interface HtmlSurfaceInstallation {
@@ -75,8 +81,13 @@ export function htmlSurfaceExtension(options: HtmlSurfaceOptions = {}): ReactEdi
     /**
      * Installs all registrations with one editing store and the resolved limits.
      *
+     * The extension manager captures every registration in setup. It rolls back
+     * failed setup and removes registrations in reverse order on teardown. The
+     * permissions provider is registered first so renderers release before it.
+     *
      * @param editor - Editor that owns the registries.
-     * @returns Cleanup that removes every registration in reverse order.
+     * @returns The HTML types, slots, conversion commands and permission cleanup are registered.
+     * @throws If the provider cannot open or a delegated registration fails.
      */
     setup(editor) {
       const installation: HtmlSurfaceInstallation = {
@@ -84,39 +95,24 @@ export function htmlSurfaceExtension(options: HtmlSurfaceOptions = {}): ReactEdi
         limits,
       };
       const permissions = (options.permissions ?? createLocalHtmlPermissions)(editor.getDocument());
-      const disposers = [() => permissions.dispose()];
-      const cleanup = () => {
-        for (const dispose of disposers.splice(0).reverse()) {
-          dispose();
-        }
-      };
-      try {
-        disposers.push(registerHtmlBlock(editor, installation));
-        disposers.push(registerUnsafeHtmlBlock(editor, installation, permissions));
-        disposers.push(
-          registerConversion(
-            editor,
-            HTML_BLOCK_TYPE,
-            UNSAFE_HTML_BLOCK_TYPE,
-            "Convert to unsafe HTML",
-            TriangleAlertIcon,
-          ),
-        );
-        disposers.push(
-          registerConversion(
-            editor,
-            UNSAFE_HTML_BLOCK_TYPE,
-            HTML_BLOCK_TYPE,
-            "Convert to safe HTML",
-            CodeXmlIcon,
-          ),
-        );
-        disposers.push(registerHtmlElement(editor, installation));
-      } catch (error) {
-        cleanup();
-        throw error;
-      }
-      return cleanup;
+      editor.extensions.registerCleanup(() => permissions.dispose());
+      registerHtmlBlock(editor, installation);
+      registerUnsafeHtmlBlock(editor.blockTypes, limits, permissions);
+      registerConversion(
+        editor.blockContextMenu,
+        HTML_BLOCK_TYPE,
+        UNSAFE_HTML_BLOCK_TYPE,
+        "Convert to unsafe HTML",
+        TriangleAlertIcon,
+      );
+      registerConversion(
+        editor.blockContextMenu,
+        UNSAFE_HTML_BLOCK_TYPE,
+        HTML_BLOCK_TYPE,
+        "Convert to safe HTML",
+        CodeXmlIcon,
+      );
+      registerHtmlElement(editor, installation);
     },
   };
 }
@@ -126,10 +122,14 @@ export function htmlSurfaceExtension(options: HtmlSurfaceOptions = {}): ReactEdi
  *
  * @param editor - Registries to install into.
  * @param installation - Editing store and limits for the renderer and its slot.
- * @returns Disposer that removes both registrations.
+ * @returns Both registrations are owned by the active extension installation.
+ * @throws If either registration fails.
  */
-function registerHtmlBlock(editor: HtmlSurfaceRegistries, installation: HtmlSurfaceInstallation) {
-  const removeType = editor.blockTypes.register({
+function registerHtmlBlock(
+  editor: HtmlBlockRegistries,
+  installation: HtmlSurfaceInstallation,
+): void {
+  editor.blockTypes.register({
     definition: { type: HTML_BLOCK_TYPE, title: "HTML" },
     render: (props: BlockRendererProps) => <HtmlBlock {...props} {...installation} />,
     slashCommand: {
@@ -139,39 +139,36 @@ function registerHtmlBlock(editor: HtmlSurfaceRegistries, installation: HtmlSurf
     },
     clipboard: { format: formatHtmlClipboard },
   });
-  const removeSlot = editor.surfaces.registerBlockSlot({
+  editor.surfaces.registerBlockSlot({
     position: "right",
     component: (props: BlockSlotProps) => (
       <HtmlBlockEditSlot {...props} editingStore={installation.editingStore} />
     ),
     when: ({ block }) => block.type === HTML_BLOCK_TYPE,
   });
-  return () => {
-    removeSlot();
-    removeType();
-  };
 }
 
 /**
  * Registers the `unsafe-html` block. Its edit button is rendered inline by the block.
  *
- * @param editor - Registries to install into.
- * @param installation - Supplies the limits; unsafe editing state is local to each occurrence.
+ * @param blockTypes - Registry to install into.
+ * @param limits - Validated frame limits; unsafe editing state is local to each occurrence.
  * @param permissions - Policy shared by all occurrences in this installation.
- * @returns Disposer that removes the registration.
+ * @returns The registration is owned by the active extension installation.
+ * @throws If the block registration fails.
  */
 function registerUnsafeHtmlBlock(
-  editor: HtmlSurfaceRegistries,
-  installation: HtmlSurfaceInstallation,
+  blockTypes: Pick<ReactEditorApi["blockTypes"], "register">,
+  limits: HtmlSurfaceLimits,
   permissions: Pick<HtmlPermissions, "read" | "write" | "subscribe">,
-): () => void {
-  return editor.blockTypes.register({
+): void {
+  blockTypes.register({
     definition: {
       type: UNSAFE_HTML_BLOCK_TYPE,
       title: "Unsafe HTML",
     },
     render: (props: BlockRendererProps) => (
-      <UnsafeHtmlBlock permissions={permissions} {...props} limits={installation.limits} />
+      <UnsafeHtmlBlock permissions={permissions} {...props} limits={limits} />
     ),
     slashCommand: {
       title: "Unsafe HTML",
@@ -188,21 +185,22 @@ function registerUnsafeHtmlBlock(
  * Converting does not carry over any access grant; grants belong to the
  * approved unsafe type and exact source.
  *
- * @param editor - Registries to install into.
+ * @param blockContextMenu - Registry to install into.
  * @param from - Type every selected block must have for the item to show.
  * @param to - Destination type.
  * @param title - Menu label.
  * @param icon - Menu icon.
- * @returns Disposer that removes the menu item.
+ * @returns The menu item is owned by the active extension installation.
+ * @throws If the menu item registration fails.
  */
 function registerConversion(
-  editor: HtmlSurfaceRegistries,
+  blockContextMenu: Pick<ReactEditorApi["blockContextMenu"], "register">,
   from: string,
   to: string,
   title: string,
   icon: LucideIcon,
-): () => void {
-  return editor.blockContextMenu.register({
+): void {
+  blockContextMenu.register({
     id: `html-surface.convert-to-${to}`,
     title,
     icon,
@@ -236,10 +234,14 @@ function registerConversion(
  *
  * @param editor - Registries to install into.
  * @param installation - Editing store and limits for the renderer and its slot.
- * @returns Disposer that removes both registrations.
+ * @returns Both registrations are owned by the active extension installation.
+ * @throws If either registration fails.
  */
-function registerHtmlElement(editor: HtmlSurfaceRegistries, installation: HtmlSurfaceInstallation) {
-  const removeType = editor.elementTypes.register({
+function registerHtmlElement(
+  editor: HtmlElementRegistries,
+  installation: HtmlSurfaceInstallation,
+): void {
+  editor.elementTypes.register({
     title: "HTML",
     definition: {
       type: HTML_ELEMENT_TYPE,
@@ -258,15 +260,11 @@ function registerHtmlElement(editor: HtmlSurfaceRegistries, installation: HtmlSu
       create: () => ({ type: HTML_ELEMENT_TYPE, frame: { ...DEFAULT_ELEMENT_FRAME } }),
     },
   });
-  const removeSlot = editor.surfaces.registerElementSlot({
+  editor.surfaces.registerElementSlot({
     position: "right",
     component: (props: ElementSlotProps) => (
       <HtmlElementEditSlot {...props} editingStore={installation.editingStore} />
     ),
     when: ({ element }) => element.type === HTML_ELEMENT_TYPE,
   });
-  return () => {
-    removeSlot();
-    removeType();
-  };
 }

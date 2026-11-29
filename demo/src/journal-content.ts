@@ -202,10 +202,11 @@ const JOURNAL_SECTIONS: BlockInput[][] = [
  *
  * Separators preserve the same document boundaries used by the editor. Extra
  * copies repeat the final section for large-document exploration.
+ * Creating canvas visuals selects them, so selection is cleared after seeding.
  *
  * @param editor - Initialized editor whose empty document receives the notebook.
  * @param repeatCount - Number of additional copies of the final section.
- * @returns The notebook, separators, canvas cards, and plan have been inserted.
+ * @returns The notebook, separators, canvas cards, and plan have been inserted, and canvas selection is empty.
  * @throws If a delegated block or element operation fails.
  */
 export function seedJournalDemo(editor: JournalSeedEditor, repeatCount: number): void {
@@ -257,22 +258,25 @@ export function seedJournalDemo(editor: JournalSeedEditor, repeatCount: number):
   });
   seedCanvasPlans(editor);
   seedHtmlElements(editor);
+  editor.commands.execute("edgeless.selection.clear");
 }
 
 /**
- * Creates the diagrams, notes, and drawings with no initial canvas selection.
+ * Creates the diagrams, notes, and drawings on the notebook's canvas.
+ *
+ * The visual commands select newly created objects. The notebook seed clears
+ * that selection after all canvas content has been inserted.
  *
  * @param editor - Editor whose registered visual commands create the plans.
- * @returns Canvas content has been inserted and the selection cleared.
+ * @returns The plan diagrams, notes, and grouped drawings have been inserted.
  * @throws If a registered canvas command fails.
  */
-function seedCanvasPlans(editor: JournalSeedEditor): void {
+function seedCanvasPlans(editor: Pick<JournalSeedEditor, "commands">): void {
   const morning = seedWeekendPlan(editor);
   seedRainPlan(editor, morning);
   seedPicnicPlan(editor);
   seedCanvasNotes(editor);
   seedAnimalDrawings(editor);
-  editor.commands.execute("edgeless.selection.clear");
 }
 
 /**
@@ -285,7 +289,7 @@ function seedCanvasPlans(editor: JournalSeedEditor): void {
  * @returns The morning stage after inserting the plan's title, stages, connectors, and note.
  * @throws If a registered canvas command fails.
  */
-function seedWeekendPlan(editor: JournalSeedEditor): EditorElementNode {
+function seedWeekendPlan(editor: Pick<JournalSeedEditor, "commands">): EditorElementNode {
   editor.commands.execute("edgeless.visual.create", {
     kind: "text",
     text: "A little plan for the weekend",
@@ -344,7 +348,10 @@ function seedWeekendPlan(editor: JournalSeedEditor): EditorElementNode {
  * @returns The weather and indoor stages and their connectors have been inserted.
  * @throws If a registered canvas command fails.
  */
-function seedRainPlan(editor: JournalSeedEditor, morning: EditorElementNode): void {
+function seedRainPlan(
+  editor: Pick<JournalSeedEditor, "commands">,
+  morning: EditorElementNode,
+): void {
   const weather = editor.commands.execute("edgeless.visual.create", {
     kind: "ellipse",
     frame: { x: 60, y: 250, width: 220, height: 80 },
@@ -370,7 +377,7 @@ function seedRainPlan(editor: JournalSeedEditor, morning: EditorElementNode): vo
  * @returns The picnic stages, title, and connectors have been inserted.
  * @throws If a registered canvas command fails.
  */
-function seedPicnicPlan(editor: JournalSeedEditor): void {
+function seedPicnicPlan(editor: Pick<JournalSeedEditor, "commands">): void {
   editor.commands.execute("edgeless.visual.create", {
     kind: "text",
     text: "Picnic preparation",
@@ -415,7 +422,7 @@ function seedPicnicPlan(editor: JournalSeedEditor): void {
  * @throws If the registered connector command fails.
  */
 function connectPlanStages(
-  editor: JournalSeedEditor,
+  editor: Pick<JournalSeedEditor, "commands">,
   source: EditorElementNode,
   target: EditorElementNode,
   direction: "right" | "down",
@@ -453,7 +460,7 @@ function connectPlanStages(
  * @returns The notes and labels have been inserted on the canvas.
  * @throws If a registered canvas command fails.
  */
-function seedCanvasNotes(editor: JournalSeedEditor): void {
+function seedCanvasNotes(editor: Pick<JournalSeedEditor, "commands">): void {
   const notes = [
     { x: 590, text: "Bring binoculars\nand take the long way home.", fill: "#f8efd8" },
     { x: 1360, text: "Save a shady spot\nfor lunch by the lake.", fill: "#e8f0e5" },
@@ -613,7 +620,7 @@ const ANIMAL_STROKES: readonly (readonly (readonly [number, number])[])[][] = [
  * @returns Both groups of animal strokes have been inserted.
  * @throws If a registered drawing or grouping command fails.
  */
-function seedAnimalDrawings(editor: JournalSeedEditor): void {
+function seedAnimalDrawings(editor: Pick<JournalSeedEditor, "commands">): void {
   for (const [index, strokes] of ANIMAL_STROKES.entries()) {
     const ids = strokes.map((stroke) => {
       const drawing = editor.commands.execute("edgeless.visual.create", {

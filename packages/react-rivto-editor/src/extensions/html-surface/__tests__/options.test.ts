@@ -3,7 +3,7 @@ import { htmlSurfaceExtension } from "../extension";
 
 test("omitted options take the documented defaults", () => {
   expect(resolveHtmlSurfaceLimits()).toEqual({
-    canvasDragEdgeWidth: 16,
+    editorPointerEdgeWidth: 16,
     maxBlockHeight: 720,
     maxEditorPointerRegions: 64,
     previewDelayMs: 400,
@@ -15,17 +15,17 @@ test("omitted options take the documented defaults", () => {
 });
 
 test.each([-1, 0, 0.5, 1, 12])(
-  "uses the configured canvas drag edge width %s",
-  (canvasDragEdgeWidth) => {
-    expect(resolveHtmlSurfaceLimits({ canvasDragEdgeWidth }).canvasDragEdgeWidth).toBe(
-      canvasDragEdgeWidth,
+  "uses the configured editor pointer edge width %s",
+  (editorPointerEdgeWidth) => {
+    expect(resolveHtmlSurfaceLimits({ editorPointerEdgeWidth }).editorPointerEdgeWidth).toBe(
+      editorPointerEdgeWidth,
     );
   },
 );
 
 test.each([
-  { canvasDragEdgeWidth: Number.POSITIVE_INFINITY },
-  { canvasDragEdgeWidth: Number.NaN },
+  { editorPointerEdgeWidth: Number.POSITIVE_INFINITY },
+  { editorPointerEdgeWidth: Number.NaN },
   { maxBlockHeight: 0 },
   { maxBlockHeight: -1 },
   { maxBlockHeight: Number.POSITIVE_INFINITY },

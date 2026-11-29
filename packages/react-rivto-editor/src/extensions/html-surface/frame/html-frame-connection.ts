@@ -18,6 +18,9 @@ export interface HtmlFrameDocument {
   readonly maxEditorPointerRegions: number;
 }
 
+/** Validated widget messages carried by the connected port after the handshake. */
+export type HtmlFramePortMessage = Exclude<HtmlFrameMessage, { kind: "ready" }>;
+
 /** Callbacks through which the connection reports to its owner. */
 export interface HtmlFrameConnectionHandlers {
   /**
@@ -32,7 +35,7 @@ export interface HtmlFrameConnectionHandlers {
    * @param message - The parsed message.
    * @returns Nothing. The owner has handled the message.
    */
-  readonly onMessage: (message: HtmlFrameMessage) => void;
+  readonly onMessage: (message: HtmlFramePortMessage) => void;
 }
 
 /**

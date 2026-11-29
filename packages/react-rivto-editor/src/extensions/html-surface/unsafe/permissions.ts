@@ -1,4 +1,5 @@
 import type { DocumentModel } from "@chulane/document-model";
+import { releaseResources } from "../../../utils/release-resources";
 import { UNSAFE_HTML_BLOCK_TYPE } from "../constants";
 
 /** One host-controlled capability requested by the authored HTML. */
@@ -47,6 +48,7 @@ export interface HtmlPermissions {
    * Releases installation-owned observers.
    *
    * @returns Storage records survive disposal.
+   * @throws If releasing observers fails.
    */
   dispose(): void;
 }
@@ -60,6 +62,7 @@ export interface HtmlPermissions {
  *
  * @param document - Identity and canonical block reads and subscriptions for this installation.
  * @returns A provider that denies access when its storage is unavailable.
+ * @throws If saved approvals cannot be enumerated or restored. Previously attached observers are released first.
  */
 export function createLocalHtmlPermissions(document: HtmlPermissionDocument): HtmlPermissions {
   return new LocalHtmlPermissions(document);
@@ -76,6 +79,7 @@ class LocalHtmlPermissions implements HtmlPermissions {
    * Restores observers for previously approved sources in this document.
    *
    * @param document - Canonical nodes to observe independently of mounted views.
+   * @throws If saved approvals cannot be enumerated or restored. Previously attached observers are released first.
    */
   constructor(private readonly document: HtmlPermissionDocument) {
     this.prefix = "rivto:html-permissions:v1:" + encodeURIComponent(document.id) + ":editorAccess:";
@@ -85,10 +89,14 @@ class LocalHtmlPermissions implements HtmlPermissions {
       return;
     }
     window.addEventListener("storage", this.changed);
-    for (const key of Object.keys(this.storage)) {
-      if (key.startsWith(this.prefix)) {
-        this.watch(key.slice(this.prefix.length));
+    try {
+      for (const key of Object.keys(this.storage)) {
+        if (key.startsWith(this.prefix)) {
+          this.watch(key.slice(this.prefix.length));
+        }
       }
+    } catch (error) {
+      this.releaseObservers([error]);
     }
   }
 
@@ -137,14 +145,27 @@ class LocalHtmlPermissions implements HtmlPermissions {
    * Detaches storage and block observers when the extension is removed.
    *
    * @returns Browser decisions remain available to future installations.
+   * @throws A cleanup error, or AggregateError when several releases fail, after attempting every release.
    */
   dispose(): void {
+    this.releaseObservers();
+  }
+
+  /**
+   * Detaches the window subscription and all restored or subsequently acquired block subscriptions.
+   *
+   * @param errors - Earlier restoration failures to retain alongside cleanup failures.
+   * @returns After every observer is released when no prior failure was supplied.
+   * @throws The sole failure, or an AggregateError containing every failure.
+   */
+  private releaseObservers(errors: unknown[] = []): void {
+    const releases = [...this.watched.values()];
     if (this.storage) {
-      window.removeEventListener("storage", this.changed);
+      releases.unshift(() => window.removeEventListener("storage", this.changed));
     }
-    this.watched.forEach((release) => release());
     this.watched.clear();
     this.listeners.clear();
+    releaseResources(releases, "HTML permission observer cleanup failed", errors);
   }
 
   /**

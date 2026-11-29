@@ -28,7 +28,8 @@ import {
  * - Widget commands ({@link HtmlWidgetCommand}): pointer presses and writes.
  * - `ready`: the bridge has started; sent once per page load with the private port.
  * - `resize`: the page's content height, for auto-sized Page blocks.
- * - `editor-pointer-regions`: the areas where pressing should move the block or element.
+ * - `editor-pointer-regions`: areas where a press should reach the editor for
+ *   Page block selection or Edgeless element selection and movement.
  * - `unsafe-request`: an Unsafe HTML widget calls `rivto.panel` / `rivto.reactEditor`.
  * - `unsafe-denied`: a widget touched `rivto.panel` while access is off.
  */

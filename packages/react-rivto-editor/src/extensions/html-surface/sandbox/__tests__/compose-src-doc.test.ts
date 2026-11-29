@@ -6,6 +6,7 @@ test("html documents keep authored markup and install the node bridge", () => {
     source: "<p>Hi</p>",
     token: "token-1",
     fit: "auto",
+    interactive: true,
     maxEditorPointerRegions: 64,
   });
   expect(fragment).toMatch(/<!DOCTYPE html>/);
@@ -18,6 +19,7 @@ test("html documents keep authored markup and install the node bridge", () => {
     source: "<p>Hi</p>",
     token: "token-1",
     fit: "fill",
+    interactive: true,
     maxEditorPointerRegions: 64,
   });
   expect(filled).toMatch(/height:100%/);
@@ -26,6 +28,7 @@ test("html documents keep authored markup and install the node bridge", () => {
     source: "<!DOCTYPE html><html><head><title>T</title></head><body><p>Hi</p></body></html>",
     token: "token-2",
     fit: "auto",
+    interactive: true,
     maxEditorPointerRegions: 64,
   });
   expect(document.indexOf("window.rivto")).toBeLessThan(document.indexOf("</head>"));
@@ -36,7 +39,13 @@ test("html documents keep authored markup and install the node bridge", () => {
 
 test("the bridge is installed before body content even when head is omitted", () => {
   const source = "<script>window.seen = typeof rivto;</script><header>Title</header>";
-  const document = composeSrcDoc({ source, token: "t", fit: "auto", maxEditorPointerRegions: 64 });
+  const document = composeSrcDoc({
+    source,
+    token: "t",
+    fit: "auto",
+    interactive: true,
+    maxEditorPointerRegions: 64,
+  });
   expect(document.indexOf("window.rivto =")).toBeLessThan(document.indexOf("window.seen"));
 });
 
@@ -45,6 +54,7 @@ test("unsafe access is installed only when requested", () => {
     source: "<p></p>",
     token: "t",
     fit: "auto",
+    interactive: true,
     maxEditorPointerRegions: 64,
   });
   expect(plain).not.toMatch(/unsafe-request/);
@@ -52,6 +62,7 @@ test("unsafe access is installed only when requested", () => {
     source: "<p></p>",
     token: "t",
     fit: "auto",
+    interactive: true,
     maxEditorPointerRegions: 64,
     unsafeAccessEnabled: false,
   });
@@ -63,6 +74,7 @@ test("the composed bridge is syntactically valid JavaScript", () => {
     source: "",
     token: "t",
     fit: "fill",
+    interactive: true,
     maxEditorPointerRegions: 64,
     unsafeAccessEnabled: true,
   });
@@ -75,6 +87,7 @@ test("the editor-pointer-region limit is baked into the widget runtime", () => {
     source: "",
     token: "t",
     fit: "auto",
+    interactive: true,
     maxEditorPointerRegions: 5,
     editorPointerEdgeWidth: 12,
   });

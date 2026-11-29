@@ -10,22 +10,24 @@ types. Uninstalling the extension removes its registrations, not document data.
 validated when the extension is created; an out-of-range value throws a
 `RangeError`. `DEFAULT_HTML_SURFACE_LIMITS` exports the defaults.
 
-| Option                    | Default | Meaning                                                                                                                                                    |
-| ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `maxBlockHeight`          | `720`   | Maximum height of a Page block iframe in CSS pixels. Taller content scrolls inside the frame. Canvas elements ignore it. Positive, finite.                 |
-| `maxEditorPointerRegions` | `64`    | Maximum number of editor pointer regions one widget reports. The widget runtime stops at this count and the editor rejects longer lists. Positive integer. |
-| `previewDelayMs`          | `400`   | Idle time after typing before the source editor updates Preview, in milliseconds. Integer from 0 to 2147483647.                                            |
-| `canvasDragEdgeWidth`     | `16`    | Width of the invisible drag area in HTML blocks and elements, in iframe CSS pixels. Must be finite. Values below 1 disable it.                             |
+| Option                    | Default | Meaning                                                                                                                                                          |
+| ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxBlockHeight`          | `720`   | Maximum height of an auto-sized block iframe in CSS pixels, including before its first height report. Taller content scrolls inside the frame. Positive, finite. |
+| `maxEditorPointerRegions` | `64`    | Maximum number of editor pointer regions one widget reports. The widget runtime stops at this count and the editor rejects longer lists. Positive integer.       |
+| `previewDelayMs`          | `400`   | Idle time after typing before the source editor updates Preview, in milliseconds. Integer from 0 to 2147483647.                                                  |
+| `editorPointerEdgeWidth`  | `16`    | Width of the edge bands on interactive HTML blocks and Edgeless HTML elements, in iframe CSS pixels. Finite. Values below 1 disable the bands.                   |
 
-The iframe keeps its full size. The widget reports its edge regions alongside its
-other editor pointer regions. They start inside the viewport's layout scrollbar
-gutters and leave overlapping nested layout gutters and selectable text open.
-Each band is capped at a quarter of its axis and scales with the widget in Edgeless.
+The iframe keeps its full size. The widget reports its edge bands alongside its
+other editor pointer regions. A drag from a band starts a block range in Page or
+moves the element in Edgeless. The bands start on the content side of the
+viewport's layout scrollbar gutters and leave overlapping nested layout gutters
+and selectable text open. Each band's thickness is capped at a quarter of the
+available space along its axis and scales with the widget in Edgeless.
 
-The source editor's **Preview** toggle runs the current draft inline or beside the fields in a wide fullscreen editor. Invalid Props JSON pauses updates. Changing HTML restarts the sandbox, while changing only Props updates the running widget. The preview has local DOM interaction and exposes `rivto.context.preview` as true. Widget commands and unsafe editor access are disabled there. **Done** saves the draft and **Close** discards it.
+The source editor's **Preview** toggle runs the current draft inline or beside the fields in a wide fullscreen editor. Invalid Props JSON pauses updates. Changing HTML restarts the sandbox, while changing only Props updates the running widget. The preview has local DOM interaction, exposes `rivto.context.preview` as true, and skips editor pointer notifications and region measurements. Widget commands and unsafe editor access are disabled there. **Done** saves the draft and **Close** discards it.
 
 ```ts
-htmlSurfaceExtension({ maxBlockHeight: 1200, canvasDragEdgeWidth: 12 });
+htmlSurfaceExtension({ maxBlockHeight: 1200, editorPointerEdgeWidth: 12 });
 ```
 
 A block stores its HTML in `content`; an element stores it in `props.html`.
@@ -62,12 +64,12 @@ Writes go through the current panel's managers and participate in document
 history. Placement previews ignore writes. Block iframe height follows its content
 up to `maxBlockHeight`; an element iframe fills the entire element under its drag targets.
 
-In an interactive HTML block, dragging selected text into a neighboring Page block
-selects both blocks and the range between them. Returning to the starting block
-while holding the mouse resumes native text selection. Escape cancels the block
-range. The iframe reports mouse coordinates through its document connection;
-Page resolves the blocks under the pointer. Links and form controls keep their
-normal mouse behavior.
+In an interactive HTML block, a text drag that starts in the iframe remains a
+native selection in the widget, including when the pointer crosses into a
+neighboring block. Start a Page block range from an editor pointer region over the
+iframe. Page owns that gesture and resolves the range across blocks under the
+pointer. Escape cancels the block range. Links and form controls keep their normal
+mouse behavior outside the editor's targets.
 
 Use `rivto.ready()` for the initial state and `rivto.subscribe()` for subsequent
 changes. These are detached snapshots: mutate widget properties with the bridge
@@ -112,8 +114,7 @@ Removing the last marker restores automatic background targets. Placement previe
 The host draws these regions as transparent `HtmlEditorPointerTargets` targets over the
 iframe. In a Page block they are block-selection anchors, so Page can start a
 range gesture without selecting the block on a plain click. The surrounding
-surface owns the actual gesture and document mutation. Text selection that starts
-inside the iframe stays with the widget when the pointer leaves it. `rivto.context` is an
+surface owns the actual gesture and document mutation. `rivto.context` is an
 `HtmlWidgetContext`, combining the actual surface with the block's or element's
 existing selection state.
 

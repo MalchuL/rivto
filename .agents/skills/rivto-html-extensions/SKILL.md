@@ -194,10 +194,11 @@ editor's focus, native selection, clipboard and local history.
 The HTML surface extension adds invisible edge targets to interactive HTML
 blocks and Edgeless HTML elements. A drag starting on one extends block
 selection in Page or moves the element in Edgeless. The host configures them with
-`canvasDragEdgeWidth` in `htmlSurfaceExtension()`. The default is 16 CSS
+`editorPointerEdgeWidth` in `htmlSurfaceExtension()`. The default is 16 CSS
 pixels in the iframe, so the screen width scales with Edgeless zoom. Values
-below 1 disable the bands. Widget CSS, `rivto.props`, `data-rivto-interactive`
-and `data-rivto-drag-handle` cannot override these bands.
+below 1 disable the bands. Widget CSS and `rivto.props` do not set the width.
+The `data-rivto-interactive` and `data-rivto-drag-handle` attributes still
+affect ordinary regions, independently of the edge width.
 
 The bands begin on the content side of detected viewport scrollbar gutters.
 Overlapping nested layout scrollbar gutters and selectable text are cut out.
@@ -215,9 +216,11 @@ zooms. Use [HTML interaction tests](../../../e2e/html-interaction.spec.ts) and
 ## When editor pointer regions update
 
 The host starts with an empty region list and clears it when the iframe document
-is replaced. During document loading, the iframe schedules its first measurement.
-For an interactive widget, React creates one transparent `div` per accepted
-rectangle after the first report, then updates the targets from later reports.
+is replaced. During document loading, an interactive iframe schedules its first
+measurement. React creates one transparent `div` per accepted rectangle after
+the first report, then updates the targets from later reports. Source and
+placement previews skip these measurements. Source previews keep their local
+DOM interactions.
 The coordinates are fractions of the iframe viewport. See
 [`useHtmlFrame`](../../../packages/react-rivto-editor/src/extensions/html-surface/frame/use-html-frame.ts)
 and [`HtmlEditorPointerTargets`](../../../packages/react-rivto-editor/src/extensions/html-surface/frame/html-editor-pointer-targets.tsx).

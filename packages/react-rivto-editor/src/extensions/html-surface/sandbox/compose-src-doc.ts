@@ -23,6 +23,8 @@ export interface SrcDocOptions {
   readonly token: string;
   /** `fill` locks the page to the host box; `auto` lets the body grow with its content. */
   readonly fit: HtmlFrameFit;
+  /** Enables pointer notifications and measurements of editor pointer regions. */
+  readonly interactive: boolean;
   /** Most editor pointer regions the page reports; the editor's parser must use the same limit. */
   readonly maxEditorPointerRegions: number;
   /** Width of the editor's drag bands in iframe CSS pixels. Values below 1 disable them. */
@@ -99,8 +101,9 @@ function findBridgeInsertionPoint(source: string): { insertAt: number; hasDoctyp
  * The order matters:
  * 1. `token` and `namespace` are declared first; every piece uses them.
  * 2. The core declares `port` and `send` and defines `window.rivto`.
- * 3. The pointer notification listener is installed before editor-pointer-region
- *    tracking wraps `addEventListener`.
+ * 3. Interactive pages install the pointer notification listener before
+ *    editor-pointer-region tracking wraps `addEventListener`. Previews keep
+ *    local pointer handling and skip both pieces.
  * 4. Teardown registers the last `pagehide` handler, so the others can still
  *    send before the port closes.
  *
@@ -112,8 +115,10 @@ function bridgeScript(options: SrcDocOptions): string {
     `var token = ${JSON.stringify(options.token)};`,
     `var namespace = ${JSON.stringify(HTML_IFRAME_MESSAGE_NAMESPACE)};`,
     bridgeCoreScript(),
-    pointerNotificationScript(),
-    editorPointerRegionScript(options.maxEditorPointerRegions, options.editorPointerEdgeWidth),
+    options.interactive ? pointerNotificationScript() : "",
+    options.interactive
+      ? editorPointerRegionScript(options.maxEditorPointerRegions, options.editorPointerEdgeWidth)
+      : "",
     frameHeightScript(),
     options.unsafeAccessEnabled === undefined
       ? ""

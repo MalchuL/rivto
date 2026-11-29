@@ -753,6 +753,45 @@ test("canvas marquee ends when released over an HTML iframe", async ({ page }) =
   await expect(marquee).toBeHidden();
 });
 
+test("canvas marquee follows the pointer that started it", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('[data-editor-mode="edgeless"]').click();
+  await panToHtmlElement(page, "tally");
+  const frame = (await htmlSample(page, "tally", "element")).locator("iframe");
+  const box = await frame.boundingBox();
+  if (!box) {
+    throw new Error("Missing iframe geometry");
+  }
+  await page.mouse.move(box.x + 30, box.y - 25);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + 35, { steps: 4 });
+  const marquee = page.locator("[data-edgeless-selection-rectangle]");
+  await expect(marquee).toBeVisible();
+  const originalBounds = await marquee.boundingBox();
+  for (const type of ["pointermove", "pointerup", "pointercancel"]) {
+    await page.evaluate(
+      ({ type, x, y }) => {
+        window.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: 123,
+            pointerType: "touch",
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      },
+      { type, x: box.x + 90, y: box.y + 70 },
+    );
+    expect(await marquee.boundingBox(), type).toEqual(originalBounds);
+  }
+  await page.mouse.move(box.x + 60, box.y + 45);
+  await expect
+    .poll(async () => (await marquee.boundingBox())?.width)
+    .toBeGreaterThan(originalBounds!.width);
+  await page.mouse.up();
+  await expect(marquee).toBeHidden();
+});
+
 test("fast canvas drag commits after the pointer crosses an HTML iframe", async ({ page }) => {
   await page.goto("/");
   const id = await page.evaluate(() => {
@@ -790,6 +829,12 @@ test("fast canvas drag commits after the pointer crosses an HTML iframe", async 
   await page.mouse.move(target.x + 40, target.y + 40);
   await expect.poll(async () => (await shape.boundingBox())?.y).toBeGreaterThan(before.y + 30);
   expect(await storedY()).toBe(originalY);
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new PointerEvent("pointercancel", { pointerId: 123, pointerType: "touch" }),
+    );
+  });
+  expect((await shape.boundingBox())?.y).toBeGreaterThan(before.y + 30);
   await page.mouse.up();
   await expect.poll(async () => (await shape.boundingBox())?.y).toBeGreaterThan(before.y + 30);
   await expect.poll(storedY).toBeGreaterThan(originalY!);

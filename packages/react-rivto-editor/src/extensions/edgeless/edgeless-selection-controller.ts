@@ -99,7 +99,7 @@ export class EdgelessSelectionController {
         this.releases.push(
           events.register(
             { id: `edgeless.selection.${type}`, type, target: "window", mode: "edgeless" },
-            () => this.stop(),
+            ({ raw }) => (raw.pointerId === this.pointerId ? this.stop() : false),
           ),
         );
       }
@@ -172,7 +172,7 @@ export class EdgelessSelectionController {
   private start(event: PointerEvent): boolean {
     const target = event.target;
     const root = this.root;
-    if (event.button !== 0 || !(target instanceof Element)) {
+    if (this.pointerId !== undefined || event.button !== 0 || !(target instanceof Element)) {
       return false;
     }
     if (
@@ -184,54 +184,62 @@ export class EdgelessSelectionController {
     }
     const card = target.closest<HTMLElement>(ROOT_SELECTOR);
     const objectId = target.closest<HTMLElement>(OBJECT_SELECTOR)?.dataset.edgelessObjectId;
-    const primary = isSelectionTogglePress(this.keyboard, event);
+    const togglesSelection = isSelectionTogglePress(this.keyboard, event);
     if (objectId && !card) {
-      this.selectObject(objectId, primary);
+      this.selectObject(objectId, togglesSelection);
       root.ownerDocument.getSelection()?.removeAllRanges();
-      if (primary) {
+      if (togglesSelection) {
         event.stopPropagation();
       }
-      return primary;
+      return togglesSelection;
     }
     if (card) {
-      return this.selectCard(card, target, primary);
+      return this.selectCard(card, target, togglesSelection);
     }
     if (target.closest("[data-edgeless-ui], .edgeless-drawing-capture[data-active]")) {
       return false;
     }
     root.focus({ preventScroll: true });
-    if (!primary) {
+    if (!togglesSelection) {
       this.selection.clear();
     }
     // Capture keeps canvas input alive when the pointer crosses an iframe.
     this.root.setPointerCapture(event.pointerId);
     this.pointerId = event.pointerId;
-    this.marquee.start(event.clientX, event.clientY, primary ? this.selection.get().items : []);
+    this.marquee.start(
+      event.clientX,
+      event.clientY,
+      togglesSelection ? this.selection.get().items : [],
+    );
     return true;
   }
 
   /**
-   * Forwards admitted pointer movement while reserving active pan gestures for the camera.
+   * Forwards movement from the captured pointer while reserving active pan gestures for the camera.
    *
    * @param event - Window pointer sample in client coordinates.
    * @returns Whether the marquee consumed this sample.
    */
   private move(event: PointerEvent): boolean {
-    return this.root.dataset.panning !== "true" && this.marquee.move(event.clientX, event.clientY);
+    return (
+      event.pointerId === this.pointerId &&
+      this.root.dataset.panning !== "true" &&
+      this.marquee.move(event.clientX, event.clientY)
+    );
   }
 
   /**
-   * Toggles an object with Primary or retains an existing multi-object selection.
+   * Toggles an object with the configured modifier or retains an existing multi-object selection.
    *
    * @param id - Projected object selected by the host hit.
-   * @param primary - Whether the additive selection modifier is held.
+   * @param togglesSelection - Whether the additive selection modifier is held.
    * @returns The canonical object selection reflects the click.
    */
-  private selectObject(id: string, primary: boolean): void {
+  private selectObject(id: string, togglesSelection: boolean): void {
     const current = this.selection.get().items;
     const exists = current.includes(id);
     let next = current;
-    if (primary) {
+    if (togglesSelection) {
       next = exists ? current.filter((item) => item !== id) : [...current, id];
     } else if (!exists) {
       next = [id];
@@ -244,17 +252,17 @@ export class EdgelessSelectionController {
    *
    * @param card - Mounted root card that owns the hit.
    * @param target - Original pointer target used to identify editable content.
-   * @param primary - Whether to toggle the card instead of replacing selection.
+   * @param togglesSelection - Whether to toggle the card instead of replacing selection.
    * @returns Whether the card background consumed the click.
    */
-  private selectCard(card: HTMLElement, target: Element, primary: boolean): boolean {
+  private selectCard(card: HTMLElement, target: Element, togglesSelection: boolean): boolean {
     if (this.isInteractive(target)) {
       return false;
     }
     const id = card.dataset.edgelessRoot;
     if (id) {
-      this.selectObject(id, primary);
-      if (primary) {
+      this.selectObject(id, togglesSelection);
+      if (togglesSelection) {
         this.root.ownerDocument.getSelection()?.removeAllRanges();
       }
     } else {
@@ -265,7 +273,7 @@ export class EdgelessSelectionController {
   }
 
   /**
-   * Returns true for controls that retain their normal interaction without Primary.
+   * Identifies controls that retain their normal interaction even with the selection modifier held.
    *
    * @param target - Event target under the pointer.
    * @returns True when the target is editable content or a marked control.

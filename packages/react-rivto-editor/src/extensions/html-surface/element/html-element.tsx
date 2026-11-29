@@ -91,7 +91,7 @@ export function HtmlElementEditSlot({
  * @param props.selected - Whether the canvas selection includes the element.
  * @param props.operations - Canvas selection operations of this panel.
  * @param props.editingStore - Editing state shared with the element's edit slot.
- * @param props.limits - The installation's frame limits and canvas drag edge width.
+ * @param props.limits - The installation's frame limits and editor pointer edge width.
  * @returns The editor or the widget within the element box.
  */
 export function HtmlElement(
@@ -146,14 +146,14 @@ export function HtmlElement(
  * swallows the press and the canvas never sees it. Writes update the element.
  * Previews and deleted elements ignore everything.
  *
- * @param panel - Panel the writes go through.
+ * @param panel - Panel access to element reads, writes and the current keyboard bindings.
  * @param operations - Canvas selection operations of this panel.
  * @param id - ID of the HTML element.
  * @param preview - Whether this occurrence is a placement preview.
  * @returns A stable command handler.
  */
 function useHtmlElementCommand(
-  panel: HtmlElementPanel & {
+  panel: Pick<HtmlElementPanel, "elements"> & {
     readonly keyboard: Pick<ElementRenderProps["reactPanel"]["keyboard"], "list">;
   },
   operations: HtmlElementSelection,
@@ -186,12 +186,16 @@ function useHtmlElementCommand(
  *
  * @param operations - Canvas selection operations of this panel.
  * @param id - ID of the HTML element that was pressed.
- * @param primary - Whether the press matched the configured toggle modifier.
+ * @param togglesSelection - Whether the press matched the configured toggle modifier.
  * @returns Nothing. The canvas selection reflects the press.
  */
-function selectHtmlElement(operations: HtmlElementSelection, id: string, primary: boolean): void {
+function selectHtmlElement(
+  operations: HtmlElementSelection,
+  id: string,
+  togglesSelection: boolean,
+): void {
   const current = operations.getSelection().items;
-  const { items } = resolveEdgelessPointerSelection(id, current, primary, (item) =>
+  const { items } = resolveEdgelessPointerSelection(id, current, togglesSelection, (item) =>
     operations.getParentId(item),
   );
   if (items !== current) {

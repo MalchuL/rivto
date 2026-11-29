@@ -9,16 +9,22 @@ import { HTML_BLOCK_TYPE, HTML_ELEMENT_TYPE, UNSAFE_HTML_BLOCK_TYPE } from "@chu
 import { HTML_BLOCK_SAMPLES, HTML_ELEMENT_SAMPLES } from "./samples";
 import { UNSAFE_HTML_SAMPLES } from "./unsafe-samples";
 
-/** Borrowed operations used while the notebook is still empty of history. */
-interface HtmlSeedEditor {
-  /** Creates the canvas label beside the HTML elements. */
-  readonly commands: Pick<DocumentEditorAPI["commands"], "execute">;
+/** Borrowed operations for inserting the HTML section and keeping its timer. */
+interface HtmlBlockSeedEditor {
   /** Inserts HTML blocks and observes changes to the seeded Pomodoro. */
   readonly blocks: Pick<
     DocumentEditorAPI["blocks"],
     "insertBlock" | "getInsertionDestinationAfter" | "getBlockNode" | "subscribeBlockNode"
   >;
-  /** Inserts the block card and the HTML elements. */
+  /** Inserts the block card for the section. */
+  readonly elements: Pick<DocumentEditorAPI["elements"], "insertElement">;
+}
+
+/** Borrowed operations for placing the HTML elements and their canvas label. */
+interface HtmlElementSeedEditor {
+  /** Creates the canvas label beside the HTML elements. */
+  readonly commands: Pick<DocumentEditorAPI["commands"], "execute">;
+  /** Inserts the HTML elements without selecting them. */
   readonly elements: Pick<DocumentEditorAPI["elements"], "insertElement">;
 }
 
@@ -62,7 +68,7 @@ function readPomodoroProps() {
  * @returns A subscription is attached to the timer node; storage is written only when timer props change.
  */
 function persistPomodoroProps(
-  blocks: Pick<HtmlSeedEditor["blocks"], "getBlockNode" | "subscribeBlockNode">,
+  blocks: Pick<DocumentEditorAPI["blocks"], "getBlockNode" | "subscribeBlockNode">,
   blockId: string,
 ): void {
   let previous = blocks.getBlockNode(blockId)?.props;
@@ -93,10 +99,10 @@ function persistPomodoroProps(
  * The seeded Pomodoro restores and saves its timer props through the demo host.
  *
  * @param editor - Editor whose document receives the section.
- * @returns Id of the separator after the HTML blocks.
+ * @returns ID of the separator after the HTML blocks.
  * @throws If a block or element insertion fails.
  */
-export function appendHtmlBlockSection(editor: HtmlSeedEditor): string {
+export function appendHtmlBlockSection(editor: HtmlBlockSeedEditor): string {
   const heading = editor.blocks.insertBlock({
     type: "paragraph",
     content: "## HTML widgets",
@@ -118,7 +124,7 @@ export function appendHtmlBlockSection(editor: HtmlSeedEditor): string {
     }
     afterId = created.id;
   }
-  afterId = appendUnsafeHtmlSamples(editor, afterId);
+  afterId = appendUnsafeHtmlSamples(editor.blocks, afterId);
   editor.elements.insertElement({
     type: "block",
     frame: HTML_BLOCK_CARD_FRAME,
@@ -134,20 +140,23 @@ export function appendHtmlBlockSection(editor: HtmlSeedEditor): string {
 /**
  * Adds each unsafe example after a dedicated previous-sibling target.
  *
- * @param editor - Editor inserting blocks into the demo document.
+ * @param blocks - Borrowed block insertion and placement operations.
  * @param afterId - Last block already inserted in the section.
  * @returns ID of the final unsafe example.
  * @throws If inserting either block fails.
  */
-function appendUnsafeHtmlSamples(editor: HtmlSeedEditor, afterId: string): string {
+function appendUnsafeHtmlSamples(
+  blocks: Pick<DocumentEditorAPI["blocks"], "insertBlock" | "getInsertionDestinationAfter">,
+  afterId: string,
+): string {
   for (const sample of UNSAFE_HTML_SAMPLES) {
-    const previous = editor.blocks.insertBlock(
+    const previous = blocks.insertBlock(
       { type: "paragraph", content: sample.previous },
-      editor.blocks.getInsertionDestinationAfter(afterId),
+      blocks.getInsertionDestinationAfter(afterId),
     );
-    const widget = editor.blocks.insertBlock(
+    const widget = blocks.insertBlock(
       { type: UNSAFE_HTML_BLOCK_TYPE, content: sample.html, props: { sample: sample.sample } },
-      editor.blocks.getInsertionDestinationAfter(previous.id),
+      blocks.getInsertionDestinationAfter(previous.id),
     );
     afterId = widget.id;
   }
@@ -161,7 +170,7 @@ function appendUnsafeHtmlSamples(editor: HtmlSeedEditor, afterId: string): strin
  * @returns The label and HTML elements have been inserted.
  * @throws If a visual command or element insertion fails.
  */
-export function seedHtmlElements(editor: HtmlSeedEditor): void {
+export function seedHtmlElements(editor: HtmlElementSeedEditor): void {
   editor.commands.execute("edgeless.visual.create", {
     kind: "text",
     text: "HTML elements",
