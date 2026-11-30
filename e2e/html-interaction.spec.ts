@@ -32,7 +32,9 @@ interface WidgetWindow extends Window {
 }
 
 for (const type of ["html", "unsafe-html"] as const) {
-  test(`plain clicks on ${type} background targets clear Page block selection`, async ({ page }) => {
+  test(`plain clicks on ${type} background targets clear Page block selection`, async ({
+    page,
+  }) => {
     await page.goto("/");
     const id = await page.evaluate(
       (blockType) =>

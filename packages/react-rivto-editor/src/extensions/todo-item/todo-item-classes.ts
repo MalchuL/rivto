@@ -46,8 +46,7 @@ export const TODO_MODAL_TIMESTAMPS_CLASS =
 export const TODO_MODAL_CLOSE_CLASS = "rivto-todo-modal-close -mr-1";
 export const TODO_STORAGE_CLASS = "rivto-todo-storage";
 export const TODO_STORAGE_CONTENT_CLASS = "rivto-todo-storage-content relative w-full";
-export const TODO_STORAGE_SUMMARY_CLASS =
-  "rivto-todo-storage-summary flex items-center gap-2 bg-transparent [&>span]:bg-transparent";
+export const TODO_STORAGE_SUMMARY_CLASS = "rivto-todo-storage-summary flex items-center gap-2";
 export const TODO_STORAGE_SUMMARY_STATS_CLASS = "text-xs tabular-nums text-muted-foreground";
 export const TODO_STORAGE_TOOLBAR_CLASS =
   "rivto-todo-storage-toolbar relative flex w-full items-center gap-1.5";

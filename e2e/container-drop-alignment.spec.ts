@@ -143,10 +143,10 @@ for (const layout of ["outline", "bento", "kanban"] as const) {
               first.y + first.height - 1,
               first.y + first.height - 3,
               first.y + first.height - 6,
-              first.y + first.height - 10,
+              first.y + first.height - 8,
               nextBox.y + 1,
               first.y + first.height - 1,
-              first.y + first.height - 10,
+              first.y + first.height - 8,
             ]) {
               await page.mouse.move(x, y);
               const current = (await line.boundingBox())!;

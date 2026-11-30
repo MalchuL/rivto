@@ -1872,6 +1872,17 @@ for (const mode of ["block", "edgeless"] as const) {
               element.style.maxWidth = "350px";
               element.style.direction = rtl ? "rtl" : "ltr";
             }, rtl);
+          if (type === "bento") {
+            // Packing settles after maxWidth changes; measure only the stacked seam.
+            await expect
+              .poll(() =>
+                page.locator(".rivto-bento-tile").evaluateAll((tiles) => {
+                  const [lead, trail] = tiles.map((tile) => tile.getBoundingClientRect());
+                  return trail.top >= lead.bottom;
+                }),
+              )
+              .toBe(true);
+          }
           const first = page.locator('[data-block-id="first"]');
           const placement =
             type === "bento" ? "xpath=ancestor::*[@data-drop-wrapper-axis][1]" : "xpath=self::*";
@@ -1930,8 +1941,18 @@ for (const mode of ["block", "edgeless"] as const) {
       const board = page.locator('[data-block-id="board"]');
       const host = board.locator(":scope > .rivto-block-children");
       await host.evaluate((element) => {
+        // Keep one tile column so left/right padding stays empty board background.
         element.style.padding = "64px";
+        element.style.width = "400px";
       });
+      await expect
+        .poll(() =>
+          page.locator(".rivto-bento-tile").evaluateAll((tiles) => {
+            const [lead, trail] = tiles.map((tile) => tile.getBoundingClientRect());
+            return trail.top >= lead.bottom;
+          }),
+        )
+        .toBe(true);
       const bounds = (await host.boundingBox())!;
       const first = (await host.locator(":scope > .rivto-block-item").first().boundingBox())!;
       let x = side === "left" ? bounds.x + 2 : bounds.x + bounds.width - 2;

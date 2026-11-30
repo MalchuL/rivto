@@ -185,6 +185,15 @@ for (const [wrapped, rtl] of [
     const second = page
       .locator(".rivto-bento-tile")
       .filter({ has: page.locator('[data-block-id="second"]') });
+    // Packing runs on animation frames after the host width changes.
+    await expect
+      .poll(() =>
+        page.locator(".rivto-bento-tile").evaluateAll((tiles) => {
+          const [lead, trail] = tiles.map((tile) => tile.getBoundingClientRect());
+          return trail.top >= lead.bottom;
+        }),
+      )
+      .toBe(wrapped);
     const a = (await first.boundingBox())!;
     const b = (await second.boundingBox())!;
     let center = (a.x + a.width + b.x) / 2;
