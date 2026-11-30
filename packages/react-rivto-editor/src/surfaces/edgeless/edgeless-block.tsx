@@ -10,6 +10,8 @@ import { BlockRootNode, BlockDropLayout } from "@chulane/rivto-page";
  * measure is scoped to geometry and content, never to selection, so reading
  * `scrollHeight` cannot hitch pointermove.
  */
+import { useElementViewState } from "@chulane/rivto-edgeless/react";
+import { useMeasuredSize } from "../../hooks/use-measured-size";
 import type { EditorElementNode } from "@chulane/rivto";
 import { memo, useLayoutEffect, useRef } from "react";
 import { ElementSlots } from "../../blocks";
@@ -41,6 +43,17 @@ interface EdgelessBlockElementProps {
 function EdgelessBlockElementView({ element, blockIds }: EdgelessBlockElementProps) {
   const selected = useEdgelessSelected(element.id);
   const panel = usePanel();
+  // Persisted frame.height is always present (measure, resize, undo, remote sync),
+  // so it cannot tell whether this canvas already measured the current width×height.
+  // View state keeps that local stamp across card remounts without entering the
+  // document: a match skips the synchronous scrollHeight read until ResizeObserver
+  // delivers; a frame changed while culled forces an immediate remeasure.
+  const [size, setSize] = useMeasuredSize(
+    useElementViewState(element.id),
+    "autoHeightMeasuredSize",
+  );
+  const frameMatchesMeasurement =
+    size?.width === element.frame.width && size.height === element.frame.height;
   const defaultBorderless = useHasSingleNonDefaultWritingRoot(blockIds);
   const borderless =
     blockIds.length === 1 && (element.props.borderless ?? defaultBorderless) === true;
@@ -54,8 +67,17 @@ function EdgelessBlockElementView({ element, blockIds }: EdgelessBlockElementPro
     if (!autoHeight || !content || !host) {
       return;
     }
-    return observeCardHeight(panel, element, host, content);
-  }, [autoHeight, contentKey, element.frame.height, element.frame.width, element.id, panel]);
+    return observeCardHeight(panel, element, host, content, frameMatchesMeasurement, setSize);
+  }, [
+    autoHeight,
+    contentKey,
+    element.frame.height,
+    element.frame.width,
+    element.id,
+    panel,
+    frameMatchesMeasurement,
+    setSize,
+  ]);
 
   if (!blockIds.length) {
     return null;
@@ -125,6 +147,9 @@ export const EdgelessBlockElement = memo(EdgelessBlockElementView, sameEdgelessB
  * @param element - Captured card identity and geometry for this observation.
  * @param host - Mounted card shell whose geometry lock marks a live transform.
  * @param content - Mounted content whose scroll height supplies the card height.
+ * @param frameMatchesMeasurement - Whether the saved frame still matches the last
+ * dimensions measured on this canvas, including across card renderer remounts.
+ * @param setSize - Retains newly measured dimensions for this element without changing its frame.
  * @returns Cleanup disconnecting observation and withdrawing the pending measurement.
  * @throws Propagates layout measurement or observer registration failures.
  */
@@ -133,6 +158,8 @@ function observeCardHeight(
   element: EditorElementNode,
   host: HTMLElement,
   content: HTMLElement,
+  frameMatchesMeasurement: boolean,
+  setSize: (size: Pick<EditorElementNode["frame"], "width" | "height">) => void,
 ): () => void {
   let cancelHeight: (() => void) | undefined;
   /**
@@ -153,14 +180,19 @@ function observeCardHeight(
     cancelHeight?.();
     cancelHeight = undefined;
     const height = Math.max(MIN_CARD_HEIGHT, Math.ceil(content.scrollHeight + 2));
+    setSize({ width: element.frame.width, height });
     if (Math.abs(element.frame.height - height) < 1) {
       return;
     }
     // Undoing a recorded height change would remeasure and record it again, trapping undo.
     cancelHeight = scheduleCardHeight(panel, element.id, element.frame.width, height);
   };
-  measure();
   const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+  // On a matching-size remount the existing frame can stand until the first observer
+  // delivery. Always observe: the contents may have changed while the card was culled.
+  if (!observer || !frameMatchesMeasurement) {
+    measure();
+  }
   observer?.observe(content);
   [...content.children].forEach((child) => observer?.observe(child));
   return () => {

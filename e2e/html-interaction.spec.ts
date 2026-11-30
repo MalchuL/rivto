@@ -32,7 +32,7 @@ interface WidgetWindow extends Window {
 }
 
 for (const type of ["html", "unsafe-html"] as const) {
-  test(`clicking ${type} preview does not select its Page block`, async ({ page }) => {
+  test(`plain clicks on ${type} background targets clear Page block selection`, async ({ page }) => {
     await page.goto("/");
     const id = await page.evaluate(
       (blockType) =>
@@ -64,7 +64,7 @@ for (const type of ["html", "unsafe-html"] as const) {
     await expect(block).not.toHaveAttribute("data-block-selected", "true");
     await background.click({ modifiers: ["Control"] });
     await expect(block).toHaveAttribute("data-block-selected", "true");
-    await background.click({ modifiers: ["Control"] });
+    await background.click();
     await expect(block).not.toHaveAttribute("data-block-selected", "true");
     const sandbox = await attachedFrame(block.locator("iframe"));
     await expect

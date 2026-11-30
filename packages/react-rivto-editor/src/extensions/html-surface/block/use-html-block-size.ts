@@ -1,6 +1,7 @@
 /** Retains a live HTML block's iframe measurement in its block editor. */
 import { useBlockViewState } from "@chulane/rivto-page";
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import { useMeasuredSize } from "../../../hooks/use-measured-size";
 import type { HtmlFrameSize } from "../types";
 
 /**
@@ -18,50 +19,5 @@ import type { HtmlFrameSize } from "../types";
 export function useHtmlBlockSize(
   blockId: string,
 ): readonly [HtmlFrameSize | undefined, Dispatch<SetStateAction<HtmlFrameSize | undefined>>] {
-  const [state, setState] = useBlockViewState(blockId);
-  const setSize = useCallback<Dispatch<SetStateAction<HtmlFrameSize | undefined>>>(
-    (update) =>
-      setState((current) => {
-        const value = current.htmlFrameSize;
-        const previous = isHtmlFrameSize(value) ? value : undefined;
-        const next = typeof update === "function" ? update(previous) : update;
-        if (next === undefined) {
-          if (!Object.hasOwn(current, "htmlFrameSize")) {
-            return current;
-          }
-          const remaining = { ...current };
-          delete remaining.htmlFrameSize;
-          return remaining;
-        }
-        if (previous?.width === next.width && previous.height === next.height) {
-          return current;
-        }
-        return { ...current, htmlFrameSize: next };
-      }),
-    [setState],
-  );
-  const value = state.htmlFrameSize;
-  return [isHtmlFrameSize(value) ? value : undefined, setSize];
-}
-
-/**
- * Checks the iframe measurement from the block editor's untyped view state.
- *
- * @param value - Value of the HTML extension's field.
- * @returns Whether both dimensions are finite, with a positive width and
- * nonnegative height.
- */
-function isHtmlFrameSize(value: unknown): value is HtmlFrameSize {
-  if (typeof value !== "object" || value === null || !("width" in value) || !("height" in value)) {
-    return false;
-  }
-  const { width, height } = value;
-  return (
-    typeof width === "number" &&
-    Number.isFinite(width) &&
-    width > 0 &&
-    typeof height === "number" &&
-    Number.isFinite(height) &&
-    height >= 0
-  );
+  return useMeasuredSize(useBlockViewState(blockId), "htmlFrameSize");
 }
