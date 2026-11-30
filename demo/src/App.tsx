@@ -67,6 +67,8 @@ import { DocumentsDemo } from "./DocumentsDemo";
 import { DemoEditorSurface } from "./editor-surface";
 import { seedJournalDemo } from "./journal-content";
 import { blockIdExtension, BlockIdsVisibleProvider } from "./extensions/block-id";
+import { blockScreenshotExtension } from "./extensions/block-screenshot";
+import { elementScreenshotExtension } from "./extensions/element-screenshot";
 import { blockNumberExtension, BlockNumbersVisibleProvider } from "./extensions/block-number";
 import {
   createReviewElementInput,
@@ -444,6 +446,8 @@ async function createDemoEditor() {
           mindmapExtension(),
           blockIdExtension(),
           blockNumberExtension(),
+          blockScreenshotExtension(),
+          elementScreenshotExtension(),
           ...customBlockExtensions,
           embeddingExtension(),
           ...demoReviewReports(),
@@ -985,6 +989,8 @@ async function createEmptyDemoEditor() {
       mindmapExtension(),
       blockIdExtension(),
       blockNumberExtension(),
+      blockScreenshotExtension(),
+      elementScreenshotExtension(),
       ...customBlockExtensions,
       ...demoReviewReports(),
     ],
@@ -1709,6 +1715,8 @@ async function createSyncedPeer(
       mindmapExtension(),
       blockIdExtension(),
       blockNumberExtension(),
+      blockScreenshotExtension(),
+      elementScreenshotExtension(),
       ...customBlockExtensions,
       ...demoReviewReports(),
     ],

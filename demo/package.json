@@ -16,6 +16,7 @@
     "@chulane/rivto": "workspace:*",
     "@chulane/rivto-react": "workspace:*",
     "@chulane/rivto-utils": "workspace:*",
+    "html-to-image": "1.11.13",
     "lucide-react": "^1.28.0",
     "mathjs": "^15.2.0",
     "mdast-util-from-markdown": "2.0.3",
