@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { BLOCK_SELECTION_ANCHOR_ATTRIBUTE, editorControlProps } from "../../../constants";
+import { BLOCK_SELECTION_ANCHOR_ATTRIBUTE } from "../../../constants";
 import type { HtmlEditorPointerRegion } from "../types";
 
 /** Props for {@link HtmlEditorPointerTargets}. */
@@ -27,7 +27,7 @@ export interface HtmlEditorPointerTargetsProps {
  * What the press then does depends on the surface:
  * - Canvas: a click selects the element and a drag moves it, so the targets
  *   show the `grab` cursor.
- * - Page (block-selection anchors): a plain click does nothing, a modifier
+ * - Page (block-selection anchors): a plain click clears structural selection, a modifier
  *   click toggles block selection, and a drag starts a range block selection.
  *   The block does not move, so the targets keep the default cursor.
  *
@@ -42,9 +42,7 @@ export function HtmlEditorPointerTargets({
   regions,
   blockSelectionAnchor = false,
 }: HtmlEditorPointerTargetsProps) {
-  const anchorProps = blockSelectionAnchor
-    ? { ...editorControlProps, [BLOCK_SELECTION_ANCHOR_ATTRIBUTE]: "" }
-    : {};
+  const anchorProps = blockSelectionAnchor ? { [BLOCK_SELECTION_ANCHOR_ATTRIBUTE]: "" } : {};
   const cursor = blockSelectionAnchor ? undefined : "grab";
   return regions.map((region, index) => (
     <div
