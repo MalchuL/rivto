@@ -64,11 +64,6 @@ export { SideBlockCard } from "./extensions/side-blocks/side-block-card";
 export { SideBlockContent } from "./extensions/side-blocks/side-block-content";
 export { SideBlockEditor } from "./extensions/side-blocks/side-block-editor";
 export {
-  BlockColorPalette,
-  BLOCK_BACKGROUND_COLORS,
-} from "./components/block-handle/block-color-palette";
-export type { BlockColorPaletteProps } from "./components/block-handle/block-color-palette";
-export {
   COMMENT_SIDE_BLOCK_TYPE,
   commentsExtension,
   createCommentSideBlockRenderer,
@@ -80,6 +75,9 @@ export type {
   CommentsOptions,
 } from "./extensions/comments/comments";
 export type {
+  SideBlockColumnOptions,
+  SideBlockConnectorMode,
+  SideBlockLayoutOptions,
   SideBlockRendererProps,
   SideBlocksOptions,
 } from "./extensions/side-blocks/side-blocks";
@@ -89,13 +87,26 @@ export {
   getSideBlock,
   getSideBlocks,
   updateSideBlockData,
+  updateSideBlockWidth,
 } from "./extensions/side-blocks/side-blocks-store";
+export {
+  createEditableSideBlock,
+  getSideBlockPage,
+  prepareSideBlockPage,
+  SIDE_BLOCK_PAGE_TYPE,
+  SIDE_BLOCK_STORAGE_TYPE,
+} from "./extensions/side-blocks/side-block-page";
 export type {
   CreateSideBlockInput,
   SideBlock,
   SideBlockPlacement,
   SideBlockSpacing,
 } from "./extensions/side-blocks/side-blocks-store";
+export type {
+  CreateEditableSideBlockInput,
+  EditableSideBlock,
+  SideBlockPage,
+} from "./extensions/side-blocks/side-block-page";
 export type {
   BulletThreadingAnchor,
   BulletThreadingOptions,

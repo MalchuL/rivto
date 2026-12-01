@@ -762,7 +762,8 @@ class BlockDragController {
    * The host bounds model reads. Page independently caps DOM rows, displayed text
    * and indentation; native textContent keeps markup inert. A document marker fixes
    * the cursor and suppresses handle hover until cleanup. Movement changes only
-   * the outer transform and never asks the host for another snapshot.
+   * the outer transform and never asks the host for another snapshot. A manual
+   * popover promotes this live, theme-scoped node without modal focus or dismissal.
    *
    * @param gesture - Owner responsible for removing the preview on every exit path.
    * @param ids - Captured canonical source roots used for the group count.
@@ -784,6 +785,10 @@ class BlockDragController {
       preview.append(content);
     }
     gesture.root.append(preview);
+    if (typeof preview.showPopover === "function") {
+      preview.popover = "manual";
+      preview.showPopover();
+    }
     document.documentElement.setAttribute("data-block-drag-active", "");
   }
 

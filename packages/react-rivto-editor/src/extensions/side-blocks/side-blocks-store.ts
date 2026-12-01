@@ -1,4 +1,5 @@
 import type { DocumentModel } from "@chulane/document-model";
+import { assertSideBlockWidth, isSideBlockWidth } from "./side-block-width-value";
 
 /** Prefix for independently collaborative side-block plugin namespaces. */
 export const SIDE_BLOCKS_PLUGIN_ID = "rivto.side-blocks.";
@@ -23,6 +24,8 @@ export interface SideBlock {
   readonly spacing: SideBlockSpacing;
   /** Left or right side, or full available editor width. */
   readonly placement: SideBlockPlacement;
+  /** Preferred side-column width in CSS pixels; full-width placement ignores it. */
+  readonly width?: number;
   /** Creation timestamp in Unix milliseconds, used with ID for stable ordering. */
   readonly createdAt: number;
   /** Portable data interpreted by the registered renderer. */
@@ -43,12 +46,14 @@ export interface CreateSideBlockInput {
   readonly spacing?: SideBlockSpacing;
   /** Layout placement; defaults to right. */
   readonly placement?: SideBlockPlacement;
+  /** Preferred side-column width in CSS pixels. */
+  readonly width?: number;
 }
 
 /** Namespace reads borrowed by side-block consumers. */
 export interface SideBlockReader {
-  /** Lists namespace IDs and reads matching detached records. */
-  readonly pluginData: Pick<DocumentModel["pluginData"], "getIds" | "get">;
+  /** Reads detached plugin namespaces for side-block listing. */
+  readonly pluginData: Pick<DocumentModel["pluginData"], "getAll">;
 }
 
 /** Namespace read borrowed by a single-record lookup. */
@@ -111,12 +116,12 @@ export function getSideBlock(document: SideBlockLookup, id: string): SideBlock |
  * @returns Detached side blocks ordered by creation time and ID.
  */
 export function getSideBlocks(document: SideBlockReader): SideBlock[] {
-  return document.pluginData
-    .getIds()
-    .filter((key) => key.startsWith(SIDE_BLOCKS_PLUGIN_ID))
-    .flatMap((key) => {
-      const value = getSideBlock(document, key.slice(SIDE_BLOCKS_PLUGIN_ID.length));
-      return value ? [value] : [];
+  return Object.entries(document.pluginData.getAll())
+    .flatMap(([key, value]) => {
+      const id = key.startsWith(SIDE_BLOCKS_PLUGIN_ID)
+        ? key.slice(SIDE_BLOCKS_PLUGIN_ID.length)
+        : undefined;
+      return id && isSideBlock(value) && value.id === id ? [value] : [];
     })
     .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
 }
@@ -148,6 +153,7 @@ export function createSideBlock(
     type: input.type,
     spacing: input.spacing ?? "reserve",
     placement: input.placement ?? "right",
+    ...(input.width === undefined ? {} : { width: input.width }),
     createdAt: Date.now(),
     data: input.data,
   };
@@ -176,6 +182,37 @@ export function updateSideBlockData(document: SideBlockWriter, id: string, data:
   }
   document.history.batchUpdates(() => document.pluginData.set(key, { ...block, data }));
   return true;
+}
+
+/**
+ * Replaces one side block's preferred column width without changing its current content.
+ *
+ * The record is read inside the history batch so a resize preserves data and layout
+ * fields that changed after the gesture began. Equal widths avoid a history write.
+ *
+ * @param document - Document owning the record and history.
+ * @param id - Stable side-block ID.
+ * @param width - Preferred width in CSS pixels within the supported range.
+ * @returns Whether the record still existed; missing records are not recreated.
+ * @throws If width is not a finite supported CSS-pixel value or persistence rejects the record.
+ */
+export function updateSideBlockWidth(
+  document: SideBlockWriter,
+  id: string,
+  width: number,
+): boolean {
+  assertSideBlockWidth(width, "Side-block width");
+  const key = `${SIDE_BLOCKS_PLUGIN_ID}${id}`;
+  return document.history.batchUpdates(() => {
+    const block = getSideBlock(document, id);
+    if (!block) {
+      return false;
+    }
+    if (block.width !== width) {
+      document.pluginData.set(key, { ...block, width });
+    }
+    return true;
+  });
 }
 
 /**
@@ -212,6 +249,7 @@ function isSideBlock(value: unknown): value is SideBlock {
     !!block.type.trim() &&
     (block.spacing === "reserve" || block.spacing === "flow") &&
     (block.placement === "left" || block.placement === "right" || block.placement === "full") &&
+    (block.width === undefined || isSideBlockWidth(block.width)) &&
     typeof block.createdAt === "number" &&
     Number.isFinite(block.createdAt) &&
     "data" in block

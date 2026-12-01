@@ -8,6 +8,7 @@ import {
   getSideBlock,
   getSideBlocks,
   updateSideBlockData,
+  updateSideBlockWidth,
 } from "./side-blocks-store";
 
 const jestApi = (import.meta as ImportMeta & { jest: typeof jest }).jest;
@@ -21,20 +22,25 @@ it("reads only the requested valid side-block record", async () => {
     type: "note",
     data: { text: "One" },
   });
+  document.pluginData.set("unrelated", { large: "x".repeat(10_000) });
   const get = jestApi.spyOn(document.pluginData, "get");
+  const getAll = jestApi.spyOn(document.pluginData, "getAll");
   expect(getSideBlock(document, side.id)).toEqual(side);
   expect(get).toHaveBeenCalledTimes(1);
+  expect(getAll).not.toHaveBeenCalled();
   expect(getSideBlock(document, "missing")).toBeUndefined();
   document.pluginData.set(`rivto.side-blocks.${side.id}`, { ...side, id: "other" });
   expect(getSideBlock(document, side.id)).toBeUndefined();
+  expect(getAll).not.toHaveBeenCalled();
   get.mockRestore();
+  getAll.mockRestore();
   await editor.destroy();
 });
 
-it("persists independently editable side blocks and preserves them when an anchor is deleted", async () => {
+it("lists valid side blocks with one plugin-data snapshot", async () => {
   const editor = await createTestCoreEditor();
   const document = editor.getDocument();
-  const anchor = editor.blocks.insertBlock({ type: "paragraph", content: "Anchor" });
+  const anchor = editor.blocks.insertBlock({ type: "paragraph" });
   const first = createSideBlock(document, {
     anchorId: anchor.id,
     type: "comment",
@@ -47,32 +53,73 @@ it("persists independently editable side blocks and preserves them when an ancho
     spacing: "flow",
   });
   document.pluginData.set("unrelated", { large: "x".repeat(10_000) });
-  const readNamespace = jestApi.spyOn(document.pluginData, "get");
-  getSideBlocks(document);
-  expect(readNamespace).toHaveBeenCalledTimes(2);
-  expect(readNamespace).not.toHaveBeenCalledWith("unrelated");
-  readNamespace.mockRestore();
+  document.pluginData.set("rivto.side-blocks.malformed", { id: "different" });
+  const getAll = jestApi.spyOn(document.pluginData, "getAll");
+  expect(
+    getSideBlocks(document)
+      .map((block) => block.id)
+      .sort(),
+  ).toEqual([first.id, second.id].sort());
+  expect(getAll).toHaveBeenCalledTimes(1);
+  getAll.mockRestore();
+  await editor.destroy();
+});
+
+it("updates and deletes side blocks through history without deleting them with anchors", async () => {
+  const editor = await createTestCoreEditor();
+  const document = editor.getDocument();
+  const anchor = editor.blocks.insertBlock({ type: "paragraph", content: "Anchor" });
+  const first = createSideBlock(document, {
+    anchorId: anchor.id,
+    type: "comment",
+    data: { text: "One" },
+  });
   updateSideBlockData(document, first.id, { text: "Changed" });
-  expect(getSideBlocks(document)).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ id: first.id, data: { text: "Changed" } }),
-      expect.objectContaining({ id: second.id, data: { text: "Two" }, spacing: "flow" }),
-    ]),
-  );
+  expect(getSideBlock(document, first.id)?.data).toEqual({ text: "Changed" });
   document.history.undo();
-  expect(getSideBlocks(document).find((block) => block.id === first.id)?.data).toEqual({
-    text: "One",
-  });
+  expect(getSideBlock(document, first.id)?.data).toEqual({ text: "One" });
   document.history.redo();
-  expect(getSideBlocks(document).find((block) => block.id === first.id)?.data).toEqual({
-    text: "Changed",
-  });
+  expect(getSideBlock(document, first.id)?.data).toEqual({ text: "Changed" });
   editor.blocks.removeBlock(anchor.id);
-  expect(getSideBlocks(document)).toHaveLength(2);
+  expect(getSideBlock(document, first.id)).toBeDefined();
   document.history.undo();
   expect(document.blocks.hasBlock(anchor.id)).toBe(true);
   expect(deleteSideBlock(document, first.id)).toBe(true);
-  expect(getSideBlocks(document)).toHaveLength(1);
+  expect(getSideBlock(document, first.id)).toBeUndefined();
+  document.history.undo();
+  expect(getSideBlock(document, first.id)).toBeDefined();
+  document.history.redo();
+  expect(getSideBlock(document, first.id)).toBeUndefined();
+  await editor.destroy();
+});
+
+it("validates widths and preserves the latest record through resize undo", async () => {
+  const editor = await createTestCoreEditor();
+  const document = editor.getDocument();
+  const anchor = editor.blocks.insertBlock({ type: "paragraph" });
+  expect(() =>
+    createSideBlock(document, { anchorId: anchor.id, type: "note", data: "Side", width: 119 }),
+  ).toThrow(/Invalid side-block layout/);
+  const side = createSideBlock(document, {
+    anchorId: anchor.id,
+    type: "note",
+    data: { text: "Initial" },
+    width: 220,
+  });
+  document.history.clear();
+  updateSideBlockData(document, side.id, { text: "Latest" });
+  expect(updateSideBlockWidth(document, side.id, 310)).toBe(true);
+  expect(getSideBlock(document, side.id)).toMatchObject({
+    data: { text: "Latest" },
+    width: 310,
+  });
+  document.history.undo();
+  expect(getSideBlock(document, side.id)).toMatchObject({
+    data: { text: "Latest" },
+    width: 220,
+  });
+  expect(() => updateSideBlockWidth(document, side.id, Number.NaN)).toThrow(/CSS pixels/);
+  expect(updateSideBlockWidth(document, "missing", 300)).toBe(false);
   await editor.destroy();
 });
 
@@ -80,7 +127,12 @@ it("round trips side blocks through snapshots without including them in block cl
   const editor = await createTestCoreEditor();
   const document = editor.getDocument();
   const anchor = editor.blocks.insertBlock({ type: "paragraph", content: "Anchor" });
-  const side = createSideBlock(document, { anchorId: anchor.id, type: "note", data: "Side" });
+  const side = createSideBlock(document, {
+    anchorId: anchor.id,
+    type: "note",
+    data: "Side",
+    width: 320,
+  });
   const snapshot = document.getSnapshot();
   expect(snapshot.pluginData?.[`rivto.side-blocks.${side.id}`]).toMatchObject({ id: side.id });
   const copied = editor.clipboard.copy(createStructuralSelection([anchor.id]));

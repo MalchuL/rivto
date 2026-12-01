@@ -170,7 +170,6 @@ body {
 /* Flow notes sit outside the paper without changing its width or block spacing. */
 .journal-stack:has(.rivto-side-blocks) {
   overflow: visible;
-  --rivto-side-block-width: min(220px, max(120px, calc((100vw - 720px) / 2 - 24px)));
 }
 
 .demo-side-note {
@@ -178,7 +177,7 @@ body {
   display: grid;
   gap: 8px;
   color: var(--rivto-foreground);
-  padding: 34px 12px 12px;
+  padding: 34px 12px;
   border: 1px solid var(--side-note-border);
   border-radius: 14px;
   background: var(--side-note-fill);
@@ -319,15 +318,6 @@ body {
   color: var(--rivto-foreground);
 }
 
-.demo-side-note .rivto-virtual-tree {
-  display: grid;
-  gap: 8px;
-}
-
-.rivto-side-block-card {
-  padding: 4px;
-}
-
 .rivto-side-block-card,
 .demo-side-note-actions {
   display: flex;
@@ -335,9 +325,24 @@ body {
   gap: 4px;
 }
 
+/* Reserve the root handle gutter without narrowing direct container bodies. */
+.rivto-side-block-card {
+  --demo-side-note-root-gutter: 16px;
+}
+
 .rivto-side-block-card > .rivto-block {
   flex: 1;
   min-width: 0;
+  margin-inline-start: var(--demo-side-note-root-gutter);
+}
+
+.rivto-side-block-card
+  > .rivto-block
+  > :is(
+    .rivto-block-slot[data-slot-position="body"],
+    .rivto-block-children:not(.rivto-block-outline)
+  ) {
+  margin-inline-start: calc(-1 * var(--demo-side-note-root-gutter));
 }
 
 .demo-side-note-actions {
@@ -345,7 +350,7 @@ body {
   font-size: 12px;
 }
 
-.demo-side-note button {
+:is(.demo-side-note-controls, .demo-side-note-actions) > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -357,8 +362,8 @@ body {
   cursor: pointer;
 }
 
-.demo-side-note button:hover,
-.demo-side-note button:focus-visible {
+:is(.demo-side-note-controls, .demo-side-note-actions) > button:hover,
+:is(.demo-side-note-controls, .demo-side-note-actions) > button:focus-visible {
   background: var(--demo-chrome-hover);
   color: var(--demo-chrome-ink);
 }
@@ -384,6 +389,13 @@ body {
   .journal-stack .rivto-side-block[data-side-block-spacing="flow"]:has([data-side-note]) {
     position: static;
     width: 100%;
+    max-width: none;
+  }
+
+  .journal-stack
+    .rivto-side-block[data-side-block-spacing="flow"]:has([data-side-note])
+    .rivto-side-block-resize {
+    display: none;
   }
 }
 

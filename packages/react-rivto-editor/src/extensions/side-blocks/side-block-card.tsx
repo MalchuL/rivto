@@ -130,15 +130,40 @@ function useSideBlockMenu(blockId: string) {
     setMenu({ context: blockMenuTargets(panel, menuBlockId), x, y, focus });
   }
   /**
-   * Dismisses the menu and restores its still-mounted keyboard target.
+   * Dismisses the menu and restores keyboard focus when dismissal leaves it unclaimed.
+   *
+   * Restoration waits until the portaled menu unmounts and runs only while focus
+   * remains with that closing menu or the document itself. The current panel root
+   * is read in that frame, and replaces a removed or no-longer-local target.
    *
    * @returns Closes the menu and restores focus when possible.
    */
   function closeMenu(): void {
     setMenu(undefined);
-    if (menu?.focus?.isConnected) {
-      menu.focus.focus({ preventScroll: true });
+    if (!menu?.focus) {
+      return;
     }
+    const preferredFocus = menu.focus;
+    const ownerDocument = preferredFocus.ownerDocument;
+    const closingPortal = ownerDocument.activeElement?.closest<HTMLElement>('[role="menu"]');
+    ownerDocument.defaultView?.requestAnimationFrame(() => {
+      const root = panel.getRoot();
+      if (!root?.isConnected) {
+        return;
+      }
+      const active = root.ownerDocument.activeElement;
+      if (
+        active &&
+        active !== root.ownerDocument.body &&
+        active !== root.ownerDocument.documentElement &&
+        !closingPortal?.contains(active)
+      ) {
+        return;
+      }
+      const focus =
+        preferredFocus.isConnected && root.contains(preferredFocus) ? preferredFocus : root;
+      focus.focus({ preventScroll: true });
+    });
   }
   return { menu, openAt, closeMenu, ownsTarget };
 }

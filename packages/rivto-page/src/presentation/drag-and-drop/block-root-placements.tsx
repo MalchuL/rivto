@@ -4,94 +4,192 @@ import type { BlockEditorBlocks } from "../../adapter/types";
 import type { BlockChildPlacement } from "../components/block-layout/block-item-context";
 import { useBlockEditorController } from "../hooks/use-block-editor-controller";
 
+/** One canonical sibling list and its addressed mounted readers. */
+interface BlockRootPlacementGroup {
+  /** Stable placements indexed by every canonical child in this sibling list. */
+  placements: Map<string, BlockChildPlacement>;
+  /** Mounted placement readers indexed by canonical block ID. */
+  readonly listeners: Listeners<Record<string, void>>;
+  /** Releases the one shared model subscription, when attached. */
+  release?: () => void;
+}
+
 /** Occurrence-local canonical neighbors with stable identity for unchanged roots. */
 class BlockRootPlacementStore {
-  private placements = new Map<string, BlockChildPlacement>();
-  /** Placement subscribers keyed by canonical root block ID. */
-  private readonly listeners = new Listeners<Record<string, void>>();
-  private release: (() => void) | undefined;
+  private readonly groups = new Map<string | null, BlockRootPlacementGroup>();
 
   /**
-   * Captures one initial root snapshot without attaching model listeners during render.
+   * Retains borrowed hierarchy reads without attaching model listeners during render.
    *
-   * @param blocks - Borrowed root-order reads and addressed-list subscription.
+   * @param blocks - Borrowed root and child-order reads with their addressed subscriptions.
    */
   constructor(
-    private readonly blocks: Pick<BlockEditorBlocks, "getRootIds" | "subscribeBlockIds">,
-  ) {
-    this.refresh();
-  }
+    private readonly blocks: Pick<
+      BlockEditorBlocks,
+      "getRootIds" | "subscribeBlockIds" | "getBlockNode" | "subscribeBlockNode"
+    >,
+  ) {}
 
   /**
-   * Reads one stable canonical placement without rereading the complete root list.
+   * Reads one stable canonical placement without repeatedly reading its complete sibling list.
    *
-   * @param blockId - Canonical root identity.
-   * @returns Placement, or undefined for nonroots and deleted blocks.
+   * @param parentId - Canonical parent, or null for the document root list.
+   * @param blockId - Canonical child identity.
+   * @returns Placement, or undefined when the block is absent from that sibling list.
    */
-  get(blockId: string): BlockChildPlacement | undefined {
-    return this.placements.get(blockId);
+  get(parentId: string | null, blockId: string): BlockChildPlacement | undefined {
+    return this.getGroup(parentId).placements.get(blockId);
   }
 
   /**
-   * Shares one model listener among mounted roots and releases it after the last unmount.
+   * Shares one model listener among mounted siblings and releases it after their last unmount.
    *
    * Only readers whose canonical neighbors changed are notified. Subscribers
    * compare their own addressed snapshots; unchanged neighbors retain
    * identity and do not rerender when unrelated roots move. Subscription refreshes
    * the snapshot to cover changes between render and commit, including StrictMode.
    *
-   * @param blockId - Root whose canonical neighbors this reader observes.
-   * @param listener - React snapshot invalidation callback for that mounted root.
+   * @param parentId - Canonical parent, or null for the document root list.
+   * @param blockId - Child whose canonical neighbors this reader observes.
+   * @param listener - React snapshot invalidation callback for that mounted child.
    * @returns Disposer releasing that listener and the unused shared model subscription.
    */
-  subscribe = (blockId: string, listener: () => void): (() => void) => {
-    const unsubscribe = this.listeners.subscribe(blockId, listener);
-    if (!this.release) {
-      this.release = this.blocks.subscribeBlockIds(() => this.refresh());
-      this.refresh();
+  subscribe = (parentId: string | null, blockId: string, listener: () => void): (() => void) => {
+    const group = this.getGroup(parentId);
+    const unsubscribe = group.listeners.subscribe(blockId, listener);
+    if (!group.release) {
+      /**
+       * Refreshes only while this exact group remains current for delegated callbacks.
+       *
+       * @returns Current placements are published or a stale callback is ignored.
+       */
+      const refreshCurrentGroup = () => {
+        if (this.groups.get(parentId) === group) {
+          this.refresh(parentId, group);
+        }
+      };
+      try {
+        group.release =
+          parentId === null
+            ? this.blocks.subscribeBlockIds(refreshCurrentGroup)
+            : this.blocks.subscribeBlockNode(parentId, refreshCurrentGroup);
+        this.refresh(parentId, group);
+      } catch (error) {
+        unsubscribe();
+        this.releaseGroup(parentId, group);
+        throw error;
+      }
     }
     return () => {
       unsubscribe();
-      if (!this.listeners.size) {
-        this.release?.();
-        this.release = undefined;
+      if (!group.listeners.size) {
+        this.releaseGroup(parentId, group);
       }
     };
   };
 
   /**
-   * Publishes actual root neighbors while reusing every unchanged placement object.
+   * Creates one detached snapshot for a canonical sibling list on its first read.
    *
-   * Projected children retain their own parent subscription; display order never
-   * invents a canonical parent. No DOM or geometry state enters this snapshot.
+   * Render-only and server reads do not attach subscriptions. An uncommitted group
+   * is retained through the current task so sibling renders share its one model read,
+   * then discarded. A group removed after its last unmount is recreated from current
+   * model state if the view remounts. Failed initial reads never enter the cache.
    *
-   * @returns Current root neighbors are indexed and mounted readers are notified.
+   * @param parentId - Canonical parent, or null for document roots.
+   * @returns Stable group for this occurrence and parent identity.
    */
-  private refresh(): void {
-    const roots = this.blocks.getRootIds() ?? [];
+  private getGroup(parentId: string | null): BlockRootPlacementGroup {
+    const current = this.groups.get(parentId);
+    if (current) {
+      return current;
+    }
+    const group: BlockRootPlacementGroup = {
+      placements: this.readPlacements(parentId),
+      listeners: new Listeners<Record<string, void>>(),
+    };
+    this.groups.set(parentId, group);
+    queueMicrotask(() => {
+      if (this.groups.get(parentId) === group && !group.listeners.size && !group.release) {
+        this.groups.delete(parentId);
+      }
+    });
+    return group;
+  }
+
+  /**
+   * Publishes actual sibling neighbors while reusing every unchanged placement object.
+   *
+   * Projected children share their canonical parent's subscription; display order
+   * never invents a canonical parent. No DOM or geometry state enters this snapshot.
+   *
+   * @param parentId - Canonical parent, or null for document roots.
+   * @param group - Existing occurrence-local state for that sibling list.
+   * @returns Current neighbors are indexed and only changed mounted readers are notified.
+   */
+  private refresh(parentId: string | null, group: BlockRootPlacementGroup): void {
+    const previous = group.placements;
+    const placements = this.readPlacements(parentId, previous);
+    group.placements = placements;
+    for (const blockId of group.listeners.keys()) {
+      if (previous.get(blockId) !== placements.get(blockId)) {
+        group.listeners.emit(blockId);
+      }
+    }
+  }
+
+  /**
+   * Reads one sibling list and preserves placement identity for unchanged neighbors.
+   *
+   * The returned map is complete before its owner publishes it. A delegated read
+   * failure therefore leaves neither an empty group nor a partial snapshot cached.
+   *
+   * @param parentId - Canonical parent, or null for document roots.
+   * @param previous - Optional prior placements whose unchanged objects can be reused.
+   * @returns Complete placement map for the current canonical sibling order.
+   */
+  private readPlacements(
+    parentId: string | null,
+    previous?: ReadonlyMap<string, BlockChildPlacement>,
+  ): Map<string, BlockChildPlacement> {
+    const roots =
+      parentId === null
+        ? (this.blocks.getRootIds() ?? [])
+        : (this.blocks.getBlockNode(parentId)?.childIds ?? []);
     const placements = new Map<string, BlockChildPlacement>();
     roots.forEach((blockId, index) => {
       const previousId = roots[index - 1] ?? null;
       const nextId = roots[index + 1] ?? null;
-      const old = this.placements.get(blockId);
+      const old = previous?.get(blockId);
       placements.set(
         blockId,
         old?.previousId === previousId && old.nextId === nextId
           ? old
-          : { blockId, parentId: null, previousId, nextId },
+          : { blockId, parentId, previousId, nextId },
       );
     });
-    const previous = this.placements;
-    this.placements = placements;
-    for (const blockId of this.listeners.keys()) {
-      if (previous.get(blockId) !== placements.get(blockId)) {
-        this.listeners.emit(blockId);
-      }
+    return placements;
+  }
+
+  /**
+   * Releases one shared source and removes its cached snapshot even if disposal fails.
+   *
+   * @param parentId - Canonical parent, or null for document roots.
+   * @param group - Exact occurrence-local group whose last reader was removed.
+   * @returns The delegated source is released and this exact group is no longer cached.
+   * @throws If the delegated model disposer fails after local cleanup is guaranteed.
+   */
+  private releaseGroup(parentId: string | null, group: BlockRootPlacementGroup): void {
+    const release = group.release;
+    group.release = undefined;
+    if (this.groups.get(parentId) === group) {
+      this.groups.delete(parentId);
     }
+    release?.();
   }
 }
 
-/** Actual root placement snapshots; provider identity stays stable across root moves. */
+/** Actual root placement snapshots; provider identity stays stable across hierarchy moves. */
 export const BlockRootPlacementContext = createContext<Pick<
   BlockRootPlacementStore,
   "get" | "subscribe"
@@ -106,8 +204,8 @@ interface BlockRootPlacementsProps {
  * Shares addressed canonical placements without propagating root-list changes through React context.
  *
  * Display IDs remain independent: a projected root still reads its real parent.
- * Mounted roots share one model subscription; the last unmount releases it. Stable
- * placement identity prevents unrelated roots from rendering during a sibling move.
+ * Mounted siblings share one model subscription per parent; the last unmount releases it.
+ * Stable placement identity prevents unrelated roots from rendering during a sibling move.
  * Nested occurrences receive independent stores, without another DOM element.
  *
  * @param props - Existing view subtree, rendered without another DOM element.

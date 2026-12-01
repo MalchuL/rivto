@@ -1,7 +1,16 @@
 import type { ReactNode } from "react";
 import { EditorPanel } from "../../panels/editor-panel/editor-panel";
 import { useReactPanel } from "../../hooks";
+import { usePageVirtualization } from "../../hooks/editor/use-page-virtualization";
 import { SurfaceBoundary } from "../../surfaces/surface";
+
+/**
+ * Selects no element tree for Page-only side panels.
+ *
+ * Persisted element IDs are nonempty, so this cannot collide with document data.
+ * This sentinel depends on that validation; use an explicit scope contract if empty IDs become legal.
+ */
+const ABSENT_ELEMENT_SCOPE = "";
 
 /** Side-block collection and its extension-owned presentation. */
 export interface SideBlockEditorProps {
@@ -21,8 +30,15 @@ export interface SideBlockEditorProps {
  */
 export function SideBlockEditor({ rootBlockId, children }: SideBlockEditorProps) {
   const host = useReactPanel();
+  const virtualization = usePageVirtualization();
   return (
-    <EditorPanel editor={host.editor} rootBlockId={rootBlockId}>
+    <EditorPanel
+      editor={host.editor}
+      rootBlockId={rootBlockId}
+      rootElementId={ABSENT_ELEMENT_SCOPE}
+      virtualizePageThreshold={virtualization.threshold}
+      virtualizePageOverscan={virtualization.overscan}
+    >
       <SideBlockEditorRoot>{children}</SideBlockEditorRoot>
     </EditorPanel>
   );

@@ -51,9 +51,9 @@ const BlockRootNodeView = memo(function BlockRootNodeView(props: BlockChildPlace
 /**
  * Observes the actual neighbors of a displayed root without requiring its DOM node.
  *
- * Document roots borrow the shared occurrence store. Projected roots subscribe
- * only to their canonical parent's child order. React releases subscriptions on
- * identity changes and unmount; unchanged placement snapshots retain identity.
+ * Document roots and projected siblings borrow the shared occurrence store. Each
+ * canonical parent has one child-order subscription. React releases subscriptions
+ * on identity changes and unmount; unchanged placement snapshots retain identity.
  *
  * Undefined identity disables addressed reads and subscriptions while retaining hook order.
  *
@@ -69,43 +69,16 @@ export function useBlockRootPlacement(
   const roots = useContext(BlockRootPlacementContext);
   const subscribe = useCallback(
     (listener: () => void) => {
-      if (parentId === null) {
+      if (blockId === undefined) {
         return () => {};
       }
-      return blocks.subscribeBlockNode(parentId, listener);
-    },
-    [blocks, parentId],
-  );
-  const read = useCallback(
-    () => (parentId === null ? undefined : blocks.getBlockNode(parentId)?.childIds),
-    [blocks, parentId],
-  );
-  const siblings = useSyncExternalStore(subscribe, read, read);
-  const index = blockId === undefined ? -1 : (siblings?.indexOf(blockId) ?? -1);
-  const subscribeRoot = useCallback(
-    (listener: () => void) => {
-      if (parentId !== null || blockId === undefined) {
-        return () => {};
-      }
-      return roots?.subscribe(blockId, listener) ?? (() => {});
+      return roots?.subscribe(parentId, blockId, listener) ?? (() => {});
     },
     [parentId, roots, blockId],
   );
-  let placement = useSyncExternalStore(
-    subscribeRoot,
-    () => (blockId === undefined ? undefined : roots?.get(blockId)),
-    () => (blockId === undefined ? undefined : roots?.get(blockId)),
+  const read = useCallback(
+    () => (blockId === undefined ? undefined : roots?.get(parentId, blockId)),
+    [parentId, roots, blockId],
   );
-  if (parentId !== null && blockId !== undefined) {
-    placement =
-      siblings && index >= 0
-        ? {
-            blockId,
-            parentId,
-            previousId: siblings[index - 1] ?? null,
-            nextId: siblings[index + 1] ?? null,
-          }
-        : undefined;
-  }
-  return placement;
+  return useSyncExternalStore(subscribe, read, read);
 }

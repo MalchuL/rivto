@@ -1,7 +1,8 @@
-import { BlockEditor, type BlockWrapperProps } from "@chulane/rivto-page";
+import type { BlockWrapperProps } from "@chulane/rivto-page";
 import { useLayoutEffect } from "react";
-import { useEditorRoot, useRootBlockIds } from "../../hooks";
+import { useRootBlockIds } from "../../hooks";
 import { useReactPanelContext } from "../../hooks/editor/use-react-panel-context";
+import { PageSurfaceContent } from "../../surfaces/page/page-surface";
 import { SideBlockCard } from "./side-block-card";
 
 /**
@@ -14,20 +15,11 @@ import { SideBlockCard } from "./side-block-card";
  */
 export function SideBlockContent() {
   const { reactPanel: panel } = useReactPanelContext();
-  const { ref } = useEditorRoot();
   useLayoutEffect(
     () => panel.page.wrappers.register({ component: SideBlockPageCard, priority: 100 }),
     [panel],
   );
-  return (
-    <BlockEditor
-      editor={panel.page}
-      emptyDropParentId={panel.rootBlockId ?? null}
-      ref={ref}
-      data-rivto-surface="block"
-      className="rivto-side-block-content"
-    />
-  );
+  return <PageSurfaceContent className="rivto-side-block-content" />;
 }
 
 /**

@@ -3,6 +3,7 @@ import { ModeManager } from "@chulane/rivto";
 import { BroadcastChannelProvider, WebRTCProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
 import { DocumentStorage, type DocumentModel } from "@chulane/document-model";
 import {
+  createEditableSideBlock,
   createReactEditor,
   edgelessPreset,
   EditorStorage,
@@ -10,7 +11,9 @@ import {
   EditorPanel,
   EMBEDDING_BLOCK_TYPE,
   embeddingExtension,
+  getSideBlockPage,
   pageDragExtension,
+  prepareSideBlockPage,
   standardPreset,
   type ReactEditorApi,
   type EditorAcquisition,
@@ -25,6 +28,7 @@ interface Pane {
   id: string;
   instanceId: string;
   readonly reactEditor: ReactEditorApi;
+  readonly pageRootId?: string;
   /**
    * Releases the pane's editor and document resources asynchronously.
    */
@@ -122,10 +126,21 @@ export function DocumentsDemo() {
         await acquisition.release();
         return;
       }
+      let page: ReturnType<typeof getSideBlockPage>;
+      try {
+        page = params.has("sideBlocks")
+          ? (getSideBlockPage(acquisition.editor.getDocument()) ??
+            prepareSideBlockPage(acquisition.editor))
+          : undefined;
+      } catch (failure) {
+        await acquisition.release();
+        throw failure;
+      }
       const pane: Pane = {
         id,
         instanceId: crypto.randomUUID(),
         reactEditor: acquisition.editor,
+        pageRootId: page?.pageRootId,
         mode: new ModeManager(),
         release: acquisition.release,
       };
@@ -203,7 +218,17 @@ export function DocumentsDemo() {
         setError(String(failure));
       }
     });
-    const inspection = { storage, registry, panes: livePanes, open, editor, database, channels };
+    const inspection = {
+      storage,
+      registry,
+      panes: livePanes,
+      open,
+      editor,
+      database,
+      channels,
+      getSideBlockPage,
+      createEditableSideBlock,
+    };
     (window as unknown as { __rivtoDocuments?: typeof inspection }).__rivtoDocuments = inspection;
     return () => {
       active = false;
@@ -299,6 +324,7 @@ export function DocumentsDemo() {
                 <EditorPanel
                   mode={pane.mode}
                   editor={pane.reactEditor}
+                  rootBlockId={pane.pageRootId}
                   active={!tabs || activeTab === pane.instanceId}
                   onReady={() => {
                     const seed = runtime.seeded.get(pane.id);

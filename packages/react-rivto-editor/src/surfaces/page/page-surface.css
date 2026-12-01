@@ -8,6 +8,7 @@
  * by writing pages and block cards inside the canvas.
  */
 .page-surface,
+[data-rivto-surface="block"],
 .edgeless-viewport {
   /* Unstyled blocks reveal their containing surface without obscuring descendants. */
   --rivto-block-default-background: transparent;
@@ -45,8 +46,9 @@
   overflow-x: clip;
 }
 
-/* Page owns the subtree shell; the host supplies its established selection colors. */
-:is(.page-surface, .edgeless-viewport) .rivto-block[data-block-selected="true"] {
+/* Block surfaces own their subtree shells; the host supplies established selection colors. */
+:is(.page-surface, [data-rivto-surface="block"], .edgeless-viewport)
+  .rivto-block[data-block-selected="true"] {
   --rivto-block-selection: var(--rivto-block-selection-outline);
   border-radius: var(--rivto-radius);
   outline-width: 1px;

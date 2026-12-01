@@ -1,26 +1,3 @@
-.rivto-side-block-content {
-  /* Host controls occupy perimeter slots; ordinary content needs no empty start gutter. */
-  --rivto-block-start-width: 0px;
-  --rivto-block-padding: 2px 8px;
-  --rivto-block-gap: 4px;
-  /* Drop calculation: sets depth-band spacing for parent and sibling placements.
-   * Highlight: positions each depth's insertion line; also indents child blocks. */
-  --rivto-block-indent: 24px;
-  /* Drop calculation: none. Highlight: insets the start of horizontal insertion lines. */
-  --rivto-block-drop-line-inset: 12px;
-  /* Drop calculation: adds pointer distance before a gap selects a child, expanding
-   * the sibling band. Set to 0 to select a child at --rivto-block-indent from the
-   * drop region's start; positive values are added to that distance. Highlight: none;
-   * the child line stays at its indentation level. Setting this to the same value
-   * as --rivto-block-drop-line-inset aligns the child-placement threshold with the
-   * start of the child insertion line when the gap offers child placement. */
-  --rivto-block-drop-child-offset: 12px;
-  /* --rivto-drop-target-size defaults to 12px when omitted. Drop calculation:
-   * sets edge target thickness, bounded by the block's size and content area.
-   * Highlight: none; line thickness uses --rivto-drop-indicator-thickness. */
-  --rivto-drop-target-size: 12px;
-}
-
 .rivto-side-blocks {
   position: relative;
   display: grid;
@@ -30,11 +7,8 @@
 
 .rivto-side-blocks-content {
   min-width: 0;
-}
-
-.rivto-side-block-content {
-  /* Compact shared container spacing keeps nested controls usable in side cards. */
-  --rivto-container-padding: var(--rivto-slot-gap, 4px);
+  /* Contain Page's z-indexed content below later full-width side blocks. */
+  isolation: isolate;
 }
 
 .rivto-side-block-content [data-block-selection-anchor]:empty:not([data-block-content]) {
@@ -52,26 +26,64 @@
 }
 
 .rivto-side-block {
+  --rivto-side-block-offset: var(--rivto-side-block-gap, 16px);
+
   position: absolute;
   inset-inline-end: 0;
-  width: var(--rivto-side-block-width, min(280px, 35vw));
+  width: var(
+    --rivto-side-block-resize-width,
+    var(--rivto-side-block-preferred-width, var(--rivto-side-block-width, min(280px, 35vw)))
+  );
+  max-width: var(--rivto-side-block-max-width, none);
   box-sizing: border-box;
-  z-index: 2;
+  z-index: 0;
 }
 
 .rivto-side-block[data-side-block-placement="left"] {
   inset-inline: auto;
-  right: calc(100% + var(--rivto-side-block-gap, 16px));
+  right: calc(100% + var(--rivto-side-block-offset));
 }
 
 .rivto-side-block[data-side-block-placement="right"] {
   inset-inline: auto;
-  left: calc(100% + var(--rivto-side-block-gap, 16px));
+  left: calc(100% + var(--rivto-side-block-offset));
 }
 
 .rivto-side-block[data-side-block-placement="full"] {
   inset-inline-start: 0;
   width: 100%;
+  max-width: none;
+}
+
+.rivto-side-block-resize {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  bottom: 8px;
+  width: 8px;
+  border-radius: 4px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.rivto-side-block-resize[data-side-block-resize="left"] {
+  left: -4px;
+}
+
+.rivto-side-block-resize[data-side-block-resize="right"] {
+  right: -4px;
+}
+
+.rivto-side-block-resize:hover,
+.rivto-side-block-resize[data-resizing="true"] {
+  background: color-mix(in srgb, var(--rivto-block-selection, #4868d8) 35%, transparent);
+}
+
+.rivto-side-block-resize:focus-visible {
+  outline: 2px solid var(--rivto-block-selection, #4868d8);
+  outline-offset: -2px;
 }
 
 .rivto-side-block-connector {

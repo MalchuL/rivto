@@ -3,26 +3,24 @@ import {
   commentsExtension,
   createCommentSideBlockRenderer,
   createCommentThread,
-  createSideBlock,
+  createEditableSideBlock,
+  getSideBlockPage,
   ContainerBlockBehavior,
-  BlockColorPalette,
-  BLOCK_BACKGROUND_COLORS,
   editorControlProps,
   SideBlockEditor,
   SideBlockContent,
   sideBlocksExtension,
   useReactPanel,
   useBlockSelectionAnchor,
-  useBlockNode,
   useRootBlockIds,
   type ReactEditorExtension,
   type ReactEditorApi,
   type SideBlockRendererProps,
 } from "@chulane/rivto-react";
-import type { BlockInput } from "@chulane/document-model";
-import type { DocumentEditorAPI } from "@chulane/rivto";
+import { BlockColorPalette, BLOCK_BACKGROUND_COLORS } from "./block-color-palette";
+import type { BlockInput, BlockNode } from "@chulane/document-model";
 import { Plus, Trash2, Settings2 } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useCallback, useMemo, useSyncExternalStore, type CSSProperties } from "react";
 import {
   Popover,
   PopoverContent,
@@ -108,6 +106,26 @@ function SideNote({ block, remove }: SideBlockRendererProps) {
   return <SideNoteView rootBlockId={parsed.data.rootBlockId} remove={remove} />;
 }
 
+/**
+ * Resolves a renderer reference only while side storage still owns its note.
+ *
+ * @param document - Document containing topology and the referenced block.
+ * @param rootBlockId - Candidate note-container identity from side-block data.
+ * @returns The stable note node, or undefined outside the demo side storage.
+ */
+function getStoredSideNoteContainer(
+  document: Parameters<typeof getSideBlockPage>[0],
+  rootBlockId: string,
+): BlockNode | undefined {
+  const topology = getSideBlockPage(document);
+  const block = document.blocks.getBlockNode(rootBlockId);
+  return topology &&
+    document.blocks.getParentId(rootBlockId) === topology.storageRootId &&
+    block?.type === SIDE_NOTE_CONTAINER_TYPE
+    ? block
+    : undefined;
+}
+
 /** Properties for a note bound to its persisted document container. */
 interface SideNoteViewProps {
   /** Document-owned root containing the editable blocks. */
@@ -126,8 +144,10 @@ interface SideNoteViewProps {
  */
 function SideNoteView({ rootBlockId, remove }: SideNoteViewProps) {
   const panel = useReactPanel();
-  const { block } = useBlockNode<SideNoteAppearance>(rootBlockId);
-  const appearance = appearanceSchema.parse(block?.props ?? {});
+  const appearance = useSideNoteAppearance(rootBlockId);
+  if (!appearance) {
+    return <div role="alert">Invalid side note data</div>;
+  }
   const style: SideNoteStyle = {
     "--side-note-fill": resolveSideNoteColor(appearance.fill, "var(--rivto-background)"),
     "--side-note-border": resolveSideNoteColor(appearance.borderColor, "var(--rivto-border)"),
@@ -173,6 +193,9 @@ function SideNoteView({ rootBlockId, remove }: SideNoteViewProps) {
             aria-label="Delete note"
             title="Delete note"
             onClick={() => {
+              if (!getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)) {
+                return;
+              }
               panel.batchUpdates(() => {
                 panel.editor.blocks.removeBlock(rootBlockId);
                 return remove();
@@ -191,6 +214,41 @@ function SideNoteView({ rootBlockId, remove }: SideNoteViewProps) {
 }
 
 /**
+ * Subscribes to note appearance through the owning editor rather than the outer page panel.
+ *
+ * The outer panel intentionally excludes storage blocks. Every snapshot revalidates
+ * the storage parent before exposing properties, so moved or replaced references
+ * unmount their controls instead of mutating another page subtree.
+ *
+ * @param rootBlockId - Candidate note container already validated by its renderer.
+ * @returns Current validated appearance, or undefined when the reference becomes stale.
+ */
+function useSideNoteAppearance(rootBlockId: string): SideNoteAppearance | undefined {
+  const panel = useReactPanel();
+  const document = panel.editor.getDocument();
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const releaseNode = document.blocks.subscribeBlockNode(rootBlockId, listener);
+      const releaseStructure = document.blocks.subscribeStructure(listener);
+      return () => {
+        releaseStructure();
+        releaseNode();
+      };
+    },
+    [document, rootBlockId],
+  );
+  const getSnapshot = useCallback(
+    () => getStoredSideNoteContainer(document, rootBlockId),
+    [document, rootBlockId],
+  );
+  const block = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useMemo(() => {
+    const parsed = appearanceSchema.safeParse(block?.props ?? {});
+    return block && parsed.success ? parsed.data : undefined;
+  }, [block]);
+}
+
+/**
  * Provides an add-block control while the note has no blocks.
  *
  * @returns An add control bound to an empty note, or null when blocks exist.
@@ -198,16 +256,24 @@ function SideNoteView({ rootBlockId, remove }: SideNoteViewProps) {
 function SideNoteActions() {
   const panel = useReactPanel();
   const roots = useRootBlockIds();
-  if (roots.length) {
+  const rootBlockId = panel.rootBlockId;
+  if (
+    roots.length ||
+    !rootBlockId ||
+    !getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)
+  ) {
     return null;
   }
   return (
     <div className="demo-side-note-actions">
       <button
         type="button"
-        onClick={() =>
-          panel.blocks.insertBlock(panel.editor.defaultWritingBlockFactory.createEmptyBlock())
-        }
+        onClick={() => {
+          if (!getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)) {
+            return;
+          }
+          panel.blocks.insertBlock(panel.editor.defaultWritingBlockFactory.createEmptyBlock());
+        }}
       >
         <Plus size={14} aria-hidden="true" /> Add block
       </button>
@@ -240,8 +306,12 @@ function SideNoteSettings({ rootBlockId, appearance }: SideNoteSettingsProps) {
    * @param patch - Validated appearance fields to update.
    * @returns The updated container node.
    */
-  const update = (patch: Partial<SideNoteAppearance>) =>
-    panel.editor.blocks.updateBlock(rootBlockId, { props: patch });
+  const update = (patch: Partial<SideNoteAppearance>) => {
+    if (!getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)) {
+      throw new Error("Side note container is outside side-block storage");
+    }
+    return panel.editor.blocks.updateBlock(rootBlockId, { props: patch });
+  };
   return (
     <div className="demo-side-note-settings">
       <div className="demo-side-note-settings-heading">
@@ -309,14 +379,15 @@ function SideNoteSettings({ rootBlockId, appearance }: SideNoteSettingsProps) {
   );
 }
 
+/** Editor contract already required by general editable side-block creation. */
+type EditableSideBlockEditor = Parameters<typeof createEditableSideBlock>[0];
 /** Operations used to create the note association and its document subtree. */
-interface SideBlockDemoEditor extends Pick<
-  ReactEditorApi,
-  "defaultWritingBlockFactory" | "history" | "getDocument"
-> {
-  /** Creates a document subtree and reads page roots. */
-  readonly blocks: Pick<DocumentEditorAPI["blocks"], "getRootIds" | "insertBlock">;
-}
+type SideBlockDemoEditor = Omit<EditableSideBlockEditor, "blocks"> &
+  Pick<ReactEditorApi, "defaultWritingBlockFactory"> & {
+    /** Combines editable creation with the page-child read used by demo seeding. */
+    readonly blocks: EditableSideBlockEditor["blocks"] &
+      Pick<ReactEditorApi["blocks"], "getChildIds">;
+  };
 
 /**
  * Creates a note association and its independent document subtree together.
@@ -335,23 +406,46 @@ function createSideNote(
   spacing: "flow" | "reserve",
   content?: string,
 ): void {
-  editor.history.batchUpdates(() => {
-    const input = editor.defaultWritingBlockFactory.createEmptyBlock();
-    const root = editor.blocks.insertBlock(
-      {
-        type: SIDE_NOTE_CONTAINER_TYPE,
-        children: [{ ...input, content: content ?? input.content }],
-      },
-      { parentId: null, additional: true },
-    );
-    createSideBlock(editor.getDocument(), {
-      anchorId,
-      type: "note",
-      data: { rootBlockId: root.id },
-      placement,
-      spacing,
-    });
+  const input = editor.defaultWritingBlockFactory.createEmptyBlock();
+  createEditableSideBlock(editor, {
+    anchorId,
+    type: "note",
+    placement,
+    spacing,
+    container: {
+      type: SIDE_NOTE_CONTAINER_TYPE,
+      children: [{ ...input, content: content ?? input.content }],
+    },
   });
+}
+
+/** Panel identity needed to distinguish the prepared page from nested occurrences. */
+interface SideBlockPagePanel {
+  /** Hidden root selected by the current panel, when scoped. */
+  readonly rootBlockId?: string;
+  /** Editor whose document owns the side-block topology. */
+  readonly editor: {
+    /**
+     * Returns topology capabilities borrowed from the panel's fixed document.
+     *
+     * @returns Document reads needed to validate the prepared roots.
+     */
+    getDocument(): Parameters<typeof getSideBlockPage>[0];
+  };
+}
+
+/**
+ * Reports whether extension creation menus belong to the current page occurrence.
+ *
+ * Prepared documents use their explicit page root. Unprepared documents retain
+ * the original unscoped top-level behavior used by lightweight side renderers.
+ *
+ * @param panel - Current panel and its fixed document editor.
+ * @returns Whether side-block creation UI may appear in this occurrence.
+ */
+function isSideBlockPagePanel(panel: SideBlockPagePanel): boolean {
+  const topology = getSideBlockPage(panel.editor.getDocument());
+  return topology ? panel.rootBlockId === topology.pageRootId : panel.rootBlockId === undefined;
 }
 
 /**
@@ -363,6 +457,8 @@ function createSideNote(
 export function demoSideBlockExtensions(includeComments: boolean): ReactEditorExtension[] {
   return [
     sideBlocksExtension({
+      defaultWidth: 220,
+      layout: { right: { offset: 24 } },
       renderers: {
         [COMMENT_SIDE_BLOCK_TYPE]: createCommentSideBlockRenderer({
           author: { id: "demo-user", name: "Demo User" },
@@ -399,7 +495,7 @@ function demoCommentMenu(): ReactEditorExtension {
          */
         isAvailable: ({ reactPanel, blockId }) =>
           reactPanel.getSurfaceType() === "block" &&
-          !reactPanel.blocks.includeRoot &&
+          isSideBlockPagePanel(reactPanel) &&
           reactPanel.editor.getDocument().blocks.hasBlock(blockId),
         /**
          * Creates a right-side comment that reserves space for its thread.
@@ -438,7 +534,7 @@ function demoSideNoteCommands(): ReactEditorExtension {
         title: "Side note (flow)",
         group: "Actions",
         isAvailable: ({ reactPanel, blockId }) =>
-          !reactPanel.blocks.includeRoot &&
+          isSideBlockPagePanel(reactPanel) &&
           reactPanel.editor.getDocument().blocks.hasBlock(blockId),
         execute: ({ reactPanel, blockId }) => {
           createSideNote(reactPanel.editor, blockId, "right", "flow");
@@ -449,7 +545,7 @@ function demoSideNoteCommands(): ReactEditorExtension {
         title: "Full-width note",
         group: "Actions",
         isAvailable: ({ reactPanel, blockId }) =>
-          !reactPanel.blocks.includeRoot &&
+          isSideBlockPagePanel(reactPanel) &&
           reactPanel.editor.getDocument().blocks.hasBlock(blockId),
         execute: ({ reactPanel, blockId }) => {
           createSideNote(reactPanel.editor, blockId, "full", "reserve");
@@ -468,7 +564,7 @@ function demoSideNoteCommands(): ReactEditorExtension {
            */
           isAvailable: ({ reactPanel, blockId }) =>
             reactPanel.getSurfaceType() === "block" &&
-            !reactPanel.blocks.includeRoot &&
+            isSideBlockPagePanel(reactPanel) &&
             reactPanel.editor.getDocument().blocks.hasBlock(blockId),
           /**
            * Creates an editable note beside the clicked block.
@@ -495,7 +591,7 @@ function demoSideNoteCommands(): ReactEditorExtension {
          */
         isAvailable: ({ reactPanel, blockId }) =>
           reactPanel.getSurfaceType() === "block" &&
-          !reactPanel.blocks.includeRoot &&
+          isSideBlockPagePanel(reactPanel) &&
           reactPanel.editor.getDocument().blocks.hasBlock(blockId),
       });
       return () => {
@@ -516,7 +612,11 @@ function demoSideNoteCommands(): ReactEditorExtension {
  * @returns Creates the example records when a root block exists.
  */
 export function seedDemoSideBlocks(editor: SideBlockDemoEditor): void {
-  const anchorId = editor.blocks.getRootIds()[0];
+  const topology = getSideBlockPage(editor.getDocument());
+  if (!topology) {
+    throw new Error("Prepare the side-block page before seeding demo side blocks");
+  }
+  const anchorId = editor.blocks.getChildIds(topology.pageRootId)[0];
   if (!anchorId) {
     return;
   }

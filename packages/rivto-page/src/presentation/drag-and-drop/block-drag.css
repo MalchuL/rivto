@@ -17,7 +17,9 @@
   opacity: 0.45;
 }
 .rivto-block-drag-preview {
-  @apply page:fixed page:top-0 page:left-0 page:pointer-events-none page:rounded-md page:border page:border-border page:bg-background page:text-foreground page:shadow-lg;
+  @apply page:fixed page:pointer-events-none page:rounded-md page:border page:border-border page:bg-background page:text-foreground page:shadow-lg;
+  inset: 0 auto auto 0;
+  margin: 0;
   z-index: 2147483647;
   box-sizing: border-box;
   max-height: 220px;
