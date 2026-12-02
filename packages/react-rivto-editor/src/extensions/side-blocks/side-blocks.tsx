@@ -1,5 +1,7 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -45,6 +47,11 @@ export type {
   SideBlockConnectorMode,
   SideBlockLayoutOptions,
 } from "./side-block-layout";
+
+/** Host override for the connector mode inside the current React subtree. */
+export const SideBlockConnectorModeContext = createContext<SideBlockConnectorMode | undefined>(
+  undefined,
+);
 
 /**
  * Leaves extension-owned topology containers contentless when rendered directly.
@@ -232,6 +239,12 @@ function SideBlocksView({
   children,
 }: SideBlocksViewProps) {
   const panel = useReactPanel();
+  const connectorMode = useContext(SideBlockConnectorModeContext);
+  const layout = useMemo(
+    () =>
+      connectorMode === undefined ? layoutOptions : { ...layoutOptions, connectors: connectorMode },
+    [connectorMode, layoutOptions],
+  );
   const { element: root } = useEditorRoot();
   const document = panel.editor.getDocument();
   const sideBlocks = useSideBlocks(document);
@@ -254,7 +267,7 @@ function SideBlocksView({
   const [positions, setPositions] = useState<Record<string, SideBlockPosition>>(() =>
     Object.create(null),
   );
-  useSideBlockLayout(boundary.current, root, blockLayout, layoutOptions, setPositions);
+  useSideBlockLayout(boundary.current, root, blockLayout, layout, setPositions);
 
   return (
     <div
@@ -273,9 +286,7 @@ function SideBlocksView({
             component={renderers[block.type]!}
             document={document}
             defaultWidth={defaultWidth}
-            offset={
-              block.placement === "full" ? undefined : layoutOptions?.[block.placement]?.offset
-            }
+            offset={block.placement === "full" ? undefined : layout?.[block.placement]?.offset}
           />
         ))}
       </div>

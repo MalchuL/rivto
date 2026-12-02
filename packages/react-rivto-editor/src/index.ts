@@ -59,7 +59,10 @@ export {
 } from "./extensions/built-ins/separator/separator-block";
 export { bulletThreadingExtension } from "./extensions/bullet-threading/bullet-threading";
 export { nestingLinesExtension } from "./extensions/nesting-lines/nesting-lines";
-export { sideBlocksExtension } from "./extensions/side-blocks/side-blocks";
+export {
+  SideBlockConnectorModeContext,
+  sideBlocksExtension,
+} from "./extensions/side-blocks/side-blocks";
 export { SideBlockCard } from "./extensions/side-blocks/side-block-card";
 export { SideBlockContent } from "./extensions/side-blocks/side-block-content";
 export { SideBlockEditor } from "./extensions/side-blocks/side-block-editor";
@@ -280,6 +283,10 @@ export {
 
 export { EdgelessSurface } from "./surfaces/edgeless/edgeless-surface";
 export { PageSurface } from "./surfaces/page/page-surface";
+export {
+  PageAddBlockButton,
+  type PageAddBlockButtonProps,
+} from "./surfaces/page/page-add-block-button";
 export { SurfaceContext } from "./surfaces/surface";
 
 export * from "./editor/editor-storage";

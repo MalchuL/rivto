@@ -58,7 +58,7 @@ interface SideBlockDocumentsDemo {
  * @returns Resolves after the insertion gesture is sent.
  */
 async function addSideBlock(page: Page, side: Locator): Promise<void> {
-  const add = side.getByRole("button", { name: "Add block" });
+  const add = side.getByRole("button", { name: /Press to add a block/ });
   if (await add.count()) {
     await add.click();
     return;
@@ -365,7 +365,7 @@ test("styles a side note and restores its empty state and deleted container", as
   await page.goto("/");
   const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
   const note = side.locator("[data-side-note]");
-  await expect(side.getByRole("button", { name: "Add block" })).toHaveCount(0);
+  await expect(side.getByRole("button", { name: /Press to add a block/ })).toHaveCount(0);
   await expect(side.getByRole("button", { name: "Delete block" })).toHaveCount(0);
   await note.hover();
   await side.getByRole("button", { name: "Side note settings" }).click();
@@ -479,7 +479,7 @@ test("styles a side note and restores its empty state and deleted container", as
   await expect(side.locator("[data-side-block-card]")).toHaveCount(0);
   await addSideBlock(page, side);
   await expect(side.getByRole("textbox", { name: "Markdown block content" })).toHaveCount(1);
-  await expect(side.getByRole("button", { name: "Add block" })).toHaveCount(0);
+  await expect(side.getByRole("button", { name: /Press to add a block/ })).toHaveCount(0);
   await note.hover();
   await side.getByRole("button", { name: "Delete note" }).click();
   await expect(side).toHaveCount(0);
@@ -561,6 +561,104 @@ test("stores each side note in its own document container", async ({ page }) => 
     expect(root.parentId).not.toBe(root.pageRootId);
   }
 });
+
+/**
+ * Drags a card into the note's free space and checks its receiving feedback before release.
+ *
+ * @param page - Browser receiving the pointer gesture.
+ * @param handle - Source card's drag handle.
+ * @param note - Receiving note, including its frame and empty-state control.
+ * @param placement - Free space above or below the cards, or the empty Add block control.
+ * @returns Resolves after releasing the drag over the verified destination.
+ */
+async function dropInSideNoteSpace(
+  page: Page,
+  handle: Locator,
+  note: Locator,
+  placement: "first" | "last" | "empty",
+): Promise<void> {
+  await handle.hover();
+  const from = (await handle.boundingBox())!;
+  const zone =
+    placement === "empty" ? note.getByRole("button", { name: /Press to add a block/ }) : note;
+  const box = (await zone.boundingBox())!;
+  let y = box.y + box.height / 2;
+  if (placement === "first") {
+    y = box.y + 3;
+  } else if (placement === "last") {
+    y = box.y + box.height - 3;
+  }
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, y, { steps: 12 });
+  if (placement === "empty") {
+    await expect(
+      note.locator('[data-rivto-block-editor][data-block-drop-active="true"]'),
+    ).toBeVisible();
+  } else {
+    const line = note.locator(".rivto-block-drop-line:visible");
+    await expect(line).toHaveCount(1);
+    const cards = note.locator("[data-side-block-card] > [data-block-id]");
+    const bounds = (await (placement === "first" ? cards.first() : cards.last()).boundingBox())!;
+    const edge = placement === "first" ? bounds.y : bounds.y + bounds.height;
+    const indicator = (await line.boundingBox())!;
+    expect(Math.abs(indicator.y + indicator.height / 2 - edge)).toBeLessThan(2);
+  }
+  await page.mouse.up();
+}
+
+for (const placement of ["first", "last", "empty"] as const) {
+  test(`drops into the ${placement} position of a side note from its open space`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/");
+    const today = page.locator('[data-journal-document="today"]');
+    const source = today
+      .locator('[data-side-block-placement="right"] [data-side-block-card]')
+      .first();
+    const note = today.locator('[data-side-block-placement="left"] [data-side-note]').first();
+    const cards = note.locator("[data-side-block-card] > [data-block-id]");
+    await expect(cards).toHaveCount(1);
+    const parentId = await cards
+      .first()
+      .evaluate((el) =>
+        window.__rivtoDemo.editor.blocks.getParentId(el.getAttribute("data-block-id")!)!,
+      );
+    if (placement === "empty") {
+      await deleteSideCard(page, note.locator("[data-side-block-card]").first());
+    } else {
+      await addSideBlock(page, note);
+    }
+    await expect(cards).toHaveCount(placement === "empty" ? 0 : 2);
+    if (placement === "last") {
+      // The note can have more available space than its usual padding.
+      await note.evaluate((element) => {
+        element.style.minHeight = `${element.getBoundingClientRect().height + 60}px`;
+      });
+      await waitTwoFrames(page);
+    }
+    const original = await cards.evaluateAll((els) =>
+      els.map((el) => el.getAttribute("data-block-id")!),
+    );
+    const sourceId = (await source
+      .locator(":scope > [data-block-id]")
+      .getAttribute("data-block-id"))!;
+    const handle = source.locator(".block-handle").first();
+    await dropInSideNoteSpace(page, handle, note, placement);
+    const children = () =>
+      page.evaluate((id) => window.__rivtoDemo.editor.blocks.getChildIds(id), parentId);
+    await expect
+      .poll(children)
+      .toEqual(placement === "first" ? [sourceId, ...original] : [...original, sourceId]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(children).toEqual(original);
+    await expect(source.locator(":scope > [data-block-id]")).toHaveAttribute(
+      "data-block-id",
+      sourceId,
+    );
+  });
+}
 
 test("drags side cards into a different order and undoes the move", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -2914,6 +3012,100 @@ test("keeps side content attached when its anchor moves", async ({ page }) => {
     .toBeLessThan(2);
   await page.setViewportSize({ width: 1000, height: 700 });
   await expectAligned(anchor, note);
+});
+
+test("switches side-block wires in place without losing edits or undo", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const today = page.locator('[data-journal-document="today"]');
+  const side = today.locator('[data-side-block-placement="left"]').first();
+  await addSideBlock(page, side);
+  const cards = side.locator("[data-side-block-card]");
+  await expect(cards).toHaveCount(2);
+  const edited = cards.nth(1).getByRole("textbox", { name: "Markdown block content" });
+  await edited.fill("Wire mode edit");
+  const retainedInput = await edited.elementHandle();
+  const identity = await page.evaluateHandle(() => {
+    const demo = (window as unknown as SideBlockDemoWindow).__rivtoDemo;
+    return {
+      document: demo.editor.getDocument(),
+      editor: demo.reactEditor,
+      panel: demo.reactEditor.panels.getDefault(),
+    };
+  });
+  const select = today.getByRole("combobox", { name: "Side block wires" });
+  const path = side.locator("[data-side-block-connector] path");
+  /**
+   * Reads every connector start in viewport coordinates.
+   *
+   * @returns Current path starts in rendered order.
+   */
+  const readStarts = () =>
+    path.evaluate((element: SVGPathElement) => {
+      const matrix = element.getScreenCTM()!;
+      return [...(element.getAttribute("d") ?? "").matchAll(/M ([\d.-]+) ([\d.-]+)/g)].map(
+        (match) => {
+          const x = Number(match[1]);
+          const y = Number(match[2]);
+          return {
+            x: x * matrix.a + y * matrix.c + matrix.e,
+            y: x * matrix.b + y * matrix.d + matrix.f,
+          };
+        },
+      );
+    });
+  /**
+   * Compares current starts with expected viewport points at pixel precision.
+   *
+   * @param expected - Ordered viewport endpoints for the selected mode.
+   * @returns Connector count and rounded distances from the expected points.
+   */
+  const distancesFrom = async (expected: readonly { readonly x: number; readonly y: number }[]) => {
+    const starts = await readStarts();
+    return {
+      count: starts.length,
+      distances: starts.map((start, index) => {
+        const target = expected[index];
+        return target ? Math.round(Math.hypot(start.x - target.x, start.y - target.y)) : Infinity;
+      }),
+    };
+  };
+  const boxes = await cards.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().toJSON()),
+  );
+  const firstStart = { x: boxes[0]!.right, y: (boxes[0]!.top + boxes[0]!.bottom) / 2 };
+  const secondStart = { x: boxes[1]!.right, y: (boxes[1]!.top + boxes[1]!.bottom) / 2 };
+  const centerStart = { x: boxes[0]!.right, y: (boxes[0]!.top + boxes[1]!.bottom) / 2 };
+  await expect(select).toHaveValue("first");
+  await expect.poll(() => distancesFrom([firstStart])).toEqual({ count: 1, distances: [0] });
+  await select.selectOption("all");
+  await expect
+    .poll(() => distancesFrom([firstStart, secondStart]))
+    .toEqual({
+      count: 2,
+      distances: [0, 0],
+    });
+  await select.selectOption("none");
+  await expect(path).toHaveCount(0);
+  await select.selectOption("center");
+  await expect.poll(() => distancesFrom([centerStart])).toEqual({ count: 1, distances: [0] });
+  await select.selectOption("first");
+  await expect.poll(() => distancesFrom([firstStart])).toEqual({ count: 1, distances: [0] });
+  await expect(edited).toHaveText("Wire mode edit");
+  expect(
+    await identity.evaluate((before) => {
+      const demo = (window as unknown as SideBlockDemoWindow).__rivtoDemo;
+      return (
+        before.document === demo.editor.getDocument() &&
+        before.editor === demo.reactEditor &&
+        before.panel === demo.reactEditor.panels.getDefault()
+      );
+    }),
+  ).toBe(true);
+  expect(await retainedInput?.evaluate((input) => input.isConnected)).toBe(true);
+  await edited.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(edited).toHaveText("");
 });
 
 test("connects the first side card by default and follows its replacement", async ({ page }) => {

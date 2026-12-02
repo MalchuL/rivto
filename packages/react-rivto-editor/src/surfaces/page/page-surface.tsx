@@ -1,5 +1,5 @@
 import { BlockEditor, BlockEditorEnd, type BlockVirtualizationOptions } from "@chulane/rivto-page";
-import type { HTMLAttributes } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { SurfaceBoundary } from "../surface";
 import { useReactPanelContext } from "../../hooks/editor/use-react-panel-context";
 import { ESTIMATED_ROOT_HEIGHT } from "./page-virtualization-context";
@@ -44,14 +44,16 @@ interface PageSurfaceContentProps extends Pick<
   readonly "data-rivto-page-editor-root"?: true;
   /** Whether registered Page extensions receive the trailing-control slot. */
   readonly pageEndSlot?: true;
+  /** Host controls rendered inside the registered drop surface while the root list is empty. */
+  readonly emptyContent?: ReactNode;
 }
 
 /**
  * Attaches the panel-owned Page controller and its ending slot to one DOM root.
  *
- * Root IDs only decide whether the host's windowing threshold is reached. Page
- * independently observes the addressed model, so unmounted selection stays in
- * the panel. Native root attributes continue to identify this exact occurrence
+ * Root IDs identify the empty state, final root, and whether the host's windowing
+ * threshold is reached. Page independently observes the addressed model, so
+ * unmounted selection stays in the panel. Native root attributes identify this occurrence
  * for cross-journal navigation and host event routing.
  *
  * @param props - Native root attributes and optional trailing Page controls.
@@ -60,10 +62,12 @@ interface PageSurfaceContentProps extends Pick<
  * @param props.aria-label - Accessible name retained by the panel root.
  * @param props.data-rivto-page-editor-root - Optional cross-journal navigation marker.
  * @param props.pageEndSlot - Whether the occurrence exposes the Page ending slot.
+ * @param props.emptyContent - Optional content for the panel's empty drop area.
  * @returns One registered editor landmark containing the Page forest and optional ending slot.
  * @throws Propagates controller lifecycle, model reads and renderer failures.
  */
-export function PageSurfaceContent({ pageEndSlot, ...rootAttributes }: PageSurfaceContentProps) {
+export function PageSurfaceContent(props: PageSurfaceContentProps) {
+  const { pageEndSlot, emptyContent, ...rootAttributes } = props;
   const rootIds = useRootBlockIds();
   const { reactPanel } = useReactPanelContext();
   const { rootBlockId } = reactPanel;
@@ -97,6 +101,7 @@ export function PageSurfaceContent({ pageEndSlot, ...rootAttributes }: PageSurfa
       data-rivto-surface="block"
       data-empty={rootIds.length ? undefined : "true"}
     >
+      {rootIds.length === 0 && emptyContent}
       {/* PAGE_END_SLOT_ATTRIBUTE in constants.ts marks the TrailingBlock portal target.
        * Used to add "Add block" buttons at the end of the page.
        */}

@@ -8,7 +8,7 @@
  * @module
  */
 import { createCaretSelection } from "@chulane/rivto";
-import type { ReactPanelApi } from "../../panels/types";
+import type { PanelSelectionApi } from "../../managers/selection/api";
 import { focusBlock } from "../../dom/block-dom";
 
 /**
@@ -21,7 +21,9 @@ import { focusBlock } from "../../dom/block-dom";
  * @returns Nothing; focus is scheduled asynchronously.
  */
 export function focusCaret(
-  reactPanel: ReactPanelApi,
+  reactPanel: {
+    readonly selection: Pick<PanelSelectionApi, "set" | "scheduleIfSelectionUnchanged">;
+  },
   root: HTMLElement,
   blockId: string,
   offset: number,
@@ -43,7 +45,7 @@ export function focusCaret(
  * @returns Nothing; focus is scheduled asynchronously.
  */
 export function scheduleBlockFocus(
-  reactPanel: ReactPanelApi,
+  reactPanel: { readonly selection: Pick<PanelSelectionApi, "scheduleIfSelectionUnchanged"> },
   root: HTMLElement,
   blockId: string,
   offset: number,

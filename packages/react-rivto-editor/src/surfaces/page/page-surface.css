@@ -34,6 +34,21 @@
   --rivto-drop-target-size: 9px;
 }
 
+/* Keep an empty Page reachable for drops, even without host controls or padding.
+   The host's own minimum height takes precedence. */
+:where([data-rivto-surface="block"][data-empty="true"]) {
+  min-block-size: var(--rivto-default-block-height, 24px);
+}
+
+[data-page-add-drop-zone] {
+  border: 1px dashed color-mix(in srgb, var(--rivto-accent) 45%, var(--rivto-border));
+}
+
+[data-rivto-surface="block"][data-block-drop-active="true"] > [data-page-add-drop-zone] {
+  border-style: solid;
+  border-color: var(--rivto-accent);
+}
+
 .page-surface {
   width: min(720px, calc(100% - 32px));
   min-height: 70vh;

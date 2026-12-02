@@ -414,6 +414,57 @@ test("drops a file after a side root at its outer edge and undoes the sibling", 
   ).toHaveCount(0);
 });
 
+test("drops a PNG into an empty side note and restores its add control on undo", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
+  await expect(side).toBeVisible();
+  const { rootId, targetId } = await readLeftSideRow(page);
+  await page.evaluate((id) => {
+    window.__rivtoDemo.editor.blocks.removeBlock(id);
+    window.__rivtoDemo.editor.history.clear();
+  }, targetId);
+  const surface = side.locator("[data-rivto-block-editor]");
+  const add = surface.getByRole("button", { name: /add (?:a )?block/i });
+  await expect(add).toHaveCSS("border-top-style", "dashed");
+  await expect(add).toHaveAccessibleName("Press to add a block or drop a block or file here");
+  const grip = side.getByRole("separator", { name: "Resize left side note" });
+  await grip.press("Shift+ArrowRight");
+  await grip.press("Shift+ArrowRight");
+  await expect(grip).toHaveAttribute("aria-valuenow", (await grip.getAttribute("aria-valuemin"))!);
+  const bounds = (await add.boundingBox())!;
+  const note = (await side.boundingBox())!;
+  const leftInset = bounds.x - note.x;
+  expect(leftInset).toBeGreaterThan(0);
+  expect(note.x + note.width - bounds.x - bounds.width).toBeCloseTo(leftInset, 0);
+  expect(bounds.y - note.y).toBeCloseTo(leftInset, 0);
+  expect(note.y + note.height - bounds.y - bounds.height).toBeCloseTo(leftInset, 0);
+  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  await dispatchFileDrag(page, point, "dragover");
+  await expect(surface).toHaveAttribute("data-block-drop-active", "true");
+  await expect(add).toHaveCSS("border-top-style", "solid");
+  await dispatchFileDrag(page, point, "drop");
+  await expect(side.locator("[data-block-type=image] .rivto-image")).toBeVisible();
+  const types = () =>
+    page.evaluate((id) => {
+      const { blocks } = window.__rivtoDemo.editor;
+      return blocks.getChildIds(id).map((child) => blocks.getBlockNode(child)?.type);
+    }, rootId);
+  await expect.poll(types).toEqual(["image"]);
+  await page.evaluate(() => window.__rivtoDemo.editor.history.undo());
+  await expect.poll(types).toEqual([]);
+  await expect(add).toHaveCSS("border-top-style", "dashed");
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(types).toEqual(["paragraph"]);
+  await expect(side.locator('[data-block-type="paragraph"] [data-block-content]')).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(types).toEqual([]);
+  await expect(add).toBeVisible();
+});
+
 test("drops a file inside ordinary side content and undoes the child", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");

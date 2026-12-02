@@ -5,7 +5,12 @@ import { mindmapExtension } from "./extensions/mindmap/mindmap";
 import { ElementRegistrationTest } from "./ElementRegistrationTest";
 import { EditorLifecycleTest } from "./EditorLifecycleTest";
 import { DemoEditorPanels } from "./editor-panels";
-import { demoSideBlockExtensions, seedDemoSideBlocks } from "./extensions/side-blocks";
+import {
+  DemoSideBlockConnectorModeControl,
+  DemoSideBlockConnectorModeProvider,
+  demoSideBlockExtensions,
+  seedDemoSideBlocks,
+} from "./extensions/side-blocks";
 import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
 import { DocumentStorage } from "@chulane/document-model";
 import {
@@ -1139,6 +1144,7 @@ function JournalDate({ date }: { readonly date: Date }) {
  * @param props.onVirtualizePageThresholdChange - Receives the requested virtualization setting.
  * @param props.virtualizePageOverscan - Current number of extra page rows to render.
  * @param props.onVirtualizePageOverscanChange - Receives the requested extra-row count.
+ * @param props.showSideBlockWires - Whether this editor installs and displays side blocks.
  * @returns Toolbar controls and any report-restoration error, within the active panel.
  */
 function DemoToolbar({
@@ -1153,6 +1159,7 @@ function DemoToolbar({
   onVirtualizePageThresholdChange,
   virtualizePageOverscan,
   onVirtualizePageOverscanChange,
+  showSideBlockWires,
 }: {
   readonly editor: DocumentEditorAPI;
   readonly showBlockNumbers: boolean;
@@ -1177,6 +1184,7 @@ function DemoToolbar({
   readonly onVirtualizePageThresholdChange?: (threshold: boolean | number) => void;
   readonly virtualizePageOverscan?: number;
   readonly onVirtualizePageOverscanChange?: (count: number) => void;
+  readonly showSideBlockWires?: boolean;
 }) {
   const { mode, setMode } = useEditorMode();
   const handleVisibility = useContext(DemoHandleVisibilityContext);
@@ -1273,6 +1281,7 @@ function DemoToolbar({
       </div>
       <div className="demo-toolbar-controls">
         <DocumentHtmlPermissionToggle documentId={editor.getDocument().id} />
+        {showSideBlockWires && <DemoSideBlockConnectorModeControl />}
         <label className={DEMO_BLOCK_ID_TOGGLE_CLASS} title={DEMO_BLOCK_IDS_TOOLTIP}>
           <input
             type="checkbox"
@@ -1508,6 +1517,7 @@ function JournalDemoApp() {
                       onVirtualizePageThresholdChange={setVirtualizePageThreshold}
                       virtualizePageOverscan={virtualizePageOverscan}
                       onVirtualizePageOverscanChange={setVirtualizePageOverscan}
+                      showSideBlockWires={Boolean(todayEditor.pageRootId)}
                     />
                     <RevisionsPanel />
                     <KeyboardPanel />
@@ -1664,6 +1674,7 @@ function MultiEditorPane({
               onShowBlockIdsChange={setShowBlockIds}
               showBlockNumbers={showBlockNumbers}
               onShowBlockNumbersChange={setShowBlockNumbers}
+              showSideBlockWires={Boolean(runtime.pageRootId)}
             />
             <RevisionsPanel />
             <DocumentStateDump editor={runtime.editor} />
@@ -1999,6 +2010,7 @@ function SyncEditorsApp() {
                     onShowBlockIdsChange={setShowBlockIds}
                     showBlockNumbers={showBlockNumbers}
                     onShowBlockNumbersChange={setShowBlockNumbers}
+                    showSideBlockWires={Boolean(peers[side].pageRootId)}
                   />
                   <RevisionsPanel />
                   <DemoEditorSurface />
@@ -2030,11 +2042,13 @@ function SyncEditorsApp() {
 export function App() {
   const [visible, setVisible] = useState(false);
   return (
-    <DemoHandleVisibilityContext.Provider value={{ visible, setVisible }}>
-      <BlockHandleContext.Provider value={{ alwaysVisible: visible }}>
-        <DemoAppContent />
-      </BlockHandleContext.Provider>
-    </DemoHandleVisibilityContext.Provider>
+    <DemoSideBlockConnectorModeProvider>
+      <DemoHandleVisibilityContext.Provider value={{ visible, setVisible }}>
+        <BlockHandleContext.Provider value={{ alwaysVisible: visible }}>
+          <DemoAppContent />
+        </BlockHandleContext.Provider>
+      </DemoHandleVisibilityContext.Provider>
+    </DemoSideBlockConnectorModeProvider>
   );
 }
 

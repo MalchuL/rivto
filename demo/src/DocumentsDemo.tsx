@@ -21,7 +21,10 @@ import {
 import { useEffect, useState } from "react";
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DemoEditorSurface } from "./editor-surface";
-import { demoSideBlockExtensions } from "./extensions/side-blocks";
+import {
+  DemoSideBlockConnectorModeControl,
+  demoSideBlockExtensions,
+} from "./extensions/side-blocks";
 
 interface Pane {
   readonly mode: ModeManager;
@@ -280,6 +283,7 @@ export function DocumentsDemo() {
       <div>
         <header className="sync-editor-banner">
           <span>Document views · room={room}</span>
+          {params.has("sideBlocks") && <DemoSideBlockConnectorModeControl />}
           {ids.map((id) => (
             <button type="button" key={id} onClick={() => open(id)}>
               Open {id}

@@ -244,6 +244,13 @@ page-facing edge and vertical center of all card bounds. A non-disabled mode
 falls back to the component bounds when a lightweight renderer has no cards.
 Full-width components never show a connector.
 
+Wrap mounted panels in `SideBlockConnectorModeContext.Provider` to apply a live,
+presentation-only override. An undefined context value keeps the extension's
+configured `layout.connectors` value. Changing the context value updates the
+existing layout without replacing the editor, panel, document, or side content.
+The demo exposes this override as the `Side block wires` select. Its choice is
+session-only host state and returns to the configured default after a reload.
+
 Components are ordered by anchor position and creation time. The layout only
 measures mounted anchors and the cards needed by the selected connector mode.
 Side components are hidden while their anchor is collapsed, outside the panel,
@@ -378,7 +385,16 @@ unmount; changing the root creates a new panel for the new subtree. Renderers ca
 plugin-data namespace; missing or malformed records return `undefined`.
 `SideBlockContent` borrows the same Page surface content as a document page, including
 the panel controller, registered layouts, ordinary outline drop placement, empty
-drop destination, and host virtualization settings. It supplies the compact side
+drop destination, and host virtualization settings. Apply note padding to
+`.rivto-side-block-content` so its open space accepts drops before the first
+card and after the last. Dropping into an empty note inserts its first child.
+Use `<SideBlockContent emptyContent={<PageAddBlockButton dropZone />} />` for the same
+add control as the document Page. The optional `dropZone` appearance gives the empty
+surface a dashed button that highlights when the panel can accept a drop.
+Pressing the button appends a default writing block in this
+panel, places the caret in it, and supports one-step undo. The demo supplies
+`canInsert` to recheck note ownership on activation. Custom empty content can
+also render inside the receiving surface. The component supplies the compact side
 class instead of `.page-surface`, does not register as a cross-journal navigation
 root, and leaves trailing creation to the note's existing empty Add control and
 normal keyboard or context-menu actions. Its Page roots are wrapped as cards without

@@ -7,20 +7,31 @@ import {
   getSideBlockPage,
   ContainerBlockBehavior,
   editorControlProps,
+  PageAddBlockButton,
   SideBlockEditor,
   SideBlockContent,
+  SideBlockConnectorModeContext,
   sideBlocksExtension,
   useReactPanel,
   useBlockSelectionAnchor,
-  useRootBlockIds,
   type ReactEditorExtension,
   type ReactEditorApi,
   type SideBlockRendererProps,
+  type SideBlockConnectorMode,
 } from "@chulane/rivto-react";
 import { BlockColorPalette, BLOCK_BACKGROUND_COLORS } from "./block-color-palette";
 import type { BlockInput, BlockNode } from "@chulane/document-model";
-import { Plus, Trash2, Settings2 } from "lucide-react";
-import { useCallback, useMemo, useSyncExternalStore, type CSSProperties } from "react";
+import { Trash2, Settings2 } from "lucide-react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   Popover,
   PopoverContent,
@@ -42,6 +53,61 @@ const appearanceSchema = z.object({
   appearance: z.enum(["card", "editor"]).default("card"),
 });
 type SideNoteAppearance = z.infer<typeof appearanceSchema>;
+const sideBlockConnectorModeSchema = z.enum(["all", "none", "first", "center"]);
+const DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE: SideBlockConnectorMode = "first";
+
+/** Shares the host setter with the demo's toolbar occurrences. */
+const DemoSideBlockConnectorModeSetterContext = createContext<
+  ((mode: SideBlockConnectorMode) => void) | null
+>(null);
+
+/**
+ * Owns the demo's session-only side-block connector override.
+ *
+ * The extension configuration remains effective until the user selects a mode.
+ * Updates flow through the public presentation provider without replacing editors.
+ *
+ * @param props - Existing demo application content.
+ * @param props.children - Demo routes and editor panels rendered unchanged.
+ * @returns The demo subtree with host state available to controls and side layouts.
+ */
+export function DemoSideBlockConnectorModeProvider({ children }: { readonly children: ReactNode }) {
+  const [override, setOverride] = useState<SideBlockConnectorMode>();
+  return (
+    <DemoSideBlockConnectorModeSetterContext.Provider value={setOverride}>
+      <SideBlockConnectorModeContext.Provider value={override}>
+        {children}
+      </SideBlockConnectorModeContext.Provider>
+    </DemoSideBlockConnectorModeSetterContext.Provider>
+  );
+}
+
+/**
+ * Displays the demo's compact native connector-mode setting.
+ *
+ * @returns A labeled select bound to the host override, or null outside its provider.
+ */
+export function DemoSideBlockConnectorModeControl() {
+  const mode = useContext(SideBlockConnectorModeContext);
+  const setMode = useContext(DemoSideBlockConnectorModeSetterContext);
+  if (!setMode) {
+    return null;
+  }
+  return (
+    <label className="demo-block-id-toggle">
+      Side block wires
+      <select
+        value={mode ?? DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE}
+        onChange={(event) => setMode(sideBlockConnectorModeSchema.parse(event.target.value))}
+      >
+        <option value="first">First block</option>
+        <option value="all">All blocks</option>
+        <option value="center">Center of blocks</option>
+        <option value="none">None</option>
+      </select>
+    </label>
+  );
+}
 
 /** CSS variables consumed by the note container. */
 interface SideNoteStyle extends CSSProperties {
@@ -206,8 +272,7 @@ function SideNoteView({ rootBlockId, remove }: SideNoteViewProps) {
             <Trash2 size={14} aria-hidden="true" />
           </Button>
         </div>
-        <SideBlockContent />
-        <SideNoteActions />
+        <SideBlockContent emptyContent={<SideNoteActions />} />
       </div>
     </SideBlockEditor>
   );
@@ -249,36 +314,26 @@ function useSideNoteAppearance(rootBlockId: string): SideNoteAppearance | undefi
 }
 
 /**
- * Provides an add-block control while the note has no blocks.
+ * Adds a writing block from the side note's empty-state control.
  *
- * @returns An add control bound to an empty note, or null when blocks exist.
+ * The Page surface mounts the control only while this panel has no visible roots.
+ *
+ * @returns An add control for the current note, or null if its container is unavailable.
  */
 function SideNoteActions() {
   const panel = useReactPanel();
-  const roots = useRootBlockIds();
   const rootBlockId = panel.rootBlockId;
-  if (
-    roots.length ||
-    !rootBlockId ||
-    !getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)
-  ) {
+  /**
+   * Checks the persisted container both when rendering and when the add control is activated.
+   *
+   * @returns Whether this panel still displays a note belonging to demo side storage.
+   */
+  const canInsert = () =>
+    Boolean(rootBlockId && getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId));
+  if (!canInsert()) {
     return null;
   }
-  return (
-    <div className="demo-side-note-actions">
-      <button
-        type="button"
-        onClick={() => {
-          if (!getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)) {
-            return;
-          }
-          panel.blocks.insertBlock(panel.editor.defaultWritingBlockFactory.createEmptyBlock());
-        }}
-      >
-        <Plus size={14} aria-hidden="true" /> Add block
-      </button>
-    </div>
-  );
+  return <PageAddBlockButton dropZone canInsert={canInsert} />;
 }
 
 /** Props for settings bound to the document-owned container. */
@@ -458,7 +513,7 @@ export function demoSideBlockExtensions(includeComments: boolean): ReactEditorEx
   return [
     sideBlocksExtension({
       defaultWidth: 220,
-      layout: { right: { offset: 24 } },
+      layout: { connectors: DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE, right: { offset: 24 } },
       renderers: {
         [COMMENT_SIDE_BLOCK_TYPE]: createCommentSideBlockRenderer({
           author: { id: "demo-user", name: "Demo User" },
