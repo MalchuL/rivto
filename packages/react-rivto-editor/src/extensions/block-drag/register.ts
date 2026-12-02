@@ -8,13 +8,22 @@ import type { PageDragExtensionOptions } from "./types";
  * Installs the occurrence-owned Page drag boundary used by the independent universal handle.
  *
  * @param reactEditor - Runtime receiving the drag registrations.
- * @param options - Gesture and placement configuration.
+ * @param options - Gesture and placement configuration, including the optional
+ * host-declared logical document identity shared by replicated views.
  * @returns No value.
+ * @throws TypeError when `documentIdentity` is provided but is not a non-empty string.
  */
 export function registerPageDrag(
   reactEditor: ReactEditorApi,
   options: Omit<PageDragExtensionOptions, "children">,
 ): void {
+  const { documentIdentity } = options;
+  if (
+    documentIdentity !== undefined &&
+    (typeof documentIdentity !== "string" || !documentIdentity.trim())
+  ) {
+    throw new TypeError("Page drag documentIdentity must be a non-empty string");
+  }
   /**
    * Supplies this registration's immutable options to the occurrence-owned Page feature.
    *

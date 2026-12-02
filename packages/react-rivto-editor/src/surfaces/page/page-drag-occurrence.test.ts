@@ -1,5 +1,7 @@
 /** @jest-environment ./jest-browser-environment.mjs */
 import { ChildrenPanel, createStructuralSelection } from "@chulane/rivto";
+import { YjsDoc } from "@chulane/crdt-doc";
+import { DocumentModelImpl } from "@chulane/document-model";
 import { ReactPanel } from "../../panels/react-panel";
 import { createTestCoreEditor, createTestReactEditor } from "../../test-utils";
 import { PageBlockDrag } from "./page-block-drag";
@@ -7,6 +9,8 @@ import {
   crossDocumentPageRootControllers,
   CROSS_DOCUMENT_PAGE_ROOT_ATTRIBUTE,
 } from "../../extensions/block-drag/cross-document/target";
+
+const jestApi = (import.meta as ImportMeta & { jest: typeof jest }).jest;
 
 /** Owns a real receiving registration without adding another event or rendering runtime. */
 class DragAttachment {
@@ -18,10 +22,11 @@ class DragAttachment {
    * Attaches a host adapter to a fixture-owned DOM root.
    *
    * @param panel - Borrowed panel whose lifecycle remains with the test.
+   * @param documentIdentity - Optional host-declared logical document of this view.
    */
-  constructor(panel: ReactPanel) {
+  constructor(panel: ReactPanel, documentIdentity?: string) {
     document.body.append(this.root);
-    this.drag = new PageBlockDrag(panel);
+    this.drag = new PageBlockDrag(panel, documentIdentity);
     this.detach = this.drag.attach(this.root, {
       /**
        * Leaves geometry unused while these cases exercise registry-bound commands.
@@ -115,6 +120,126 @@ it("transfers to empty documents and rejects descendant collisions and detached 
     expect(right.blocks.getChildIds("source")).toEqual(["child"]);
     attachment.destroy();
     expect(drag.canMove(["source"], destination, scope)).toBe(false);
+  } finally {
+    attachment.destroy();
+    source.editor.destroy();
+    receiver.editor.destroy();
+    left.destroy();
+    right.destroy();
+  }
+});
+
+/**
+ * Creates two editors over separate Yjs replicas of one seeded page.
+ *
+ * @returns Source and receiving panels, their core editors, and a function copying
+ * the receiving replica's state into the source, standing in for host synchronization.
+ */
+async function createReplicas() {
+  const sourceCrdt = new YjsDoc(`replica-source-${crypto.randomUUID()}`);
+  const left = await createTestCoreEditor({ document: new DocumentModelImpl(sourceCrdt) });
+  left.blocks.insertBlock({ id: "target", type: "paragraph" });
+  left.blocks.insertBlock({
+    id: "parent",
+    type: "paragraph",
+    children: [{ id: "child", type: "paragraph" }],
+  });
+  const receivingCrdt = new YjsDoc(`replica-receiver-${crypto.randomUUID()}`);
+  receivingCrdt.applySnapshot(sourceCrdt.getSnapshot());
+  const right = await createTestCoreEditor({ document: new DocumentModelImpl(receivingCrdt) });
+  left.history.clear();
+  right.history.clear();
+  return {
+    left,
+    right,
+    source: createTestReactEditor({ editor: left }),
+    receiver: createTestReactEditor({ editor: right }),
+    /**
+     * Applies every receiving-replica update to the source replica.
+     *
+     * @returns The source replica has merged the receiver's current state.
+     */
+    synchronize: () => sourceCrdt.applySnapshot(receivingCrdt.getSnapshot()),
+  };
+}
+
+it("moves nested blocks in place between replicas declaring one document identity", async () => {
+  const { left, right, source, receiver, synchronize } = await createReplicas();
+  const attachment = new DragAttachment(receiver, "page-1");
+  const drag = new PageBlockDrag(source, "page-1");
+  const scope = attachment.scope;
+  const placement = jestApi.spyOn(scope, "resolvePlacement");
+  const destination = { kind: "inside", parentId: "target" } as const;
+  source.selection.set(createStructuralSelection(["parent"]));
+  try {
+    drag.resolveForeign(scope, 0, 0, new Set(["parent"]), undefined);
+    expect([...placement.mock.calls[0]![3]]).toEqual(["parent"]);
+    // Own selection and its descendants are rejected across the replicated views.
+    expect(drag.canMove(["parent"], { kind: "inside", parentId: "child" }, scope)).toBe(false);
+    expect(drag.canMove(["parent"], destination, scope)).toBe(true);
+    expect(drag.moveBlocks(["parent"], destination, scope)).toBe(true);
+    expect(right.blocks.getRootIds()).toEqual(["target"]);
+    expect(right.blocks.getChildIds("target")).toEqual(["parent"]);
+    expect(right.blocks.getChildIds("parent")).toEqual(["child"]);
+    expect(source.selection.get()).toBeUndefined();
+    expect(receiver.selection.get()?.blocks.map(({ id }) => id)).toEqual(["parent"]);
+    // The move is a local hierarchy change of the receiving replica, not an import.
+    expect(left.blocks.getRootIds()).toEqual(["target", "parent"]);
+    synchronize();
+    expect(left.blocks.getRootIds()).toEqual(["target"]);
+    expect(left.blocks.getChildIds("target")).toEqual(["parent"]);
+    expect(left.blocks.getChildIds("parent")).toEqual(["child"]);
+    right.history.undo();
+    expect(right.blocks.getRootIds()).toEqual(["target", "parent"]);
+    expect(right.blocks.getChildIds("parent")).toEqual(["child"]);
+  } finally {
+    attachment.destroy();
+    source.editor.destroy();
+    receiver.editor.destroy();
+    left.destroy();
+    right.destroy();
+  }
+});
+
+it.each([
+  ["a different identity", "page-2"],
+  ["no source identity", undefined],
+])("keeps cross-document semantics between replicas with %s", async (_, identity) => {
+  const { left, right, source, receiver } = await createReplicas();
+  const attachment = new DragAttachment(receiver, "page-1");
+  const drag = new PageBlockDrag(source, identity);
+  const scope = attachment.scope;
+  const placement = jestApi.spyOn(scope, "resolvePlacement");
+  try {
+    drag.resolveForeign(scope, 0, 0, new Set(["parent"]), undefined);
+    expect([...placement.mock.calls[0]![3]]).toEqual([]);
+    // Transfer preserves IDs, so the replicated copy collides with the receiving page.
+    expect(drag.canMove(["parent"], { kind: "inside", parentId: "target" }, scope)).toBe(false);
+    expect(drag.moveBlocks(["parent"], { kind: "inside", parentId: "target" }, scope)).toBe(false);
+    expect(right.blocks.getRootIds()).toEqual(["target", "parent"]);
+  } finally {
+    attachment.destroy();
+    source.editor.destroy();
+    receiver.editor.destroy();
+    left.destroy();
+    right.destroy();
+  }
+});
+
+it("rejects an in-place replica move before the receiving replica has the sources", async () => {
+  const left = await createTestCoreEditor();
+  const right = await createTestCoreEditor();
+  left.blocks.insertBlock({ id: "late", type: "paragraph" });
+  right.blocks.insertBlock({ id: "target", type: "paragraph" });
+  const source = createTestReactEditor({ editor: left });
+  const receiver = createTestReactEditor({ editor: right });
+  const attachment = new DragAttachment(receiver, "page-1");
+  const drag = new PageBlockDrag(source, "page-1");
+  try {
+    expect(drag.canMove(["late"], { kind: "inside", parentId: "target" }, attachment.scope)).toBe(
+      false,
+    );
+    expect(right.blocks.hasBlock("late")).toBe(false);
   } finally {
     attachment.destroy();
     source.editor.destroy();

@@ -21,16 +21,22 @@ export interface PageDragBoundaryProps extends Omit<PageDragExtensionOptions, "c
  * @param props - Existing surface content, without an additional DOM wrapper.
  * @param props.children - Subtree rendered by the surface boundary.
  * @param props.activationDistance - Pointer travel in CSS pixels before activation.
+ * @param props.documentIdentity - Host-declared logical document shared by replicated
+ * views; undefined compares document model objects only.
  * @returns The same subtree with optional pointer dragging installed after commit.
  */
-export function PageDragBoundary({ children, activationDistance = 4 }: PageDragBoundaryProps) {
+export function PageDragBoundary({
+  children,
+  activationDistance = 4,
+  documentIdentity,
+}: PageDragBoundaryProps) {
   const { reactPanel } = useReactPanelContext();
   const { element } = useEditorRoot();
   useLayoutEffect(() => {
     if (!element) {
       return;
     }
-    const drag = new PageBlockDrag(reactPanel);
+    const drag = new PageBlockDrag(reactPanel, documentIdentity);
     const detach = drag.attach(element, reactPanel.page.dropTargets);
     try {
       const stop = reactPanel.page.extensions.register(
@@ -58,6 +64,6 @@ export function PageDragBoundary({ children, activationDistance = 4 }: PageDragB
       }
       throw error;
     }
-  }, [reactPanel, element, activationDistance]);
+  }, [reactPanel, element, activationDistance, documentIdentity]);
   return <PageDragContext.Provider value={true}>{children}</PageDragContext.Provider>;
 }

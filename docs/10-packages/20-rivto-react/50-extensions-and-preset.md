@@ -39,6 +39,22 @@ const analyticsExtension = (editor: DocumentEditorAPI): ReactEditorExtension => 
 
 Drag подключается через `pageDragExtension()`. Canvas surface и interactions подключаются через `...edgelessPreset({ surface })`.
 
+### `pageDragExtension(options?)`
+
+- **Аргументы:** `PageDragOptions`.
+- **Возвращает:** extension `drag.page` для page и canvas cards.
+- **Исключения:** `TypeError` при установке, если `documentIdentity` задан, но не является непустой строкой.
+
+Properties options:
+
+- **`activationDistance?: number`:** CSS pixels движения указателя до начала drag; default `4`.
+- **`documentIdentity?: string`:** стабильная identity логического документа, который показывает editor; default отсутствует.
+  Host задаёт её, когда несколько views (split panes, синхронизированные реплики) имеют собственные editor и document model одного документа.
+  Views с одинаковой identity считаются одним документом: drag между ними перемещает блоки на месте с сохранением ID,
+  исключает перетаскиваемые блоки из соседей и запрещает drop в собственное выделение и его потомков.
+  Изменение — один undo item в истории принимающего view; синхронизацию реплик по-прежнему выполняет host.
+  Разные или отсутствующие identities сохраняют cross-document transfer, кроме views одного document model object.
+
 `edgelessPreset({ surface, visuals })` включает `edgelessVisualsExtension()` с регистрацией встроенных элементов и UI. Не добавляйте visuals повторно рядом с preset. Для ручной сборки остаются отдельные extension factories.
 
 ## `defaultWritingBlockExtension(options?)`

@@ -968,10 +968,12 @@ function seedEdgelessShowcase(commands: Pick<DocumentEditorAPI["commands"], "exe
  * Needed to show two independent editor instances on one page (journal stack)
  * and to contrast a populated document with an empty one.
  *
+ * @param documentIdentity - Optional logical document identity declared to page drag;
+ * omitted views compare document model objects only.
  * @returns A promise resolving to document resources and initialized core and React editors.
  * @throws If document or editor initialization fails.
  */
-async function createEmptyDemoEditor() {
+async function createEmptyDemoEditor(documentIdentity?: string) {
   const resources = await createDemoDocument();
   const editor = createDocumentEditor({ document: resources.document });
   const reactEditor = createReactEditor({
@@ -981,7 +983,7 @@ async function createEmptyDemoEditor() {
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-      pageDragExtension(),
+      pageDragExtension({ documentIdentity }),
       ...edgelessPreset({ visuals: edgelessOptions }),
       mindmapExtension(),
       blockIdExtension(),
@@ -1455,7 +1457,8 @@ async function createMultiEditor(
   } = {},
 ) {
   // Both independent panes start with the same empty journal editor and extensions.
-  const runtime = await createEmptyDemoEditor();
+  // Distinct identities keep drags between the two pages cross-document transfers.
+  const runtime = await createEmptyDemoEditor(`multi-editor:${side}`);
   const { editor } = runtime;
   if (side === "left") {
     const parentId = editor.blocks.insertBlock({
@@ -1706,7 +1709,8 @@ async function createSyncedPeer(
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-      pageDragExtension(),
+      // Every peer is a replica of the room's shared page, so drags between peers move in place.
+      pageDragExtension({ documentIdentity: `${roomId}:shared` }),
       ...edgelessPreset({ visuals: edgelessOptions }),
       mindmapExtension(),
       blockIdExtension(),
