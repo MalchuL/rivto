@@ -10,6 +10,7 @@ import type { BlockEditorExtension } from "../extensions/types";
 import type { BlockInputEvent } from "../events/block-input-event";
 import type { BlockEditorEventsApi } from "../events/block-editor-events";
 import { BlockSelectionRanges } from "../selection/block-selection-ranges";
+import { DROP_SURFACE_ATTRIBUTE } from "./drop-surface-registry";
 import type { BlockDropDestination, BlockDragTargetScope, ResolvedBlockDropTarget } from "./types";
 
 /** Handle dragging claims input before ordinary selection and keyboard commands. */
@@ -20,6 +21,20 @@ export interface BlockDragPreviewRow {
   readonly text: string;
   /** Relative outline depth within a captured root; zero denotes that root. */
   readonly depth: number;
+}
+
+/** Real pointer release outside every editor occurrence, offered to the host application. */
+export interface BlockExternalDrop {
+  /**
+   * Blocks the user dragged, captured at gesture activation: the structural selection
+   * in selection order, including selected descendants, when it contained the block
+   * whose handle started the gesture; otherwise that block alone.
+   */
+  readonly selectedIds: readonly string[];
+  /** Selected identities with no selected ancestor, captured in selection order. */
+  readonly rootIds: readonly string[];
+  /** Element under the release point, outside the source root and every registered drop surface. */
+  readonly hit: Element;
 }
 
 /** Host-owned transactional move; Page never writes hierarchy directly. */
@@ -115,6 +130,61 @@ interface BlockDragSourceData {
   readonly selection: Pick<BlockEditorSelection, "get">;
 }
 
+/** Activation-time selection and its hierarchy-normalized drag roots. */
+interface CapturedBlockDragSources {
+  readonly selectedIds: readonly string[];
+  readonly rootIds: readonly string[];
+  readonly rootIdSet: ReadonlySet<string>;
+}
+
+/** Structural outcome and the native release hit shared with external routing. */
+interface BlockDragRelease {
+  readonly target?: ResolvedBlockDropTarget;
+  readonly hit?: Element;
+}
+
+/**
+ * Captures the selected identities and removes identities with a selected ancestor.
+ *
+ * Partial text selection and an unselected handle drag only the active block. A
+ * structural selection containing the active block keeps its unique selection order.
+ * A singleton is already a root and performs no parent lookup. Larger selections
+ * use the complete document hierarchy rather than mounted DOM.
+ *
+ * @param data - Host selection and actual parent lookup.
+ * @param activeId - Identity whose handle started the gesture.
+ * @returns One coherent activation snapshot and the root set used by geometry.
+ */
+function captureBlockDragSources(
+  data: BlockDragSourceData,
+  activeId: string,
+): CapturedBlockDragSources {
+  const selection = data.selection.get();
+  const selectedIdSet = new Set(
+    selection &&
+      BlockSelectionRanges.isStructuralSelection(selection) &&
+      selection.blocks.some(({ id }) => id === activeId)
+      ? selection.blocks.map(({ id }) => id)
+      : [activeId],
+  );
+  const selectedIds = [...selectedIdSet];
+  if (selectedIds.length === 1) {
+    return { selectedIds, rootIds: selectedIds, rootIdSet: selectedIdSet };
+  }
+  const rootIds = selectedIds.filter((id) => {
+    let parent = data.blocks.getParentId(id);
+    while (parent) {
+      if (selectedIdSet.has(parent)) {
+        return false;
+      }
+      parent = data.blocks.getParentId(parent);
+    }
+    return true;
+  });
+  const rootIdSet = rootIds.length === selectedIds.length ? selectedIdSet : new Set(rootIds);
+  return { selectedIds, rootIds, rootIdSet };
+}
+
 /** Selects roots without walking descendants or depending on mounted blocks. */
 export class BlockDragSources {
   /**
@@ -125,27 +195,11 @@ export class BlockDragSources {
    *
    * @param data - Host selection and actual parent lookup.
    * @param activeId - Identity whose handle started the gesture.
-   * @returns Captured unique roots; each parent lookup is independent of the viewport.
+   * @returns Captured unique roots. Singletons need no parent lookup; grouped
+   * lookups are independent of the viewport.
    */
   static get(data: BlockDragSourceData, activeId: string): readonly string[] {
-    const selection = data.selection.get();
-    if (
-      !BlockSelectionRanges.isStructuralSelection(selection) ||
-      !selection?.blocks.some(({ id }) => id === activeId)
-    ) {
-      return [activeId];
-    }
-    const ids = new Set(selection.blocks.map(({ id }) => id));
-    return [...ids].filter((id) => {
-      let parent = data.blocks.getParentId(id);
-      while (parent) {
-        if (ids.has(parent)) {
-          return false;
-        }
-        parent = data.blocks.getParentId(parent);
-      }
-      return true;
-    });
+    return captureBlockDragSources(data, activeId).rootIds;
   }
 }
 
@@ -165,8 +219,7 @@ interface BlockDragGesture {
   readonly startY: number;
   x: number;
   y: number;
-  ids?: readonly string[];
-  selected?: ReadonlySet<string>;
+  sources?: CapturedBlockDragSources;
   preview?: HTMLElement;
   readonly feedback: BlockDropFeedback;
   readonly sourceFeedback: BlockDragSourceFeedback;
@@ -184,11 +237,13 @@ export class BlockDragExtension implements BlockEditorExtension {
    * @param adapter - Host operation; no document or panel backlink is required.
    * @param targets - Optional layout resolver; omission uses explicit editor drop regions.
    * @param activationDistance - CSS pixels before dragging activates; defaults to four.
+   * @param onExternalDrop - Optional host callback for real releases outside editor occurrences.
    */
   constructor(
     private readonly adapter: BlockDragAdapter,
     private readonly targets?: BlockDragTargets,
     private readonly activationDistance = 4,
+    private readonly onExternalDrop?: (drop: BlockExternalDrop) => boolean,
   ) {}
 
   /**
@@ -203,6 +258,7 @@ export class BlockDragExtension implements BlockEditorExtension {
       this.adapter,
       this.targets ?? editor.dropTargets,
       this.activationDistance,
+      this.onExternalDrop,
     );
     runtime.install();
     return () => runtime.cancel();
@@ -222,12 +278,14 @@ class BlockDragController {
    * @param adapter - Validating host mutation operation.
    * @param targets - Borrowed layout hit testing for this installation.
    * @param activationDistance - CSS pixel movement required to activate.
+   * @param onExternalDrop - Optional host callback owned by this gesture installation.
    */
   constructor(
     private readonly editor: BlockDragHost,
     private readonly adapter: BlockDragAdapter,
     private readonly targets: BlockDragTargets,
     private readonly activationDistance: number,
+    private readonly onExternalDrop?: (drop: BlockExternalDrop) => boolean,
   ) {}
 
   /**
@@ -305,7 +363,7 @@ class BlockDragController {
       `${this.prefix}.scroll`,
       { type: "scroll", target: "window", capture: true, priority: BLOCK_DRAG_INPUT_PRIORITY },
       () => {
-        if (this.gesture?.ids) {
+        if (this.gesture?.sources) {
           this.resolve(this.gesture);
         }
       },
@@ -440,7 +498,7 @@ class BlockDragController {
     try {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
-      const activating = !gesture.ids;
+      const activating = !gesture.sources;
       if (activating) {
         if (
           Math.hypot(gesture.x - gesture.startX, gesture.y - gesture.startY) <
@@ -448,8 +506,7 @@ class BlockDragController {
         ) {
           return "handled";
         }
-        gesture.ids = BlockDragSources.get(this.editor.adapter, gesture.activeId);
-        gesture.selected = new Set(gesture.ids);
+        gesture.sources = captureBlockDragSources(this.editor.adapter, gesture.activeId);
       }
       event.preventDefault();
       const hit = this.movementHit(event, gesture.root);
@@ -478,6 +535,10 @@ class BlockDragController {
    * A released-button move instead completes the last displayed target after a
    * live permission check. Its later coordinates cannot alter that destination;
    * Escape, blur, pointercancel and detach still cancel without committing.
+   * A pointerup without a structural target is first offered to the host as an
+   * external drop when it lands outside every editor occurrence; an accepted
+   * external drop skips focus restoration. Otherwise it is offered to surfaces
+   * inside this occurrence, and the editor root regains focus.
    *
    * @param event - Pointer-up, capture loss after release, or first movement with the button released.
    * @returns "handled" for release of a pending or active gesture; otherwise "continue".
@@ -490,15 +551,26 @@ class BlockDragController {
       return "continue";
     }
     const errors: unknown[] = [];
-    let focusRoot = gesture.root;
+    let focusRoot: HTMLElement | undefined = gesture.root;
     try {
-      const target = this.releaseTarget(gesture, event);
-      if (target && gesture.ids) {
-        if (this.adapter.moveBlocks(gesture.ids, target.destination, target.scope)) {
-          focusRoot = target.scope?.root ?? gesture.root;
+      const release = this.releaseTarget(gesture, event);
+      if (release.target && gesture.sources) {
+        if (
+          this.adapter.moveBlocks(
+            gesture.sources.rootIds,
+            release.target.destination,
+            release.target.scope,
+          )
+        ) {
+          focusRoot = release.target.scope?.root ?? gesture.root;
         }
-      } else if (gesture.ids && target === undefined && event.type === "pointerup") {
-        this.adapter.dropOutsideTargets?.(gesture.ids, event.clientX, event.clientY);
+      } else if (gesture.sources && release.target === undefined && event.type === "pointerup") {
+        if (this.dropOutsideEditor(gesture.root, gesture.sources, release.hit)) {
+          // The host destination keeps whatever focus it took during the drop.
+          focusRoot = undefined;
+        } else {
+          this.adapter.dropOutsideTargets?.(gesture.sources.rootIds, event.clientX, event.clientY);
+        }
       }
     } catch (error) {
       errors.push(error);
@@ -509,7 +581,7 @@ class BlockDragController {
       errors.push(error);
     }
     try {
-      if (gesture.ids && focusRoot.isConnected) {
+      if (gesture.sources && focusRoot?.isConnected) {
         focusRoot.focus({ preventScroll: true });
       }
     } catch (error) {
@@ -525,6 +597,38 @@ class BlockDragController {
   }
 
   /**
+   * Offers an actual release outside every editor occurrence to the host application.
+   *
+   * The release hit is shared with structural resolution so routing reads native
+   * geometry once. A hit inside the source root or inside any marked drop surface,
+   * including another editor's chrome or an invalid gap there, is not external and
+   * is never offered. Hierarchy and selection are not read or changed here.
+   *
+   * @param root - Exact source occurrence that owns the active gesture.
+   * @param sources - Activation-time selection and its hierarchy-normalized roots.
+   * @param hit - Release hit already used by structural geometry.
+   * @returns True only when the host accepted the release; false without a host
+   * handler, captured roots, hit, or for a hit owned by an editor occurrence.
+   * @throws Propagates host handler failures to completion cleanup.
+   */
+  private dropOutsideEditor(
+    root: HTMLElement,
+    sources: CapturedBlockDragSources,
+    hit: Element | undefined,
+  ): boolean {
+    if (!this.onExternalDrop) {
+      return false;
+    }
+    if (!hit || root.contains(hit) || hit.closest(`[${DROP_SURFACE_ATTRIBUTE}]`)) {
+      return false;
+    }
+    return (
+      this.onExternalDrop({ selectedIds: sources.selectedIds, rootIds: sources.rootIds, hit }) ===
+      true
+    );
+  }
+
+  /**
    * Resolves an actual release or revalidates the last displayed target after a lost release.
    *
    * Only pointerup coordinates describe the release location. A move with no
@@ -535,15 +639,13 @@ class BlockDragController {
    *
    * @param gesture - Captured sources and the last held pointer target.
    * @param event - Pointer-up or the capture-loss or movement event that inferred release.
-   * @returns Current permitted target, or undefined for pending, neutral or rejected gestures.
+   * @returns Current permitted target and real release hit, or an empty result for
+   * pending, neutral or rejected inferred gestures.
    * @throws Propagates delegated geometry and permission failures to completion cleanup.
    */
-  private releaseTarget(
-    gesture: BlockDragGesture,
-    event: PointerEvent,
-  ): ResolvedBlockDropTarget | undefined {
-    if (!gesture.ids) {
-      return undefined;
+  private releaseTarget(gesture: BlockDragGesture, event: PointerEvent): BlockDragRelease {
+    if (!gesture.sources) {
+      return {};
     }
     if (event.type === "pointerup") {
       gesture.x = event.clientX;
@@ -551,15 +653,16 @@ class BlockDragController {
       // Do not pass pointerup.target: earlier release handlers can clear capture
       // while this event still targets the capture element. Treating that element
       // as the destination can reject a valid drop or resolve a different placement.
-      // Omit the native hint so the resolver hit-tests the final coordinates.
-      this.resolve(gesture);
-      return gesture.target;
+      // Hit-test once and share the release hit with structural and external routing.
+      const hit = gesture.root.ownerDocument.elementFromPoint?.(event.clientX, event.clientY);
+      this.resolve(gesture, hit ?? undefined);
+      return { target: gesture.target, hit: hit ?? undefined };
     }
     const target = gesture.target;
-    if (target && this.adapter.canMove(gesture.ids, target.destination, target.scope)) {
-      return target;
+    if (target && this.adapter.canMove(gesture.sources.rootIds, target.destination, target.scope)) {
+      return { target };
     }
-    return undefined;
+    return {};
   }
 
   /**
@@ -598,7 +701,12 @@ class BlockDragController {
    */
   private resolve(gesture: BlockDragGesture, hit?: Element): void {
     try {
-      let target = this.targets.resolve(gesture.x, gesture.y, gesture.selected ?? new Set(), hit);
+      let target = this.targets.resolve(
+        gesture.x,
+        gesture.y,
+        gesture.sources?.rootIdSet ?? new Set(),
+        hit,
+      );
       if (
         target?.scope &&
         (!target.scope.root.isConnected ||
@@ -611,7 +719,7 @@ class BlockDragController {
         ? undefined
         : target?.destination.parentId;
       while (parent) {
-        if (gesture.selected?.has(parent)) {
+        if (gesture.sources?.rootIdSet.has(parent)) {
           target = undefined;
           break;
         }
@@ -619,8 +727,8 @@ class BlockDragController {
       }
       if (
         target &&
-        gesture.ids &&
-        !this.adapter.canMove(gesture.ids, target.destination, target.scope)
+        gesture.sources &&
+        !this.adapter.canMove(gesture.sources.rootIds, target.destination, target.scope)
       ) {
         target = undefined;
       }
@@ -636,9 +744,9 @@ class BlockDragController {
       gesture.feedback.update(target);
       // Resolve native geometry before inserting feedback: adding the preview can
       // invalidate hit-test data for the whole mounted document.
-      if (!gesture.preview && gesture.ids) {
-        gesture.sourceFeedback.show(gesture.ids);
-        this.createPreview(gesture, gesture.ids);
+      if (!gesture.preview && gesture.sources) {
+        gesture.sourceFeedback.show(gesture.sources.rootIds);
+        this.createPreview(gesture, gesture.sources.rootIds);
       }
       if (gesture.preview) {
         gesture.preview.style.transform = `translate3d(${gesture.x + 12}px, ${gesture.y + 12}px, 0)`;

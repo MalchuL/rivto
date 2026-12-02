@@ -49,3 +49,12 @@ identity and permission checks remain mandatory in the host's move adapter.
 The React adapter retains document identity, model preview reads, transfer commits
 and selection updates while Page and Edgeless share canonical drop destinations.
 Page does not acquire any dependency on those host contracts.
+
+`BlockDragExtension` accepts an optional host callback for a real pointerup
+that finds no accepted structural destination and lands outside the source root and
+every registered drop surface. Page offers the activation-time selection
+(including selected descendants), the selected identities with no selected ancestor,
+and the hit element. An accepted release skips editor focus restoration and does
+not mutate hierarchy. Escape, blur,
+pointercancel, detach and inferred releases never call the hook. Declined releases
+continue to `dropOutsideTargets` for surfaces registered inside the occurrence.

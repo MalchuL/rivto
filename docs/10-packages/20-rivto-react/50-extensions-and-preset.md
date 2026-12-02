@@ -43,7 +43,7 @@ Drag подключается через `pageDragExtension()`. Canvas surface �
 
 - **Аргументы:** `PageDragOptions`.
 - **Возвращает:** extension `drag.page` для page и canvas cards.
-- **Исключения:** `TypeError` при установке, если `documentIdentity` задан, но не является непустой строкой.
+- **Исключения:** `TypeError` при установке, если `documentIdentity` задан, но не является непустой строкой, или если `onExternalDrop` задан, но не является функцией.
 
 Properties options:
 
@@ -54,6 +54,12 @@ Properties options:
   исключает перетаскиваемые блоки из соседей и запрещает drop в собственное выделение и его потомков.
   Изменение — один undo item в истории принимающего view; синхронизацию реплик по-прежнему выполняет host.
   Разные или отсутствующие identities сохраняют cross-document transfer, кроме views одного document model object.
+- **`onExternalDrop?(drop)`:** host handler для pointer release вне editor occurrence.
+  Rivto вызывает его только при реальном `pointerup` без принятого structural destination, когда hit лежит вне source root и вне любого registered drop surface (другой pane, canvas card).
+  `drop.selectedIds` — блоки из structural selection на момент activation (включая selected descendants); `drop.rootIds` — selected IDs без selected ancestor; `drop.hit` — element under the pointer.
+  Возврат `true` принимает release: hierarchy и selection не меняются, focus остаётся у host destination.
+  Возврат `false` отклоняет только external claim: Rivto предлагает тот же release через `dropOutsideTargets` surfaces внутри occurrence (например canvas placement), которые всё ещё могут изменить документ, а затем возвращает focus в editor root.
+  Escape, blur, pointercancel и detach handler не вызывают.
 
 `edgelessPreset({ surface, visuals })` включает `edgelessVisualsExtension()` с регистрацией встроенных элементов и UI. Не добавляйте visuals повторно рядом с preset. Для ручной сборки остаются отдельные extension factories.
 

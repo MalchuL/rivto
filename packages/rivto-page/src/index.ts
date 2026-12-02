@@ -143,6 +143,7 @@ export {
   BlockDragExtension,
   type BlockDragAdapter,
   type BlockDragPreviewRow,
+  type BlockExternalDrop,
 } from "./editor/drag-and-drop/block-drag-extension";
 export { BlockDragHandle } from "./presentation/drag-and-drop/block-drag-handle";
 

@@ -20,7 +20,7 @@ export { pageDragExtension } from "./extensions/block-drag";
 export { BlockResizeHandles } from "./extensions/containers/block-resize/block-resize-handles";
 export type { BlockResizeHandlesProps } from "./extensions/containers/block-resize/block-resize-handles";
 export type { BlockResizeEdge } from "./extensions/containers/block-resize/block-resize-controller";
-export type { PageDragOptions } from "./extensions/block-drag";
+export type { BlockExternalDrop, PageDragOptions } from "./extensions/block-drag";
 export {
   blockExtension,
   defaultWritingBlockExtension,

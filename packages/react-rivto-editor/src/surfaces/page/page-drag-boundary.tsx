@@ -16,19 +16,22 @@ export interface PageDragBoundaryProps extends Omit<PageDragExtensionOptions, "c
  *
  * The effect owns the drag adapter attachment and extension registration. Removing
  * the host extension cancels its gesture, unregisters its receiving occurrence and
- * releases listeners; the panel continues to own its Page controller.
+ * releases listeners; the panel continues to own its Page controller. Registration
+ * options are immutable for this installation; changing one reinstalls the gesture.
  *
  * @param props - Existing surface content, without an additional DOM wrapper.
  * @param props.children - Subtree rendered by the surface boundary.
  * @param props.activationDistance - Pointer travel in CSS pixels before activation.
  * @param props.documentIdentity - Host-declared logical document shared by replicated
  * views; undefined compares document model objects only.
+ * @param props.onExternalDrop - Host handler for releases outside every editor occurrence.
  * @returns The same subtree with optional pointer dragging installed after commit.
  */
 export function PageDragBoundary({
   children,
   activationDistance = 4,
   documentIdentity,
+  onExternalDrop,
 }: PageDragBoundaryProps) {
   const { reactPanel } = useReactPanelContext();
   const { element } = useEditorRoot();
@@ -41,7 +44,7 @@ export function PageDragBoundary({
     try {
       const stop = reactPanel.page.extensions.register(
         "host.drag",
-        new BlockDragExtension(drag, drag, activationDistance),
+        new BlockDragExtension(drag, drag, activationDistance, onExternalDrop),
       );
       return () => {
         const errors: unknown[] = [];
@@ -64,6 +67,6 @@ export function PageDragBoundary({
       }
       throw error;
     }
-  }, [reactPanel, element, activationDistance, documentIdentity]);
+  }, [reactPanel, element, activationDistance, documentIdentity, onExternalDrop]);
   return <PageDragContext.Provider value={true}>{children}</PageDragContext.Provider>;
 }

@@ -40,6 +40,8 @@ import {
   imageExtension,
   type ReactEditorExtension,
   type BinaryProvider,
+  type BlockExternalDrop,
+  type PageDragOptions,
   TABLE_BLOCK_TYPE,
   TODO_ITEM_BLOCK_TYPE,
   TODO_STORAGE_BLOCK_TYPE,
@@ -968,12 +970,12 @@ function seedEdgelessShowcase(commands: Pick<DocumentEditorAPI["commands"], "exe
  * Needed to show two independent editor instances on one page (journal stack)
  * and to contrast a populated document with an empty one.
  *
- * @param documentIdentity - Optional logical document identity declared to page drag;
- * omitted views compare document model objects only.
+ * @param pageDrag - Optional page-drag options, including a logical document identity
+ * for replicated views and a host handler for releases outside the editor.
  * @returns A promise resolving to document resources and initialized core and React editors.
  * @throws If document or editor initialization fails.
  */
-async function createEmptyDemoEditor(documentIdentity?: string) {
+async function createEmptyDemoEditor(pageDrag: PageDragOptions = {}) {
   const resources = await createDemoDocument();
   const editor = createDocumentEditor({ document: resources.document });
   const reactEditor = createReactEditor({
@@ -983,7 +985,7 @@ async function createEmptyDemoEditor(documentIdentity?: string) {
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-      pageDragExtension({ documentIdentity }),
+      pageDragExtension(pageDrag),
       ...edgelessPreset({ visuals: edgelessOptions }),
       mindmapExtension(),
       blockIdExtension(),
@@ -993,6 +995,33 @@ async function createEmptyDemoEditor(documentIdentity?: string) {
     ],
   });
   return { ...resources, editor, reactEditor };
+}
+
+/**
+ * Claims a page-drag release on the demo composer outside the editor panes.
+ *
+ * Used by `?editors=2` so Playwright and manual hosts can prove that Rivto hands
+ * the activation-time selection to host UI without moving blocks or stealing focus.
+ * Hits anywhere inside the labeled host region count, including label chrome around
+ * the textarea. Hits outside that region decline so in-editor surface drops remain.
+ *
+ * @param drop - Activation-time selection, hierarchy-normalized roots and release hit.
+ * @returns True when the release landed on the demo composer; otherwise false.
+ */
+function acceptDemoExternalDrop(drop: BlockExternalDrop): boolean {
+  const host = drop.hit.closest("[data-demo-external-drop]");
+  if (!(host instanceof HTMLElement)) {
+    return false;
+  }
+  const composer = host instanceof HTMLTextAreaElement ? host : host.querySelector("textarea");
+  if (!(composer instanceof HTMLTextAreaElement)) {
+    return false;
+  }
+  composer.value = drop.selectedIds.join(",");
+  host.dataset.demoExternalDropIds = drop.selectedIds.join(",");
+  host.dataset.demoExternalDropRoots = drop.rootIds.join(",");
+  composer.focus({ preventScroll: true });
+  return true;
 }
 
 /**
@@ -1458,7 +1487,11 @@ async function createMultiEditor(
 ) {
   // Both independent panes start with the same empty journal editor and extensions.
   // Distinct identities keep drags between the two pages cross-document transfers.
-  const runtime = await createEmptyDemoEditor(`multi-editor:${side}`);
+  // The shared external-drop handler lets either pane release onto the host composer.
+  const runtime = await createEmptyDemoEditor({
+    documentIdentity: `multi-editor:${side}`,
+    onExternalDrop: acceptDemoExternalDrop,
+  });
   const { editor } = runtime;
   if (side === "left") {
     const parentId = editor.blocks.insertBlock({
@@ -1628,6 +1661,15 @@ function MultiEditorApp() {
     <div className="multi-editor-page">
       <MultiEditorPane side="left" runtime={left} />
       <MultiEditorPane side="right" runtime={right} />
+      <label
+        className="multi-editor-external-drop"
+        data-demo-external-drop
+        data-demo-external-drop-ids=""
+        data-demo-external-drop-roots=""
+      >
+        Host composer
+        <textarea placeholder="Drop selected blocks here" rows={3} />
+      </label>
     </div>
   );
 }

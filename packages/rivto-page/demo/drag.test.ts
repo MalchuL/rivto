@@ -22,11 +22,17 @@ test("text coverage classifies unmounted contentless blocks and reads only its i
 
 test("normalizes mixed parents without DOM or descendant reads", () => {
   const adapter = new DemoAdapter(200);
+  const getParentId = jest.spyOn(adapter.blocks, "getParentId");
   adapter.selection.set(
     BlockSelectionRanges.createStructuralSelection(["block-1", "child-0", "block-2", "child-199"]),
   );
   expect(BlockDragSources.get(adapter, "block-2")).toEqual(["block-1", "block-2", "child-199"]);
+  getParentId.mockClear();
   expect(BlockDragSources.get(adapter, "block-3")).toEqual(["block-3"]);
+  expect(getParentId).not.toHaveBeenCalled();
+  adapter.selection.set(BlockSelectionRanges.createStructuralSelection(["block-3", "block-3"]));
+  expect(BlockDragSources.get(adapter, "block-3")).toEqual(["block-3"]);
+  expect(getParentId).not.toHaveBeenCalled();
 });
 
 test("moves hidden roots from different parents and publishes complete hierarchy", () => {
