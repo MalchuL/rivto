@@ -1379,6 +1379,37 @@ test("WebRTC syncs selectively between Chromium and Firefox", async ({ browserNa
   }
 });
 
+test("a joining side-block pane uses the creator's page scope and starts outside undo history", async ({
+  page,
+  context,
+}) => {
+  const route = `/?embeddings=1&sideBlocks=1&room=${crypto.randomUUID()}`;
+  const source = '[data-document-pane="source"] [data-block-content]';
+  await page.goto(route);
+  await expect(page.locator(source).first()).toHaveText("Source text");
+
+  const peer = await context.newPage();
+  await peer.goto(`${route}&join=1`);
+  await peer.getByRole("button", { name: "Open source", exact: true }).click();
+  await expect(peer.locator(source).first()).toHaveText("Source text");
+
+  const roots = await page.evaluate(() => {
+    const { panes } = (window as unknown as { __rivtoDocuments: DemoInspection }).__rivtoDocuments;
+    const host = [...panes].find(({ id }) => id === "source")!.reactEditor;
+    host.history.undo();
+    return host.blocks.getRootIds();
+  });
+  expect(roots).toHaveLength(2);
+  await expect(page.locator(source).first()).toHaveText("Source text");
+  expect(
+    await peer.evaluate(() => {
+      const { panes } = (window as unknown as { __rivtoDocuments: DemoInspection })
+        .__rivtoDocuments;
+      return [...panes].find(({ id }) => id === "source")!.reactEditor.blocks.getRootIds();
+    }),
+  ).toEqual(roots);
+});
+
 test("registry-only client loads referenced documents and reconnects after final local release", async ({
   page,
   context,

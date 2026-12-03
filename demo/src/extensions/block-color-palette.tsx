@@ -11,8 +11,6 @@ export const BLOCK_BACKGROUND_COLORS = DEFAULT_BLOCK_BACKGROUND_COLORS.filter(
 interface BlockColorPaletteProps {
   /** Current token, or undefined for a mixed selection. */
   readonly value?: string;
-  /** Whether to offer explicit transparency alongside the theme default. */
-  readonly includeTransparent?: boolean;
   /** Accessible name for the group of swatches. */
   readonly label: string;
   /**
@@ -36,20 +34,12 @@ interface BlockColorSwatchStyle extends CSSProperties {
  *
  * @param props - Selected token, accessible group name, and selection callback.
  * @param props.value - Current selected token, or undefined for mixed values.
- * @param props.includeTransparent - Adds an explicit transparent choice when true.
  * @param props.label - Accessible name of the color group.
  * @param props.onChange - Receives the chosen persisted token.
  * @returns A group of focusable swatches.
  */
-export function BlockColorPalette({
-  value,
-  includeTransparent,
-  label,
-  onChange,
-}: BlockColorPaletteProps) {
-  const colors = includeTransparent
-    ? ["", "transparent", ...BLOCK_BACKGROUND_COLORS.slice(1)]
-    : BLOCK_BACKGROUND_COLORS;
+export function BlockColorPalette({ value, label, onChange }: BlockColorPaletteProps) {
+  const colors = ["", "transparent", ...BLOCK_BACKGROUND_COLORS.slice(1)];
   return (
     <div role="group" aria-label={label} className="block-color-swatches">
       {colors.map((color) => {

@@ -17,6 +17,7 @@ import {
   firstKeyboardTarget,
   isEditableKeyboardEvent,
   KEYBOARD_BINDING_IDS,
+  readKeyboardSelection,
   shouldDeleteSelection,
 } from "../../../../managers";
 
@@ -42,11 +43,7 @@ export function registerBlockCreation(reactEditor: ReactEditorApi): void {
       }
       // Read the key event's native caret synchronously. A newly focused editor
       // can receive Enter before the browser's deferred selectionchange event.
-      const nativeSelection = reactPanel.selection.readDOM();
-      if (nativeSelection) {
-        reactPanel.selection.set(nativeSelection);
-      }
-      const selection = nativeSelection ?? reactPanel.selection.get();
+      const selection = readKeyboardSelection(reactPanel.selection, reactPanel.blocks);
       const initialTarget = firstKeyboardTarget(selection);
       if (!initialTarget) {
         return false;

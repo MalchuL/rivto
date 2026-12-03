@@ -26,7 +26,7 @@ it("reads only the requested valid side-block record", async () => {
   const get = jestApi.spyOn(document.pluginData, "get");
   const getAll = jestApi.spyOn(document.pluginData, "getAll");
   expect(getSideBlock(document, side.id)).toEqual(side);
-  expect(get).toHaveBeenCalledTimes(1);
+  expect(get).toHaveBeenCalledTimes(2);
   expect(getAll).not.toHaveBeenCalled();
   expect(getSideBlock(document, "missing")).toBeUndefined();
   document.pluginData.set(`rivto.side-blocks.${side.id}`, { ...side, id: "other" });
@@ -133,6 +133,7 @@ it("round trips side blocks through snapshots without including them in block cl
     data: "Side",
     width: 320,
   });
+  updateSideBlockWidth(document, side.id, 350);
   const snapshot = document.getSnapshot();
   expect(snapshot.pluginData?.[`rivto.side-blocks.${side.id}`]).toMatchObject({ id: side.id });
   const copied = editor.clipboard.copy(createStructuralSelection([anchor.id]));
@@ -168,3 +169,40 @@ it("merges independently created side blocks when peers start without side data"
   await editor.destroy();
   await right.destroy();
 });
+
+it.each([false, true])(
+  "merges concurrent content and width after portable restore: %s",
+  async (restore) => {
+    const sourceCrdt = new YjsDoc("side-width-source");
+    const source = new DocumentModelImpl(sourceCrdt);
+    const leftCrdt = new YjsDoc("side-width-left");
+    const left = new DocumentModelImpl(leftCrdt);
+    const rightCrdt = new YjsDoc("side-width-right");
+    const right = new DocumentModelImpl(rightCrdt);
+    try {
+      source.blocks.insertBlock({ id: "anchor", type: "paragraph" });
+      const side = createSideBlock(source, {
+        anchorId: "anchor",
+        type: "note",
+        data: "Before",
+        width: 240,
+      });
+      if (restore) {
+        left.loadSnapshot(source.getSnapshot());
+      } else {
+        leftCrdt.applySnapshot(sourceCrdt.getSnapshot());
+      }
+      rightCrdt.applySnapshot(leftCrdt.getSnapshot());
+      updateSideBlockData(left, side.id, "After");
+      updateSideBlockWidth(right, side.id, 320);
+
+      leftCrdt.applySnapshot(rightCrdt.getSnapshot());
+      rightCrdt.applySnapshot(leftCrdt.getSnapshot());
+      const merged = { ...side, data: "After", width: 320 };
+      expect(getSideBlock(left, side.id)).toEqual(merged);
+      expect(getSideBlocks(right)).toEqual([merged]);
+    } finally {
+      await Promise.all([source.destroy(), left.destroy(), right.destroy()]);
+    }
+  },
+);

@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { DocumentModel } from "@chulane/document-model";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { SideBlockPage, createEditableSideBlock } from "@chulane/rivto-react";
+import type { createEditableSideBlock, getSideBlock, getSideBlockPage } from "@chulane/rivto-react";
 
 /** Side-block helpers exposed by the browser demo. */
 interface SideBlockWidthDemo {
@@ -9,10 +8,10 @@ interface SideBlockWidthDemo {
   readonly editor: DocumentEditorAPI;
   /** Creates a renderer-backed note inside the prepared storage root. */
   readonly createEditableSideBlock: typeof createEditableSideBlock;
+  /** Reads the persisted association and its current width. */
+  readonly getSideBlock: typeof getSideBlock;
   /** Reads the prepared page and storage identities. */
-  readonly getSideBlockPage: (
-    document: Pick<DocumentModel, "blocks" | "pluginData">,
-  ) => SideBlockPage | undefined;
+  readonly getSideBlockPage: typeof getSideBlockPage;
 }
 
 /** Window fixture installed by the demo route. */
@@ -22,7 +21,7 @@ interface SideBlockWidthWindow {
 }
 
 /**
- * Reads a side-block record directly from the document snapshot.
+ * Reads a side-block association and its persisted width through the extension API.
  *
  * @param page - Browser page owning the active demo editor.
  * @param id - Stable side-block record identity.
@@ -34,9 +33,7 @@ async function readRecord(
 ): Promise<{ readonly width?: number; readonly data: unknown } | undefined> {
   return page.evaluate((sideBlockId) => {
     const demo = (window as unknown as SideBlockWidthWindow).__rivtoDemo;
-    return demo.editor.getDocument().getSnapshot().pluginData?.[
-      `rivto.side-blocks.${sideBlockId}`
-    ] as { width?: number; data: unknown } | undefined;
+    return demo.getSideBlock(demo.editor.getDocument(), sideBlockId);
   }, id);
 }
 
@@ -50,7 +47,7 @@ async function renderedWidth(note: Locator): Promise<number> {
   return note.evaluate((element) => element.getBoundingClientRect().width);
 }
 
-for (const placement of ["left", "right"] as const) {
+for (const placement of ["left", "right"]) {
   test(`resizes, cancels and undoes the ${placement} note from its outer edge`, async ({
     page,
   }) => {
@@ -167,7 +164,7 @@ test("keeps full and narrow notes on their host-defined layouts", async ({ page 
     .toBeLessThan(2);
 
   await page.setViewportSize({ width: 375, height: 900 });
-  for (const placement of ["left", "right"] as const) {
+  for (const placement of ["left", "right"]) {
     const note = page.locator(
       `[data-journal-document="today"] [data-side-block-placement="${placement}"]`,
     );

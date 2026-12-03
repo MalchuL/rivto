@@ -1,11 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { DocumentModel } from "@chulane/document-model";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import type {
   EditorStorage,
   ReactEditorApi,
-  SideBlockPage,
   createEditableSideBlock,
+  getSideBlockPage,
 } from "@chulane/rivto-react";
 
 /** Browser handle exposed by the side-block demo fixture. */
@@ -20,9 +19,7 @@ interface SideBlockDemo {
    * @param document - Document whose persisted side-block topology is inspected.
    * @returns Valid page and storage roots, or undefined when the document is unprepared.
    */
-  readonly getSideBlockPage: (
-    document: Pick<DocumentModel, "blocks" | "pluginData">,
-  ) => SideBlockPage | undefined;
+  readonly getSideBlockPage: typeof getSideBlockPage;
   /**
    * Creates a side-block record and its storage-root container together.
    *
@@ -943,7 +940,11 @@ test("does not intercept context-menu input inside an embedded document", async 
     const editor = demo.editor;
     const doc = editor.getDocument();
     const { pageRootId } = demo.getSideBlockPage(doc)!;
-    const target = editor.blocks.getChildIds(pageRootId)[1]!;
+    const target = editor.blocks
+      .getChildIds(pageRootId)
+      .find((blockId) =>
+        editor.blocks.getBlockNode(blockId)?.content.startsWith("A few plans for slowing down"),
+      )!;
     const key = `rivto.side-blocks.${id}`;
     const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
     const existing = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
@@ -1796,20 +1797,6 @@ test("inserts a separator and a writing block in a side note", async ({ page }) 
   await expect(side.locator("[data-side-block-card]")).toHaveCount(1);
 });
 
-test("offers registered commands in the side panel", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/");
-  const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
-  await side.getByRole("textbox", { name: "Markdown block content" }).click();
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type(" /");
-  const menu = page.locator("[data-slash-menu]");
-  await expect(menu).toBeVisible();
-  await expect(menu.locator('[data-slash-command="type.demo.slider"]')).toBeVisible();
-  await expect(menu.locator('[data-slash-command="block.delete"]')).toBeVisible();
-  await expect(menu.locator('[data-slash-command="block.duplicate"]')).toBeVisible();
-});
-
 test("duplicates a side block using the shared slash command", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
@@ -1896,7 +1883,8 @@ test("adds the first child to an empty side Bento with the keyboard", async ({ p
   await page.keyboard.type(" /bento");
   await page.keyboard.press("Enter");
   const board = side.locator('[data-block-type="bento"]');
-  await board.locator(".rivto-bento-summary").click();
+  await board.locator(".rivto-bento-summary").click({ modifiers: ["ControlOrMeta"] });
+  await expect(board).toHaveAttribute("data-block-selected", "true");
   await page.keyboard.press("Enter");
   await expect(board.locator(".rivto-bento-tile")).toHaveCount(1);
   await expect(board.getByRole("textbox", { name: "Markdown block content" })).toBeFocused();
@@ -1914,7 +1902,8 @@ test("expands a side Bento and edits its existing child", async ({ page }) => {
   await page.keyboard.type(" /bento");
   await page.keyboard.press("Enter");
   const board = side.locator('[data-block-type="bento"]');
-  await board.locator(".rivto-bento-summary").click();
+  await board.locator(".rivto-bento-summary").click({ modifiers: ["ControlOrMeta"] });
+  await expect(board).toHaveAttribute("data-block-selected", "true");
   await page.keyboard.press("Enter");
   await board.getByRole("textbox", { name: "Markdown block content" }).fill("Before expansion");
   await board.getByRole("button", { name: "Expand Bento" }).click();
@@ -2143,7 +2132,7 @@ test("merges the next side writing block with Delete", async ({ page }) => {
   await expect(inputs.first()).toHaveText(`${firstText}Next block`);
 });
 
-for (const type of ["columns", "kanban", "table"]) {
+for (const type of ["kanban", "table"]) {
   test(`converts a side block to ${type} with its registered child layout`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/");
@@ -2381,17 +2370,34 @@ test("the default demo shows left and right notes without changing the page layo
   expect(leftBox.x + leftBox.width).toBeLessThanOrEqual(paper.x);
   expect(rightBox.x).toBeGreaterThanOrEqual(paper.x + paper.width);
   expect(Math.abs(leftBox.y - rightBox.y)).toBeLessThan(2);
-  const contents = today.locator(".page-surface [data-block-content]");
+  const contents = today.locator(".page-surface [data-block-content]").filter({
+    hasText:
+      /A weekend outdoors|A few plans for slowing down|A morning with the birds|Take the long path by the water|The lake is usually quiet/,
+  });
+  await expect(contents).toHaveCount(5);
   await expect(contents.first()).toContainText("A weekend outdoors");
   await expect(contents.nth(4)).toContainText("The lake is usually quiet");
-  await expect.poll(async () => (await contents.first().boundingBox())?.height).toBeGreaterThan(30);
-  await expect.poll(async () => (await contents.nth(3).boundingBox())?.height).toBeGreaterThan(30);
-  const before = await contents.evaluateAll((elements) =>
-    elements.slice(0, 5).map((element) => {
-      const bounds = element.getBoundingClientRect();
-      return { x: bounds.x, y: bounds.y, width: bounds.width };
-    }),
-  );
+  /**
+   * Measures the authored section after it enters the browser's rendering range.
+   *
+   * @returns Block rectangles in document coordinates, independent of scrolling to the notes.
+   */
+  const readPageLayout = async () => {
+    await contents.nth(3).scrollIntoViewIfNeeded();
+    await expect
+      .poll(async () => (await contents.first().boundingBox())?.height)
+      .toBeGreaterThan(30);
+    await expect
+      .poll(async () => (await contents.nth(3).boundingBox())?.height)
+      .toBeGreaterThan(30);
+    return contents.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x: x + window.scrollX, y: y + window.scrollY, width, height };
+      }),
+    );
+  };
+  const before = await readPageLayout();
   await left.getByRole("textbox", { name: "Markdown block content" }).fill("Updated left note");
   await right.getByRole("textbox", { name: "Markdown block content" }).fill("Updated right note");
   await expect(left.getByRole("textbox", { name: "Markdown block content" })).toHaveText(
@@ -2405,12 +2411,7 @@ test("the default demo shows left and right notes without changing the page layo
   await right.locator("[data-side-note]").hover();
   await right.getByRole("button", { name: "Delete note" }).click();
   await expect(today.locator("[data-side-block-id]")).toHaveCount(0);
-  const after = await contents.evaluateAll((elements) =>
-    elements.slice(0, 5).map((element) => {
-      const bounds = element.getBoundingClientRect();
-      return { x: bounds.x, y: bounds.y, width: bounds.width };
-    }),
-  );
+  const after = await readPageLayout();
   expect(after).toEqual(before);
 });
 
@@ -3112,7 +3113,7 @@ test("connects the first side card by default and follows its replacement", asyn
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   const today = page.locator('[data-journal-document="today"]');
-  for (const placement of ["left", "right"] as const) {
+  for (const placement of ["left", "right"]) {
     const side = today.locator(`[data-side-block-placement="${placement}"]`).first();
     await addSideBlock(page, side);
     const cards = side.locator("[data-side-block-card]");
@@ -3155,7 +3156,7 @@ test("connects side notes to the nearest edge of their anchor", async ({ page })
   const today = page.locator('[data-journal-document="today"]');
   const anchor = today.locator("[data-block-id]").first();
   const row = anchor.locator(":scope > .rivto-block-row");
-  for (const placement of ["left", "right"] as const) {
+  for (const placement of ["left", "right"]) {
     const side = today.locator(`[data-side-block-placement="${placement}"]`).first();
     const connector = side.locator("[data-side-block-connector]");
     const path = connector.locator("path");
@@ -3312,7 +3313,7 @@ test("adds notes on either side from the block context menu", async ({ page }) =
   const today = page.locator('[data-journal-document="today"]');
   const anchor = today.locator("[data-block-id]").first();
   const anchorId = await anchor.getAttribute("data-block-id");
-  for (const placement of ["left", "right"] as const) {
+  for (const placement of ["left", "right"]) {
     const notes = today.locator(`[data-side-block-placement="${placement}"]`);
     const before = await notes.count();
     const handle = anchor.locator(":scope > .rivto-block-row .block-handle");

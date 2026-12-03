@@ -2,7 +2,10 @@ import type { DocumentModel } from "@chulane/document-model";
 import { assertSideBlockWidth, isSideBlockWidth } from "./side-block-width-value";
 
 /** Prefix for independently collaborative side-block plugin namespaces. */
-export const SIDE_BLOCKS_PLUGIN_ID = "rivto.side-blocks.";
+const SIDE_BLOCKS_PLUGIN_ID = "rivto.side-blocks.";
+
+/** Keeps resized widths independent of content writes, including after portable snapshot restore. */
+const SIDE_BLOCK_WIDTHS_PLUGIN_ID = "rivto.side-block-widths.";
 
 /** How a side block affects the vertical position of following content. */
 export type SideBlockSpacing = "reserve" | "flow";
@@ -93,7 +96,7 @@ interface SideBlockDocument extends SideBlockWriter {
 }
 
 /**
- * Reads one valid side-block record by its stable identity.
+ * Reads one valid side-block record and its current width by stable identity.
  *
  * Malformed records and records whose stored identity differs from the requested
  * identity remain in plugin data and are not returned.
@@ -103,6 +106,24 @@ interface SideBlockDocument extends SideBlockWriter {
  * @returns Detached side-block record, or undefined when it is missing or invalid.
  */
 export function getSideBlock(document: SideBlockLookup, id: string): SideBlock | undefined {
+  const block = getSideBlockRecord(document, id);
+  if (!block) {
+    return undefined;
+  }
+  const width = document.pluginData.get<unknown>(`${SIDE_BLOCK_WIDTHS_PLUGIN_ID}${id}`);
+  return isSideBlockWidth(width) ? { ...block, width } : block;
+}
+
+/**
+ * Reads a side-block association without its independent resize override.
+ *
+ * Content writes preserve the initial width so undoing a resize reveals the original value.
+ *
+ * @param document - Document containing the side-block namespace.
+ * @param id - Stable side-block identity to look up.
+ * @returns Detached association, or undefined when it is missing or invalid.
+ */
+function getSideBlockRecord(document: SideBlockLookup, id: string): SideBlock | undefined {
   const block = document.pluginData.get<unknown>(`${SIDE_BLOCKS_PLUGIN_ID}${id}`);
   return isSideBlock(block) && block.id === id ? block : undefined;
 }
@@ -116,12 +137,17 @@ export function getSideBlock(document: SideBlockLookup, id: string): SideBlock |
  * @returns Detached side blocks ordered by creation time and ID.
  */
 export function getSideBlocks(document: SideBlockReader): SideBlock[] {
-  return Object.entries(document.pluginData.getAll())
+  const namespaces = document.pluginData.getAll();
+  return Object.entries(namespaces)
     .flatMap(([key, value]) => {
       const id = key.startsWith(SIDE_BLOCKS_PLUGIN_ID)
         ? key.slice(SIDE_BLOCKS_PLUGIN_ID.length)
         : undefined;
-      return id && isSideBlock(value) && value.id === id ? [value] : [];
+      if (!id || !isSideBlock(value) || value.id !== id) {
+        return [];
+      }
+      const width = namespaces[`${SIDE_BLOCK_WIDTHS_PLUGIN_ID}${id}`];
+      return [isSideBlockWidth(width) ? { ...value, width } : value];
     })
     .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
 }
@@ -176,7 +202,7 @@ export function createSideBlock(
  */
 export function updateSideBlockData(document: SideBlockWriter, id: string, data: unknown): boolean {
   const key = `${SIDE_BLOCKS_PLUGIN_ID}${id}`;
-  const block = getSideBlock(document, id);
+  const block = getSideBlockRecord(document, id);
   if (!block) {
     return false;
   }
@@ -187,8 +213,9 @@ export function updateSideBlockData(document: SideBlockWriter, id: string, data:
 /**
  * Replaces one side block's preferred column width without changing its current content.
  *
- * The record is read inside the history batch so a resize preserves data and layout
- * fields that changed after the gesture began. Equal widths avoid a history write.
+ * A resize writes a separate namespace so data and layout fields can change
+ * concurrently on another peer or while a gesture is active. The record is read
+ * inside the history batch and equal widths avoid a history write.
  *
  * @param document - Document owning the record and history.
  * @param id - Stable side-block ID.
@@ -202,30 +229,32 @@ export function updateSideBlockWidth(
   width: number,
 ): boolean {
   assertSideBlockWidth(width, "Side-block width");
-  const key = `${SIDE_BLOCKS_PLUGIN_ID}${id}`;
+  const key = `${SIDE_BLOCK_WIDTHS_PLUGIN_ID}${id}`;
   return document.history.batchUpdates(() => {
     const block = getSideBlock(document, id);
     if (!block) {
       return false;
     }
     if (block.width !== width) {
-      document.pluginData.set(key, { ...block, width });
+      document.pluginData.set(key, width);
     }
     return true;
   });
 }
 
 /**
- * Removes one side block without affecting its anchor or neighboring records.
+ * Removes one side block and its width override without affecting its anchor or neighboring records.
  *
  * @param document - Document owning the record and history.
  * @param id - Stable side-block ID.
  * @returns Whether a record was removed.
  */
 export function deleteSideBlock(document: SideBlockDeleter, id: string): boolean {
-  return document.history.batchUpdates(() =>
-    document.pluginData.delete(`${SIDE_BLOCKS_PLUGIN_ID}${id}`),
-  );
+  return document.history.batchUpdates(() => {
+    const removed = document.pluginData.delete(`${SIDE_BLOCKS_PLUGIN_ID}${id}`);
+    document.pluginData.delete(`${SIDE_BLOCK_WIDTHS_PLUGIN_ID}${id}`);
+    return removed;
+  });
 }
 
 /**

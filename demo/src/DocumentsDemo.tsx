@@ -17,6 +17,7 @@ import {
   standardPreset,
   type ReactEditorApi,
   type EditorAcquisition,
+  type SideBlockPage,
 } from "@chulane/rivto-react";
 import { useEffect, useState } from "react";
 import { DBDocumentModel, DemoDatabase } from "./database";
@@ -24,6 +25,7 @@ import { DemoEditorSurface } from "./editor-surface";
 import {
   DemoSideBlockConnectorModeControl,
   demoSideBlockExtensions,
+  waitForSideBlockPage,
 } from "./extensions/side-blocks";
 
 interface Pane {
@@ -48,6 +50,7 @@ export function DocumentsDemo() {
   const params = new URLSearchParams(window.location.search);
   const room = params.get("room") ?? "embedding-demo";
   const tabs = params.get("tabs") === "1";
+  const sideBlocks = params.has("sideBlocks");
   const [runtime, setRuntime] = useState<Runtime>();
   const [panes, setPanes] = useState<Pane[]>([]);
   const [activeTab, setActiveTab] = useState<string>();
@@ -55,6 +58,7 @@ export function DocumentsDemo() {
   const [error, setError] = useState<string>();
   useEffect(() => {
     let active = true;
+    const lifetime = new AbortController();
     const livePanes = new Set<Pane>();
     const channels = new Map<string, number>();
     const registry = new YjsDocumentRegistry(room);
@@ -105,7 +109,7 @@ export function DocumentsDemo() {
             pageDragExtension(),
             ...edgelessPreset(),
             embeddingExtension(),
-            ...(params.has("sideBlocks") ? demoSideBlockExtensions(false) : []),
+            ...(sideBlocks ? demoSideBlockExtensions(false) : []),
           ],
         }),
     });
@@ -129,12 +133,12 @@ export function DocumentsDemo() {
         await acquisition.release();
         return;
       }
-      let page: ReturnType<typeof getSideBlockPage>;
+      let page: SideBlockPage | undefined;
       try {
-        page = params.has("sideBlocks")
-          ? (getSideBlockPage(acquisition.editor.getDocument()) ??
-            prepareSideBlockPage(acquisition.editor))
+        page = sideBlocks
+          ? await waitForSideBlockPage(acquisition.editor.getDocument(), lifetime.signal)
           : undefined;
+        lifetime.signal.throwIfAborted();
       } catch (failure) {
         await acquisition.release();
         throw failure;
@@ -158,7 +162,17 @@ export function DocumentsDemo() {
         return;
       }
       prepared.set(id, model);
-      seeded.set(id, await editor.acquireEditor(id));
+      const seed = await editor.acquireEditor(id);
+      try {
+        lifetime.signal.throwIfAborted();
+        if (sideBlocks) {
+          prepareSideBlockPage(seed.editor);
+        }
+        seeded.set(id, seed);
+      } catch (failure) {
+        await seed.release();
+        throw failure;
+      }
     };
     const seed = async () => {
       await storage.ready;
@@ -235,6 +249,7 @@ export function DocumentsDemo() {
     (window as unknown as { __rivtoDocuments?: typeof inspection }).__rivtoDocuments = inspection;
     return () => {
       active = false;
+      lifetime.abort();
       unsubscribe();
       delete (window as unknown as { __rivtoDocuments?: unknown }).__rivtoDocuments;
       void editor
@@ -258,7 +273,11 @@ export function DocumentsDemo() {
         };
       }
     ).__rivtoDocuments;
-    void inspection?.open(id);
+    void inspection?.open(id).catch((failure) => {
+      if (!(failure instanceof DOMException && failure.name === "AbortError")) {
+        setError(String(failure));
+      }
+    });
   };
   const close = (pane: Pane) => {
     setPanes((current) => {
@@ -283,7 +302,7 @@ export function DocumentsDemo() {
       <div>
         <header className="sync-editor-banner">
           <span>Document views · room={room}</span>
-          {params.has("sideBlocks") && <DemoSideBlockConnectorModeControl />}
+          {sideBlocks && <DemoSideBlockConnectorModeControl />}
           {ids.map((id) => (
             <button type="button" key={id} onClick={() => open(id)}>
               Open {id}

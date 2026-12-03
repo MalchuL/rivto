@@ -100,7 +100,7 @@ async function expectMatchingRendererStyles(page: Page): Promise<void> {
       "line-height",
     ],
     container: ["display", "padding", "gap", "min-height", "border-radius", "background-color"],
-  } as const;
+  };
   await expect(rows[1]!).toBeVisible();
   await expect(controls[1]!).toBeVisible();
   await expect(containers[1]!).toBeVisible();

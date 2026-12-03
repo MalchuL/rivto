@@ -63,7 +63,7 @@ function expectAbsentElementScope(panel: ReactPanelApi, legalElementId: string):
  * @returns After the unchanged full-document scopes and ID validation are checked.
  */
 function expectExistingElementConventions(
-  core: Pick<DocumentEditorAPI, "elements">,
+  core: DocumentEditorAPI,
   editor: ReactEditorApi,
   legalElementId: string,
 ): void {

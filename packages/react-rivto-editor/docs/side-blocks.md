@@ -31,7 +31,8 @@ const { pageRootId, storageRootId } = prepareSideBlockPage(editor);
 ```
 
 Preparation is host initialization, not a peer startup step. Replicas discover
-the persisted IDs instead of creating competing roots:
+the persisted IDs instead of creating competing roots. The preparation
+transaction is excluded from user undo history:
 
 ```ts
 import { getSideBlockPage } from "@chulane/rivto-react";
@@ -274,8 +275,10 @@ the outer-edge controls in that layout. `--rivto-side-block-gap` defaults to 16p
 Use `createSideBlock`, `updateSideBlockData`, `updateSideBlockWidth`, and
 `deleteSideBlock` for lightweight record mutations.
 They use the document's history and enforce portable plugin data. Each side block
-has an independent namespace so different records created concurrently merge;
-concurrent replacements of the same record use the CRDT's conflict resolution.
+has an independent namespace so different records created concurrently merge.
+Width overrides use a separate namespace and merge with concurrent content
+edits, including after a portable snapshot restore. Concurrent edits to the
+same content or width use the CRDT's conflict resolution.
 Keep data small and use independent records when independent concurrent edits must
 merge. Snapshots include plugin data. Moving an anchor retains the association;
 copying a document block does not copy its side blocks. Deleting an anchor retains

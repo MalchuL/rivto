@@ -10,6 +10,7 @@ import {
   DemoSideBlockConnectorModeProvider,
   demoSideBlockExtensions,
   seedDemoSideBlocks,
+  waitForSideBlockPage,
 } from "./extensions/side-blocks";
 import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
 import { DocumentStorage } from "@chulane/document-model";
@@ -44,6 +45,7 @@ import {
   PageSurface,
   standardPreset,
   fileExtension,
+  getSideBlock,
   getSideBlockPage,
   imageExtension,
   prepareSideBlockPage,
@@ -505,6 +507,7 @@ async function createDemoEditor() {
       token: demoToken,
       editor,
       reactEditor: editor,
+      getSideBlock,
       getSideBlockPage,
       createEditableSideBlock,
       prepareSideBlockPage,
@@ -1877,7 +1880,7 @@ async function createSyncedPeer(
       if (side === "left") {
         page = getSideBlockPage(editor.getDocument()) ?? prepareSideBlockPage(editor);
       } else {
-        page = await waitForSideBlockPage(editor, signal);
+        page = await waitForSideBlockPage(editor.getDocument(), signal);
       }
     }
     editor.history.clear();
@@ -1886,53 +1889,6 @@ async function createSyncedPeer(
     await destroyDemoEditor({ storage, editor, reactEditor });
     throw failure;
   }
-}
-
-/**
- * Waits for the synchronized initializer to publish a valid side-block page.
- *
- * The follower never creates competing roots and removes both listeners when
- * the topology arrives or the owning sync demo is cancelled.
- *
- * @param editor - Follower editor observing its synchronized document.
- * @param signal - Host lifetime that cancels an incomplete synchronization.
- * @returns A promise resolving to the validated topology published by the initializer.
- * @throws If the host aborts before a valid topology arrives.
- */
-function waitForSideBlockPage(
-  editor: DocumentEditorAPI,
-  signal: AbortSignal,
-): Promise<SideBlockPage> {
-  const document = editor.getDocument();
-  const existing = getSideBlockPage(document);
-  if (existing) {
-    return Promise.resolve(existing);
-  }
-  return new Promise((resolve, reject) => {
-    let unsubscribe: () => void = () => undefined;
-    const finish = () => {
-      unsubscribe();
-      signal.removeEventListener("abort", abort);
-    };
-    const refresh = () => {
-      const page = getSideBlockPage(document);
-      if (page) {
-        finish();
-        resolve(page);
-      }
-    };
-    const abort = () => {
-      finish();
-      reject(signal.reason);
-    };
-    unsubscribe = document.subscribe(refresh);
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) {
-      abort();
-    } else {
-      refresh();
-    }
-  });
 }
 
 /**

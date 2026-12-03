@@ -103,11 +103,18 @@ for (const mode of ["block", "edgeless"]) {
     if (mode === "edgeless") {
       await page.locator('[data-editor-mode="edgeless"]').click();
     }
-    const board = page.locator('[data-block-type="bento"]');
-    await board.locator(".block-handle").click({ button: "right" });
-    await expect(page.getByRole("menu")).toBeVisible();
-    await page.keyboard.press("Escape");
+    const board = page.locator('[data-journal-document="today"] [data-block-type="bento"]');
     await board.locator("xpath=ancestor::*[@data-rivto-surface][1]").focus();
+    await board.evaluate((element) => {
+      const id = element.getAttribute("data-block-id")!;
+      window.__rivtoDemo.editor.selection.set({
+        type: "selection",
+        blocks: [{ id, start: 0, end: -1 }],
+        anchorBlockId: id,
+        focusBlockId: id,
+      });
+    });
+    await expect(board).toHaveAttribute("data-block-selected", "true");
     await page.keyboard.press("Enter");
     await expect(board.locator(BENTO_ITEMS_SELECTOR)).toHaveCount(1);
   });

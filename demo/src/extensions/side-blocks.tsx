@@ -17,10 +17,11 @@ import {
   type ReactEditorExtension,
   type ReactEditorApi,
   type SideBlockRendererProps,
+  type SideBlockPage,
   type SideBlockConnectorMode,
 } from "@chulane/rivto-react";
 import { BlockColorPalette, BLOCK_BACKGROUND_COLORS } from "./block-color-palette";
-import type { BlockInput, BlockNode } from "@chulane/document-model";
+import type { BlockInput, BlockNode, DocumentModel } from "@chulane/document-model";
 import { Trash2, Settings2 } from "lucide-react";
 import {
   createContext,
@@ -390,7 +391,6 @@ function SideNoteSettings({ rootBlockId, appearance }: SideNoteSettingsProps) {
         <span>Fill color</span>
         <BlockColorPalette
           label="Fill color"
-          includeTransparent
           value={appearance.fill === "default" ? "" : appearance.fill}
           onChange={(value) =>
             update({ fill: appearanceSchema.shape.fill.parse(value || "default") })
@@ -401,7 +401,6 @@ function SideNoteSettings({ rootBlockId, appearance }: SideNoteSettingsProps) {
         <span>Border color</span>
         <BlockColorPalette
           label="Border color"
-          includeTransparent
           value={appearance.borderColor === "default" ? "" : appearance.borderColor}
           onChange={(value) =>
             update({ borderColor: appearanceSchema.shape.borderColor.parse(value || "default") })
@@ -437,11 +436,10 @@ function SideNoteSettings({ rootBlockId, appearance }: SideNoteSettingsProps) {
 /** Editor contract already required by general editable side-block creation. */
 type EditableSideBlockEditor = Parameters<typeof createEditableSideBlock>[0];
 /** Operations used to create the note association and its document subtree. */
-type SideBlockDemoEditor = Omit<EditableSideBlockEditor, "blocks"> &
+type SideBlockDemoEditor = EditableSideBlockEditor &
   Pick<ReactEditorApi, "defaultWritingBlockFactory"> & {
     /** Combines editable creation with the page-child read used by demo seeding. */
-    readonly blocks: EditableSideBlockEditor["blocks"] &
-      Pick<ReactEditorApi["blocks"], "getChildIds">;
+    readonly blocks: Pick<ReactEditorApi["blocks"], "getChildIds">;
   };
 
 /**
@@ -677,4 +675,50 @@ export function seedDemoSideBlocks(editor: SideBlockDemoEditor): void {
   }
   createSideNote(editor, anchorId, "left", "flow", "A note on the left.");
   createSideNote(editor, anchorId, "right", "flow", "A note on the right.");
+}
+
+/**
+ * Waits for the synchronized initializer to publish a valid side-block page.
+ *
+ * The follower never creates competing roots and removes both listeners when
+ * the topology arrives or the owning sync demo is cancelled.
+ *
+ * @param document - Follower model receiving updates from the synchronized initializer.
+ * @param signal - Host lifetime that cancels an incomplete synchronization.
+ * @returns A promise resolving to the validated topology published by the initializer.
+ * @throws If the host aborts before a valid topology arrives.
+ */
+export function waitForSideBlockPage(
+  document: DocumentModel,
+  signal: AbortSignal,
+): Promise<SideBlockPage> {
+  const existing = getSideBlockPage(document);
+  if (existing) {
+    return Promise.resolve(existing);
+  }
+  return new Promise((resolve, reject) => {
+    let unsubscribe: () => void = () => undefined;
+    const finish = () => {
+      unsubscribe();
+      signal.removeEventListener("abort", abort);
+    };
+    const refresh = () => {
+      const page = getSideBlockPage(document);
+      if (page) {
+        finish();
+        resolve(page);
+      }
+    };
+    const abort = () => {
+      finish();
+      reject(signal.reason);
+    };
+    unsubscribe = document.subscribe(refresh);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) {
+      abort();
+    } else {
+      refresh();
+    }
+  });
 }

@@ -28,8 +28,8 @@ export interface SideBlockPage {
 interface SideBlockPagePreparer {
   /** Root reads and atomic forest import used by schema initialization. */
   readonly blocks: Pick<ReactEditorApi["blocks"], "getRootIds" | "importForest">;
-  /** Existing history used to group imported roots, hierarchy, and metadata. */
-  readonly history: Pick<ReactEditorApi["history"], "batchUpdates">;
+  /** Existing history used to group imported roots, hierarchy, and metadata outside local undo. */
+  readonly history: Pick<ReactEditorApi["history"], "batchUpdatesWithoutHistory">;
   /**
    * Reads the fixed document model borrowed by this editor.
    *
@@ -130,6 +130,7 @@ export function getSideBlockPage(document: SideBlockPageDocument): SideBlockPage
  * The host must perform the first call once before starting replication; concurrent
  * first calls on disconnected peers cannot elect one topology from CRDT metadata.
  * Existing authored root identities and order are retained under the page root.
+ * The initialization transaction is excluded from user undo history.
  *
  * @param editor - Editor whose current document roots become page children.
  * @returns Stable page and storage root identities.
@@ -147,7 +148,7 @@ export function prepareSideBlockPage(editor: SideBlockPagePreparer): SideBlockPa
   }
 
   const authoredRootIds = editor.blocks.getRootIds();
-  return editor.history.batchUpdates(() => {
+  return editor.history.batchUpdatesWithoutHistory(() => {
     const { roots } = editor.blocks.importForest([
       { type: SIDE_BLOCK_PAGE_TYPE },
       { type: SIDE_BLOCK_STORAGE_TYPE },

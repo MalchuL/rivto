@@ -1,9 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { firstKeyboardTarget, focusSelectionCaret } from "../../managers";
-import { useMemo } from "react";
 import type { DocumentModel } from "@chulane/document-model";
-import type { PanelAPI } from "@chulane/rivto";
 import type {
   BlockContextMenuContext,
   BlockContextMenuEntry,
@@ -92,20 +90,30 @@ function MenuEntries({
           />
         );
       }
-      const Item = entry.isChecked ? DropdownMenuCheckboxItem : DropdownMenuItem;
-      return (
-        <Item
-          checked={entry.isChecked?.(context)}
-          variant={entry.destructive ? "destructive" : "default"}
+      const itemProps = {
+        className: ITEM_CLASS,
+        onSelect: () => {
+          void context.reactPanel.blockContextMenu.execute(entry.id, context);
+        },
+        children: (
+          <>
+            <ActionIcon entry={entry} />
+            {entry.title}
+          </>
+        ),
+      };
+      return entry.isChecked ? (
+        <DropdownMenuCheckboxItem
           key={entry.id}
-          className={ITEM_CLASS}
-          onSelect={() => {
-            void context.reactPanel.blockContextMenu.execute(entry.id, context);
-          }}
-        >
-          <ActionIcon entry={entry} />
-          {entry.title}
-        </Item>
+          checked={entry.isChecked(context)}
+          {...itemProps}
+        />
+      ) : (
+        <DropdownMenuItem
+          key={entry.id}
+          variant={entry.destructive ? "destructive" : "default"}
+          {...itemProps}
+        />
       );
     });
 }
@@ -131,11 +139,10 @@ interface BlockContextMenuProps {
 /**
  * Mounts an open, nonmodal menu at the captured pointer or keyboard anchor.
  *
- * Registry revisions refresh the available entries. A zero-size fixed trigger
+ * Registry revisions and document updates refresh the available entries. A zero-size fixed trigger
  * is portaled outside transformed editor surfaces so its coordinates remain in
  * viewport space; collision handling keeps the portaled content within the viewport.
  * Dismissal notifies the owning handle and restores a current caret or the handle button.
- * Document edits do not independently trigger a registry subscription update.
  *
  * @param props - Captured invocation context and focus ownership.
  * @param props.context - Invoking panel and document-local target IDs.
@@ -151,7 +158,7 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
     (listener) => registry.subscribe(listener),
     () => registry.revision,
   );
-  useMenuUpdates(context.reactPanel.editor.getDocument(), context.reactPanel.blocks);
+  useMenuUpdates(context.reactPanel.editor.getDocument());
   return (
     <DropdownMenu
       open
@@ -200,37 +207,32 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
 }
 
 /**
- * Refreshes a mounted menu when its borrowed document or panel collection changes.
+ * Refreshes a mounted menu when its borrowed document changes.
  *
  * A local revision avoids traversing selected blocks and advances on subscription
  * so an update between render and subscription cannot leave the menu stale.
- * Both subscriptions are removed when the menu unmounts or its inputs change.
+ * The subscription is removed when the menu unmounts or its document changes.
  *
  * @param document - Borrowed document publishing local and remote updates.
- * @param blocks - Invoking panel's structural collection and its change subscription.
- * @returns Schedules menu rendering after document or panel collection updates.
+ * @returns Schedules menu rendering after document updates.
  * @throws If a subscription cannot be established.
  */
-function useMenuUpdates(
-  document: Pick<DocumentModel, "subscribe">,
-  blocks: Pick<PanelAPI["blocks"], "subscribeStructure">,
-): void {
+function useMenuUpdates(document: DocumentModel): void {
   const source = useMemo(() => {
     let revision = 0;
     return {
       /**
-       * Observes both sources and advances the local snapshot for each update.
+       * Observes document changes and advances the local snapshot for each update.
        *
        * @param listener - Callback asking React to read the new revision.
-       * @returns Disposer releasing the document and block subscriptions.
-       * @throws If either subscription cannot be established.
+       * @returns Disposer releasing the document subscription.
+       * @throws If the document subscription cannot be established.
        */
       subscribe(listener: () => void) {
-        const notify = () => {
+        const release = document.subscribe(() => {
           revision += 1;
           listener();
-        };
-        const release = subscribeMenuUpdates(document, blocks, notify);
+        });
         revision += 1;
         return release;
       },
@@ -243,49 +245,8 @@ function useMenuUpdates(
         return revision;
       },
     };
-  }, [document, blocks]);
+  }, [document]);
   useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
-}
-
-/**
- * Observes document and panel changes for one open menu.
- *
- * @param document - Document change stream borrowed by the menu.
- * @param blocks - Panel collection change stream borrowed by the menu.
- * @param listener - Callback notified by either stream.
- * @returns Disposer that attempts both releases.
- * @throws If setup or cleanup fails, including errors from either source.
- */
-function subscribeMenuUpdates(
-  document: Pick<DocumentModel, "subscribe">,
-  blocks: Pick<PanelAPI["blocks"], "subscribeStructure">,
-  listener: () => void,
-): () => void {
-  const releaseDocument = document.subscribe(listener);
-  let releaseBlocks: () => void;
-  try {
-    releaseBlocks = blocks.subscribeStructure(listener);
-  } catch (error) {
-    try {
-      releaseDocument();
-    } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], "Menu subscription setup failed");
-    }
-    throw error;
-  }
-  return () => {
-    const errors: unknown[] = [];
-    for (const release of [releaseBlocks, releaseDocument]) {
-      try {
-        release();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    if (errors.length) {
-      throw new AggregateError(errors, "Menu subscription cleanup failed");
-    }
-  };
 }
 
 /**
