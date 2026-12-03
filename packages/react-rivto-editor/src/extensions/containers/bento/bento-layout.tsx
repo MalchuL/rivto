@@ -1,4 +1,6 @@
 import { BlockBody, BlockChildren, BlockContent, BlockRow } from "@chulane/rivto-page";
+import { useLayoutEffect, useRef } from "react";
+import { observeBentoPacking } from "./bento-packing";
 import { BentoTileItem } from "./bento-tile";
 
 /**
@@ -10,9 +12,21 @@ import { BentoTileItem } from "./bento-tile";
  * Unoccupied board background beyond a 32px tile gutter appends tiles; nearby
  * gutters, native tile edges and physical seams retain their insertion actions.
  *
+ * @param props - Presentation preferences supplied by the registering extension.
+ * @param props.experimentalDensePacking - Whether tiles can move sideways to fill higher gaps.
  * @returns Header, body contributions and the single wrapping tile collection.
  */
-export function BentoLayout() {
+export function BentoLayout({
+  experimentalDensePacking,
+}: {
+  readonly experimentalDensePacking: boolean;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (host.current) {
+      return observeBentoPacking(host.current, experimentalDensePacking);
+    }
+  }, [experimentalDensePacking]);
   return (
     <>
       <BlockRow className="rivto-bento-header">
@@ -20,6 +34,7 @@ export function BentoLayout() {
       </BlockRow>
       <BlockBody />
       <BlockChildren
+        ref={host}
         className="rivto-bento-tiles"
         targetSize={16}
         dropAxis="grid"

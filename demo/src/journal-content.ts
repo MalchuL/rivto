@@ -161,6 +161,13 @@ const JOURNAL_SECTIONS: BlockInput[][] = [
           content:
             "**A cooperative puzzle**\nWork together, take turns, and celebrate the small discoveries.",
           pluginData: { bentoWidth: 260 },
+          children: [
+            { type: "paragraph", content: "Choose a puzzle with a picture everyone likes." },
+            {
+              type: "paragraph",
+              content: "Sort the edge pieces into a bowl and start with a corner.",
+            },
+          ],
         },
         {
           type: "paragraph",
@@ -171,7 +178,22 @@ const JOURNAL_SECTIONS: BlockInput[][] = [
         {
           type: "paragraph",
           content: "**A jigsaw by the window**\nLeave it out for anyone who wants to add a piece.",
-          pluginData: { bentoWidth: 260 },
+          pluginData: { bentoWidth: 320 },
+        },
+        {
+          type: "paragraph",
+          content: "**Charades**\nNo board needed.",
+          pluginData: { bentoWidth: 180 },
+        },
+        {
+          type: "paragraph",
+          content: "**Scorekeeper**\nBring paper and a pencil.",
+          pluginData: { bentoWidth: 210 },
+        },
+        {
+          type: "paragraph",
+          content: "**Last round**\nLet the youngest player pick the final game of the night.",
+          pluginData: { bentoWidth: 280 },
         },
       ],
     },

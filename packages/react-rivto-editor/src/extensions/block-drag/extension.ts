@@ -16,8 +16,10 @@ export type PageDragOptions = Omit<PageDragExtensionOptions, "children">;
 /**
  * Creates structural drag-and-drop behavior for page and edgeless blocks.
  *
- * @param options - Pointer activation and page drop-zone tuning.
+ * @param options - Pointer activation, optional document identity for replicated
+ * views, and an optional host handler for releases outside the editor.
  * @returns Functional React editor extension installed by createReactEditor.
+ * @throws TypeError during setup when `documentIdentity` or `onExternalDrop` is invalid.
  */
 export function pageDragExtension(options: PageDragOptions = {}): ReactEditorExtension {
   return {

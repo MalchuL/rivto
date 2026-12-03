@@ -275,6 +275,27 @@ body {
   background: var(--rivto-card);
 }
 
+.multi-editor-external-drop {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  font: inherit;
+  color: var(--rivto-muted-foreground, #64748b);
+}
+
+.multi-editor-external-drop textarea {
+  width: 100%;
+  min-height: 72px;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid var(--rivto-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--rivto-card);
+}
+
 .multi-editor-pane .demo-header {
   gap: 12px;
   padding: 10px 12px;

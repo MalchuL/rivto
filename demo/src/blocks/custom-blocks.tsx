@@ -211,7 +211,11 @@ function CounterBlock({ blockId }: { readonly blockId: string }) {
 /** Creation-time extensions for the demo's optional and custom block types. */
 export const customBlockExtensions: readonly ReactEditorExtension[] = [
   kanbanExtension(),
-  bentoExtension(),
+  bentoExtension(
+    new URLSearchParams(window.location.search).get("bento_dense") === "0"
+      ? { experimentalDensePacking: false }
+      : undefined,
+  ),
   tableExtension(),
   columnsExtension(),
   blockExtension({

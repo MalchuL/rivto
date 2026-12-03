@@ -1,6 +1,8 @@
 import { BlockEditorController } from "../block-editor-controller";
 import { TestBlockEditorAdapter } from "../../test-utils/test-block-editor-adapter";
-import { BlockDragExtension } from "./block-drag-extension";
+import { BlockDragExtension, type BlockExternalDrop } from "./block-drag-extension";
+import { DROP_SURFACE_ATTRIBUTE } from "./drop-surface-registry";
+import { BlockSelectionRanges } from "../selection/block-selection-ranges";
 
 /**
  * Delivers pointer-shaped native input in jsdom, which has no PointerEvent constructor.
@@ -139,8 +141,10 @@ it.each([false, true])(
       expect(resolve.mock.calls.at(-1)?.[3]).toBe(geometry);
       expect(hitTest).toHaveBeenCalledTimes(1);
       capture.mockReturnValue(capturedRelease);
+      hitTest.mockClear();
       pointer(target, "pointerup", 120);
-      expect(resolve.mock.calls.at(-1)?.[3]).toBeUndefined();
+      expect(resolve.mock.calls.at(-1)?.[3]).toBe(geometry);
+      expect(hitTest).toHaveBeenCalledTimes(1);
     } finally {
       editor.destroy();
       root.remove();
@@ -583,3 +587,234 @@ it("refreshes held-pointer geometry on window and nested scroll without retainin
     root.remove();
   }
 });
+
+/** Mounted source occurrence, host UI outside it, and a controllable release hit. */
+interface ExternalDropFixture {
+  readonly editor: BlockEditorController;
+  readonly root: HTMLElement;
+  readonly handle: HTMLElement;
+  readonly composer: HTMLTextAreaElement;
+  readonly surface: HTMLElement;
+  readonly onExternalDrop: jest.MockedFunction<(drop: BlockExternalDrop) => boolean>;
+  readonly dropOutsideTargets: jest.MockedFunction<
+    (ids: readonly string[], x: number, y: number) => boolean
+  >;
+  readonly moveBlocks: jest.MockedFunction<() => boolean>;
+  readonly hitTest: jest.MockedFunction<() => Element | null>;
+  /** Selects the element returned by native hit testing at release. */
+  hit: Element | null;
+  /**
+   * Removes every fixture element and restores native hit testing.
+   *
+   * @returns The editor is destroyed and the document no longer contains the fixture.
+   */
+  destroy(): void;
+}
+
+/** Editor and DOM elements used by the external-drop fixture. */
+interface ExternalDropHost {
+  readonly editor: BlockEditorController;
+  readonly root: HTMLElement;
+  readonly composer: HTMLTextAreaElement;
+  readonly surface: HTMLElement;
+}
+
+/**
+ * Mounts the selected parent, child and sibling beside host and editor-owned UI.
+ *
+ * @returns Attached editor and its fixture-owned elements.
+ */
+function createExternalDropHost(): ExternalDropHost {
+  const data = new TestBlockEditorAdapter();
+  data.setNode("parent", { childIds: ["child"] });
+  data.setNode("child");
+  data.setNode("sibling");
+  data.setBlockIds(["parent", "sibling"]);
+  data.selection.set(
+    BlockSelectionRanges.createStructuralSelection(["parent", "child", "sibling"]),
+  );
+  const editor = new BlockEditorController({ adapter: data });
+  const root = document.createElement("div");
+  root.dataset.rivtoBlockEditor = "true";
+  root.tabIndex = -1;
+  root.innerHTML = '<div data-block-id="parent"><button data-block-drag-handle></button></div>';
+  const composer = document.createElement("textarea");
+  const surface = document.createElement("div");
+  surface.setAttribute(DROP_SURFACE_ATTRIBUTE, "true");
+  surface.innerHTML = "<span></span>";
+  document.body.append(root, composer, surface);
+  editor.attach(root);
+  return { editor, root, composer, surface };
+}
+
+/**
+ * Restores the document's original hit-test property.
+ *
+ * @param previous - Original own property, or undefined when none existed.
+ * @returns The fixture override no longer remains on the document.
+ */
+function restoreHitTest(previous: PropertyDescriptor | undefined): void {
+  if (previous) {
+    Object.defineProperty(document, "elementFromPoint", previous);
+  } else {
+    Reflect.deleteProperty(document, "elementFromPoint");
+  }
+}
+
+/**
+ * Destroys the fixture editor and removes its DOM elements.
+ *
+ * @param host - Fixture-owned editor and elements.
+ * @param previousHitTest - Original document hit-test property.
+ * @returns The host and hit-test override are released.
+ */
+function destroyExternalDropHost(
+  host: ExternalDropHost,
+  previousHitTest: PropertyDescriptor | undefined,
+): void {
+  host.editor.destroy();
+  host.root.remove();
+  host.composer.remove();
+  host.surface.remove();
+  restoreHitTest(previousHitTest);
+}
+
+/**
+ * Mounts a source with a parent, its selected child and a sibling, beside host UI.
+ *
+ * The parent, child and sibling are structurally selected, so the drag roots omit
+ * the child while the activation-time selection keeps it. The host handler focuses
+ * its composer and accepts only hits inside that composer.
+ *
+ * @returns Fixture whose release hit is selected through `hit`.
+ */
+function createExternalDropFixture(): ExternalDropFixture {
+  const host = createExternalDropHost();
+  const { editor, root, composer, surface } = host;
+  const previousHitTest = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+  const onExternalDrop = jest.fn((drop: BlockExternalDrop) => {
+    if (drop.hit !== composer) {
+      return false;
+    }
+    composer.focus();
+    return true;
+  });
+  const dropOutsideTargets = jest.fn(
+    (_ids: readonly string[], _x: number, _y: number): boolean => false,
+  );
+  const moveBlocks = jest.fn((): boolean => true);
+  editor.extensions.register(
+    "drag",
+    new BlockDragExtension(
+      { canMove: () => true, moveBlocks, dropOutsideTargets },
+      { resolve: () => undefined },
+      4,
+      onExternalDrop,
+    ),
+  );
+  const hitTest = jest.fn(() => fixture.hit);
+  const fixture: ExternalDropFixture = {
+    editor,
+    root,
+    handle: root.querySelector("button")!,
+    composer,
+    surface,
+    onExternalDrop,
+    dropOutsideTargets,
+    moveBlocks,
+    hitTest,
+    hit: composer,
+    /**
+     * Destroys the editor, removes fixture elements and restores native hit testing.
+     *
+     * @returns The document no longer contains the fixture or its hit-test override.
+     */
+    destroy() {
+      destroyExternalDropHost(host, previousHitTest);
+    },
+  };
+  Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hitTest });
+  return fixture;
+}
+
+it("offers a release on host UI with the activation selection and keeps host focus", () => {
+  const fixture = createExternalDropFixture();
+  try {
+    pointer(fixture.handle, "pointerdown", 100);
+    pointer(window, "pointermove", 110);
+    fixture.hitTest.mockClear();
+    pointer(window, "pointerup", 140);
+    expect(fixture.onExternalDrop).toHaveBeenCalledTimes(1);
+    expect(fixture.onExternalDrop).toHaveBeenCalledWith({
+      selectedIds: ["parent", "child", "sibling"],
+      rootIds: ["parent", "sibling"],
+      hit: fixture.composer,
+    });
+    expect(fixture.dropOutsideTargets).not.toHaveBeenCalled();
+    expect(fixture.moveBlocks).not.toHaveBeenCalled();
+    expect(fixture.hitTest).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(fixture.composer);
+    expect(document.querySelector(".rivto-block-drag-preview")).toBeNull();
+    const release = fixture.editor.pointer.acquire();
+    expect(release).toBeDefined();
+    release?.();
+  } finally {
+    fixture.destroy();
+  }
+});
+
+it.each(["declining host UI", "the source root", "a registered drop surface"])(
+  "keeps the in-editor release path and editor focus for %s",
+  (location) => {
+    const fixture = createExternalDropFixture();
+    const declined = document.createElement("aside");
+    document.body.append(declined);
+    try {
+      if (location === "declining host UI") {
+        fixture.hit = declined;
+      } else if (location === "the source root") {
+        fixture.hit = fixture.handle;
+      } else {
+        fixture.hit = fixture.surface.firstElementChild;
+      }
+      pointer(fixture.handle, "pointerdown", 100);
+      pointer(window, "pointermove", 110);
+      pointer(window, "pointerup", 140);
+      expect(fixture.onExternalDrop).toHaveBeenCalledTimes(
+        location === "declining host UI" ? 1 : 0,
+      );
+      expect(fixture.dropOutsideTargets).toHaveBeenCalledWith(["parent", "sibling"], 140, 100);
+      expect(fixture.moveBlocks).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(fixture.root);
+    } finally {
+      declined.remove();
+      fixture.destroy();
+    }
+  },
+);
+
+it.each(["Escape", "pointercancel", "pending", "inferred release"])(
+  "never offers an external drop after %s",
+  (exit) => {
+    const fixture = createExternalDropFixture();
+    try {
+      pointer(fixture.handle, "pointerdown", 100);
+      if (exit !== "pending") {
+        pointer(window, "pointermove", 110);
+      }
+      if (exit === "Escape") {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      } else if (exit === "pointercancel") {
+        pointer(window, "pointercancel", 110);
+      } else if (exit === "inferred release") {
+        pointer(window, "pointermove", 140, 0);
+      }
+      pointer(window, "pointerup", 140);
+      expect(fixture.onExternalDrop).not.toHaveBeenCalled();
+      expect(fixture.moveBlocks).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(fixture.composer);
+    } finally {
+      fixture.destroy();
+    }
+  },
+);

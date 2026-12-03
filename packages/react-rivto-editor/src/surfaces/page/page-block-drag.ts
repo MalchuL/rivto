@@ -27,6 +27,8 @@ interface PageBlockMove {
   readonly targetId: string | null;
   readonly receiver: BlockDragOperations;
   readonly position: "before" | "after" | "inside";
+  /** Whether the receiver shows the source's document, as the same model or a declared replica. */
+  readonly sameDocument: boolean;
 }
 
 /** Validates live Page destinations against panel access and host movement rules. */
@@ -37,8 +39,14 @@ export class PageBlockDrag implements BlockDragAdapter {
    * Borrows the panel's model boundary without storing selection or attaching input.
    *
    * @param panel - Source occurrence and bounded grouped commands.
+   * @param documentIdentity - Host-declared logical document shown by this panel. A
+   * receiving attachment declaring the same value is a replica of this document even
+   * when its model object differs; undefined compares model objects only.
    */
-  constructor(private readonly panel: BlockDragOperations) {}
+  constructor(
+    private readonly panel: BlockDragOperations,
+    private readonly documentIdentity?: string,
+  ) {}
 
   /**
    * Offers an unclaimed release to a surface in this occurrence and reports acceptance.
@@ -68,7 +76,7 @@ export class PageBlockDrag implements BlockDragAdapter {
     if (this.occurrence) {
       throw new Error("Page drag is already attached");
     }
-    const occurrence = new PageDragOccurrence(this.panel, root, targets);
+    const occurrence = new PageDragOccurrence(this.panel, root, targets, this.documentIdentity);
     this.occurrence = occurrence;
     this.router = new BlockDragRouter(root, crossDocumentPageRootControllers, targets, this);
     return () => {
@@ -105,7 +113,10 @@ export class PageBlockDrag implements BlockDragAdapter {
    * Converts a foreign host's accepted placement into canonical Page geometry.
    *
    * Source snapshots and document identity stay in the host. Both writing pages
-   * and canvas receivers supply the same canonical Page geometry.
+   * and canvas receivers supply the same canonical Page geometry. A receiver that
+   * shares this document, including a replica with the same declared identity,
+   * excludes the moving roots from its neighbors; another document receives no
+   * exclusions because its blocks are unrelated to the captured sources.
    *
    * @param receiver - Current registered receiving host.
    * @param x - Viewport X in CSS pixels.
@@ -130,7 +141,7 @@ export class PageBlockDrag implements BlockDragAdapter {
       x,
       y,
       sources,
-      this.panel.document.getDocument().id,
+      this.sharesDocument(receiver) ? excluded : new Set(),
       hit,
     );
     return placement ?? undefined;
@@ -200,6 +211,11 @@ export class PageBlockDrag implements BlockDragAdapter {
    *
    * Core canonicalizes source order, excludes selected descendants and validates
    * the complete group before writing. Selection is published only after success.
+   * Another panel of the same model moves through the source document. A replica
+   * with the same declared identity moves through the receiving model, which was
+   * validated above; block IDs are preserved, the change is one undo item in the
+   * receiving view's history, and the host's synchronization updates the source.
+   * Only a different document uses cross-document transfer.
    *
    * @param ids - Captured source identities; sources must still belong to this panel.
    * @param destination - Current canonical destination to validate again.
@@ -221,6 +237,8 @@ export class PageBlockDrag implements BlockDragAdapter {
       this.panel.blocks.moveBlocks(ids, move.targetId, move.position);
     } else if (receiver.document.getDocument() === this.panel.document.getDocument()) {
       this.panel.document.blocks.moveBlocks([...ids], move.targetId, move.position);
+    } else if (move.sameDocument) {
+      receiver.document.blocks.moveBlocks([...ids], move.targetId, move.position);
     } else {
       transferBlocksBetweenDocuments(this.panel, receiver, ids, move);
     }
@@ -242,8 +260,11 @@ export class PageBlockDrag implements BlockDragAdapter {
    * Null parents denote real document roots. A bounded panel cannot escape its
    * hidden root. Selected roots are removed from neighbor checks, matching the
    * list that will remain after their removal. Destination reads do not scan the
-   * document recursively. Foreign moves additionally check every captured source
-   * subtree identity for collisions in the receiving document.
+   * document recursively. Cross-document moves additionally check every captured
+   * source subtree identity for collisions in the receiving document. A replica with
+   * the same declared identity is validated as the same document against its own
+   * hierarchy, including own-selection and ancestor rejection, and must already
+   * contain every captured root.
    *
    * @param ids - Sources to validate without mutation.
    * @param destination - Canonical Page destination.
@@ -260,7 +281,7 @@ export class PageBlockDrag implements BlockDragAdapter {
       return;
     }
     const receiver = entry?.reactPanel ?? this.panel;
-    const sameDocument = receiver.document.getDocument() === this.panel.document.getDocument();
+    const sameDocument = !entry || this.sharesDocument(entry);
     const { blocks, rootBlockId } = receiver;
     if (!ids.length || ids.some((id) => !this.panel.blocks.canRemove(id))) {
       return;
@@ -317,6 +338,9 @@ export class PageBlockDrag implements BlockDragAdapter {
           pending.push(child);
         }
       }
+    } else if (entry && ids.some((id) => !receiver.document.blocks.hasBlock(id))) {
+      // A replica that has not yet received a source cannot move it in place.
+      return undefined;
     }
     if (
       !receiver.editor.blocks.canMove({
@@ -327,15 +351,36 @@ export class PageBlockDrag implements BlockDragAdapter {
       return;
     }
     if (beforeId) {
-      return { targetId: beforeId, position: "before", receiver };
+      return { targetId: beforeId, position: "before", receiver, sameDocument };
     }
     if (parent !== null) {
-      return { targetId: parent, position: "inside", receiver };
+      return { targetId: parent, position: "inside", receiver, sameDocument };
     }
     const last = siblings.at(-1);
     if (last) {
-      return { targetId: last, position: "after", receiver };
+      return { targetId: last, position: "after", receiver, sameDocument };
     }
-    return sameDocument ? undefined : { targetId: null, position: "after", receiver };
+    return sameDocument ? undefined : { targetId: null, position: "after", receiver, sameDocument };
+  }
+
+  /**
+   * Decides whether a receiving attachment shows the same logical document as this source.
+   *
+   * The same document model object always qualifies. Different model objects qualify
+   * only when both sides declare the same host identity; a missing identity on either
+   * side keeps cross-document semantics.
+   *
+   * @param receiver - Registered receiving attachment and its declared identity.
+   * @returns True for the same model or a declared replica; false for another document.
+   */
+  private sharesDocument(
+    receiver: Pick<CrossDocumentPageRootController, "reactPanel" | "documentIdentity">,
+  ): boolean {
+    if (receiver.reactPanel.document.getDocument() === this.panel.document.getDocument()) {
+      return true;
+    }
+    return (
+      this.documentIdentity !== undefined && receiver.documentIdentity === this.documentIdentity
+    );
   }
 }

@@ -784,9 +784,10 @@ for (const [repeat, canvas] of [
     expect(await line.evaluate((element) => Boolean(element.closest('[role="region"]')))).toBe(
       false,
     );
-    // Native pointer coordinates can be integral at canvas zoom; round away
-    // from embedded content to stay inside the enclosing block's inset strip.
-    const firstY = Math.ceil(content.y + content.height + 1);
+    // Stay inside the host shell's trailing inset (--rivto-drop-target-size is
+    // 9 local CSS pixels, and can be thinner after canvas zoom). Coordinates
+    // above that strip fall into the embedding body and lose the sibling line.
+    const firstY = Math.ceil(rect.y + rect.height - 1);
     for (let y = firstY; y <= after.y + 4; y += 2) {
       await page.mouse.move(x, y);
       await expect(line).toHaveCount(1);
@@ -814,7 +815,7 @@ for (const [repeat, canvas] of [
         )
         .toBeCloseTo(0, 0);
     }
-    // Release in the inner padding, rather than only testing the outermost edge.
+    // Release on the trailing host edge that still owns the sibling line.
     await page.mouse.move(x, firstY);
     await page.mouse.up();
     const readPlacement = () =>

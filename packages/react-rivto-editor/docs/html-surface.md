@@ -140,7 +140,7 @@ iframe.
 
 The host draws these regions as transparent `HtmlEditorPointerTargets` targets over the
 iframe. In a Page block they are block-selection anchors, so Page can start a
-range gesture without selecting the block on a plain click. The surrounding
+range gesture. A plain click on a target clears structural block selection. The surrounding
 surface owns the actual gesture and document mutation. `rivto.context` is an
 `HtmlWidgetContext`, combining the actual surface with the block's or element's
 existing selection state.

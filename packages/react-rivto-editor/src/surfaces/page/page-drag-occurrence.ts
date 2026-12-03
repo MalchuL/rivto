@@ -19,11 +19,14 @@ export class PageDragOccurrence implements CrossDocumentPageRootController {
    * @param reactPanel - Borrowed model commands and receiving behavior policy.
    * @param root - Borrowed DOM root; registry identity distinguishes attachments even when it is reused.
    * @param targets - Local Page geometry; foreign lookup stays with the source owner.
+   * @param documentIdentity - Host-declared logical document read by foreign sources to
+   * recognize replicated views; undefined compares document model objects only.
    */
   constructor(
     readonly reactPanel: BlockDragOperations,
     readonly root: HTMLElement,
     readonly targets: Pick<BlockDropTargetsApi, "resolve">,
+    readonly documentIdentity?: string,
   ) {
     this.receiver = new BlockDropReceiver(this, crossDocumentPageRootControllers);
   }
@@ -41,14 +44,16 @@ export class PageDragOccurrence implements CrossDocumentPageRootController {
   /**
    * Resolves a foreign source using the same canonical Page geometry as local dragging.
    *
-   * Identical IDs are excluded only when documents are identical. The canonical
-   * Page target is returned directly, without a second placement representation
-   * or hierarchy inferred from display IDs.
+   * Identical IDs are excluded only when the source shares this document, either as
+   * the same model or as a replica with the same declared identity. The source decides
+   * that relation and supplies the set. The canonical Page target is returned
+   * directly, without a second placement representation or hierarchy inferred from
+   * display IDs.
    *
    * @param x - Viewport pointer X in CSS pixels.
    * @param y - Viewport pointer Y in CSS pixels.
    * @param sources - Live detached roots from the source occurrence.
-   * @param sourceDocumentId - Source model identity, independent of DOM occurrence.
+   * @param excluded - Moving roots removed from receiving neighbors; empty for another document.
    * @param nativeHit - Optional current native hit from the source's resolution.
    * @returns Current receiving placement, or null when detached, unavailable or forbidden.
    */
@@ -56,16 +61,12 @@ export class PageDragOccurrence implements CrossDocumentPageRootController {
     x: number,
     y: number,
     sources: readonly EditorBlock[],
-    sourceDocumentId: string,
+    excluded: ReadonlySet<string>,
     nativeHit?: Element,
   ): ReturnType<CrossDocumentPageRootController["resolvePlacement"]> {
     if (!this.receiver.active || !this.root.isConnected) {
       return null;
     }
-    const excluded =
-      sourceDocumentId === this.reactPanel.document.getDocument().id
-        ? new Set(sources.map(({ id }) => id))
-        : new Set<string>();
     const accepts: BlockDropAcceptance = (destination) =>
       this.reactPanel.editor.blocks.canMove({
         sources,

@@ -1,4 +1,3 @@
-import { createContainerBackgroundProcessor } from "../../../blocks/style/background-color";
 /**
  * Optional responsive Bento container for ordinary editor blocks. Width
  * preferences live in block styles; content controls height by default. Tile widths are
@@ -91,25 +90,23 @@ function BentoModalWrapper({ block, children }: BlockWrapperProps) {
 /**
  * Registers optional Bento presentation and insertion in both editor surfaces.
  *
+ * @param options - Presentation preferences for every Bento in this editor; not saved with blocks.
+ * @param options.experimentalDensePacking - Defaults to true. Each tile in document order takes the highest available space that fits, starting at the inline-start edge on ties. Pass false to keep wrapped horizontal positions and allow only upward movement.
  * @returns Extension with reversible runtime registrations.
  */
-export function bentoExtension(): ReactEditorExtension {
+export function bentoExtension({
+  experimentalDensePacking = true,
+}: { readonly experimentalDensePacking?: boolean } = {}): ReactEditorExtension {
   return {
     id: "block.bento",
     /**
-     * Installs Bento sizing, background defaults and block presentation for this editor.
+     * Installs Bento sizing, conversion commands and block presentation for this editor.
      *
      * @param reactEditor - Runtime that owns the extension registrations.
      * @returns Disposer that releases those registrations in reverse installation order.
      */
     setup: (reactEditor) => {
       const disposers = [
-        // Defaults missing background on creation/conversion; removes the processor with the extension.
-        reactEditor.extensions.registerCleanup(
-          reactEditor.blocks.registerProcessor(
-            createContainerBackgroundProcessor(BENTO_BLOCK_TYPE),
-          ),
-        ),
         // Normalize detached copies before their destination-specific enter hook runs.
         // The processor does not inspect the destination parent: an ID absent from
         // this document may carry Bento overrides from a copy or another document.
@@ -140,7 +137,7 @@ export function bentoExtension(): ReactEditorExtension {
             metadata: { [BLOCK_TEXT_METADATA_KEY]: true },
           },
           render: Bento,
-          layout: BentoLayout,
+          layout: () => <BentoLayout experimentalDensePacking={experimentalDensePacking} />,
           behavior: bentoBehavior,
 
           slashCommand: {

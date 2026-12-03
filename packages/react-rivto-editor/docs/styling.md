@@ -58,7 +58,7 @@ this value before their ordinary background, for example:
 
 ```css
 .rivto-bento-tiles {
-  background: var(--rivto-block-selection-fill, var(--rivto-bento-background));
+  background: var(--rivto-block-selection-fill, var(--rivto-block-own-background, var(--rivto-bento-background, var(--rivto-secondary))));
 }
 ```
 
@@ -77,8 +77,17 @@ by redefining a handful of variables on any ancestor:
   --rivto-accent: #0c66e4;
   --rivto-background: #0f1115;
   --rivto-foreground: #e6e6ea;
+  --rivto-secondary: #242733;
+  --rivto-muted: #303440;
+  --rivto-muted-foreground: #afb3c2;
 }
 ```
+
+Bento, Kanban and TODO storage use `--rivto-secondary` for their default surface.
+New and converted blocks leave the background color unset. The block menu’s
+**Theme default** removes an explicit color, including colors saved by older
+versions. **No color** saves explicit transparency. Switching a host theme
+requires only changing its CSS variables.
 
 Token groups:
 
@@ -208,6 +217,12 @@ data and applies the Bento width to its style. Resizing updates both values;
 leaving Bento restores the original style width. The Bento preference is ignored
 outside Bento and is preserved when a block moves between boards. Placement can
 also be limited by the available container width.
+
+By default, Bento places tiles in document order. Each tile takes the highest
+available gap that fits its width and height, with ties resolved from inline
+start. To keep the horizontal positions from ordinary wrapping and let tiles
+slide straight up, register `bentoExtension({ experimentalDensePacking: false })`.
+This applies to all Bento boards in that editor without changing their saved data.
 
 Bento also offers a bottom handle for height and a bottom-right corner handle
 for both dimensions. The height preference and overflow policy are retained in

@@ -13,6 +13,72 @@ const BENTO_TILES_SELECTOR =
 // Page owns the tile placement in both writing pages and canvas cards.
 const BENTO_ITEMS_SELECTOR = ":scope > .rivto-block-children > .rivto-bento-tile";
 
+for (const dense of [false, true]) {
+  test(`Bento lifts wrapped tiles with ${dense ? "default gap filling" : "sideways packing disabled"}`, async ({
+    page,
+  }) => {
+    await page.goto(dense ? "/?test_features=1" : "/?test_features=1&bento_dense=0");
+    const board = page.locator('[data-block-type="bento"]').first();
+    const tiles = board.locator(BENTO_ITEMS_SELECTOR);
+    await board.locator(":scope > .rivto-bento-tiles").evaluate((host) => {
+      host.style.width = "640px";
+      host.style.padding = "0";
+    });
+    await tiles.first().evaluate((tile) => {
+      tile.style.height = "320px";
+    });
+    await tiles.nth(2).evaluate((tile) => {
+      tile.style.width = "200px";
+    });
+    await expect
+      .poll(() =>
+        tiles.evaluateAll((items, dense) => {
+          const [tall, short, next] = items.map((item) => item.getBoundingClientRect());
+          const anchor = dense ? short : tall;
+          return (
+            short.left === tall.right && next.left === anchor.left && next.top === anchor.bottom
+          );
+        }, dense),
+      )
+      .toBe(true);
+    await tiles.first().evaluate((tile) => {
+      tile.style.height = "96px";
+    });
+    await tiles.nth(1).evaluate((tile) => {
+      tile.style.height = "320px";
+    });
+    await expect
+      .poll(() =>
+        tiles.evaluateAll((items) => {
+          const [short, tall, next] = items.map((item) => item.getBoundingClientRect());
+          return (
+            tall.left === short.right &&
+            next.left === short.left &&
+            next.top === short.bottom &&
+            next.top < tall.bottom
+          );
+        }),
+      )
+      .toBe(true);
+    await board.locator(":scope > .rivto-bento-tiles").evaluate((host) => {
+      host.style.width = "210px";
+    });
+    await expect
+      .poll(() =>
+        tiles.evaluateAll((items) => {
+          const [first, second, third] = items.map((item) => item.getBoundingClientRect());
+          return (
+            first.left === second.left &&
+            first.left === third.left &&
+            second.top === first.bottom &&
+            third.top === second.bottom
+          );
+        }),
+      )
+      .toBe(true);
+  });
+}
+
 for (const mode of ["block", "edgeless"]) {
   test(`Bento editing and layout in ${mode}`, async ({ page }) => {
     await page.goto("/?test_features=1");
@@ -37,8 +103,7 @@ for (const mode of ["block", "edgeless"]) {
     const board = page.locator('[data-block-type="bento"]');
     const tiles = board.locator(BENTO_ITEMS_SELECTOR);
     await expect(tiles).toHaveCount(3);
-    await expect(tiles.first()).toHaveCSS("flex-grow", "0");
-    await expect(tiles.first()).toHaveCSS("flex-basis", "220px");
+    await expect(tiles.first()).toHaveCSS("width", "220px");
     await board.getByRole("button", { name: "Expand Bento", exact: true }).click();
     await expect(page.getByRole("dialog", { name: /^Expanded / })).toBeVisible();
     const first = tiles.first();
@@ -56,7 +121,7 @@ for (const mode of ["block", "edgeless"]) {
     await page.mouse.move(handleX + 80, handleY, { steps: 8 });
     await page.mouse.up();
     const committed = `${Math.max(160, Math.min(960, startWidth + 80))}px`;
-    await expect(first).toHaveCSS("flex-basis", committed);
+    await expect(first).toHaveCSS("width", committed);
     const placementWidth = await first
       .locator(":scope > .rivto-block-drop-wrapper-content")
       .evaluate((element) => element.getBoundingClientRect().width);
@@ -80,7 +145,7 @@ for (const mode of ["block", "edgeless"]) {
         .__rivtoDemo.editor;
       editor.load(editor.dump());
     });
-    await expect(first).toHaveCSS("flex-basis", committed);
+    await expect(first).toHaveCSS("width", committed);
     if (mode === "block") {
       await page.setViewportSize({ width: 420, height: 800 });
     }
@@ -135,7 +200,7 @@ test("Bento edge resize freezes siblings until pointer release", async ({ page }
   await expect(first).toHaveAttribute("data-width-resizing", "right");
   await page.mouse.up();
   await expect(first).not.toHaveAttribute("data-width-resizing");
-  await expect(first).toHaveCSS("flex-basis", `${Math.max(160, Math.min(960, startWidth + 90))}px`);
+  await expect(first).toHaveCSS("width", `${Math.max(160, Math.min(960, startWidth + 90))}px`);
 
   await sibling.hover();
   const leftHandle = sibling.getByRole("separator", { name: RESIZE_LEFT });
@@ -152,10 +217,7 @@ test("Bento edge resize freezes siblings until pointer release", async ({ page }
   expect(firstMid.x).toBeCloseTo(siblingBefore.x, 0);
   expect(firstMid.width).toBeCloseTo(siblingBefore.width, 0);
   await page.mouse.up();
-  await expect(sibling).toHaveCSS(
-    "flex-basis",
-    `${Math.max(160, Math.min(960, siblingStart + 60))}px`,
-  );
+  await expect(sibling).toHaveCSS("width", `${Math.max(160, Math.min(960, siblingStart + 60))}px`);
 });
 
 for (const edge of ["between", "under", "inside", "end-right", "end-under"] as const) {
@@ -316,7 +378,7 @@ test("drags a page block into a bento as a tile and a tile back onto the page", 
   const secondTile = page
     .locator(`[data-block-id="${secondBoardId}"] .rivto-bento-tile`)
     .filter({ has: page.locator(`[data-block-id="${tileId}"]`) });
-  await expect(secondTile).toHaveCSS("flex-basis", "290px");
+  await expect(secondTile).toHaveCSS("width", "290px");
 });
 
 test("drops a page block into an empty Bento grid", async ({ page }) => {

@@ -18,7 +18,7 @@ test("editor pointer targets expose Page anchors and the grab cursor per surface
     expect(target?.hasAttribute("data-editor-control")).toBe(false);
     expect(target?.style.cursor).toBe("grab");
     act(() => root.render(<HtmlEditorPointerTargets regions={regions} blockSelectionAnchor />));
-    expect(target?.hasAttribute("data-editor-control")).toBe(true);
+    expect(target?.hasAttribute("data-editor-control")).toBe(false);
     expect(target?.hasAttribute("data-block-selection-anchor")).toBe(true);
     expect(target?.style.cursor).toBe("");
     act(() => root.render(<HtmlEditorPointerTargets regions={[]} />));

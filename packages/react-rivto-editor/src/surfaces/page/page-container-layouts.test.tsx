@@ -71,10 +71,22 @@ class PageContainerFixture {
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;
+const resizeObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
 beforeAll(() => {
+  // jsdom has no layout engine. These tests exercise the Page item and its commands;
+  // the browser tests cover ResizeObserver-driven tile placement.
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    configurable: true,
+    value: jestApi.fn(() => ({ observe: jestApi.fn(), disconnect: jestApi.fn() })),
+  });
   environment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 afterAll(() => {
+  if (resizeObserver) {
+    Object.defineProperty(globalThis, "ResizeObserver", resizeObserver);
+  } else {
+    Reflect.deleteProperty(globalThis, "ResizeObserver");
+  }
   environment.IS_REACT_ACT_ENVIRONMENT = previous;
 });
 
