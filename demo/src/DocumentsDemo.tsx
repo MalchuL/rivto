@@ -1,3 +1,5 @@
+import { blockScreenshotExtension } from "./extensions/block-screenshot";
+import { elementScreenshotExtension } from "./extensions/element-screenshot";
 import { paragraphBlockFactory } from "@chulane/rivto-react/block-factories";
 import { ModeManager } from "@chulane/rivto";
 import { BroadcastChannelProvider, WebRTCProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
@@ -95,6 +97,8 @@ export function DocumentsDemo() {
           extensions: [
             standardPreset(),
             pageDragExtension(),
+            blockScreenshotExtension(),
+            elementScreenshotExtension(),
             ...edgelessPreset(),
             embeddingExtension(),
           ],
