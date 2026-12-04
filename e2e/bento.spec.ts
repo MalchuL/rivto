@@ -120,25 +120,6 @@ for (const mode of ["block", "edgeless"]) {
   });
 }
 
-/**
- * Drags one Bento edge handle by a horizontal pixel delta.
- *
- * @param page - Browser page owning the editor.
- * @param handle - Left or right resize separator.
- * @param dx - Horizontal movement in CSS pixels; positive is rightward.
- * @returns After pointer release.
- */
-async function dragResizeHandle(page: Page, handle: Locator, dx: number): Promise<void> {
-  await handle.hover();
-  const box = (await handle.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + dx, y, { steps: 8 });
-  await page.mouse.up();
-}
-
 for (const mode of ["block", "edgeless"]) {
   test(`Bento editing and layout in ${mode}`, async ({ page }) => {
     await page.goto("/?test_features=1");

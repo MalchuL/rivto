@@ -214,7 +214,7 @@ async function waitForAuthoredPagePanel(page: Page): Promise<void> {
  * @returns IDs of the two consecutive Page paragraphs.
  * @throws If the authored Page panel is not mounted.
  */
-async function createGapBlocks(page: Page, large: boolean): Promise<[string, string]> {
+async function createGapBlocks(page: Page, large: boolean): Promise<string[]> {
   await waitForAuthoredPagePanel(page);
   return page.evaluate((keepDocument) => {
     const panel = window.__rivtoDemo.reactEditor.panels.getDefault();

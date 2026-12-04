@@ -510,7 +510,6 @@ async function createDemoEditor() {
       getSideBlock,
       getSideBlockPage,
       createEditableSideBlock,
-      prepareSideBlockPage,
     },
   });
   if (demoParams.get("test_features") === "1") {

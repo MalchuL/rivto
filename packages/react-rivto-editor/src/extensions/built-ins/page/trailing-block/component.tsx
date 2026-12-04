@@ -3,7 +3,7 @@
  */
 import { createPortal } from "react-dom";
 import { PAGE_END_SLOT_SELECTOR } from "../../../../constants";
-import { useEditorRoot } from "../../../../hooks/editor/use-editor-root";
+import { useEditorRoot } from "../../../../hooks";
 import { findPanelElements } from "../../../../panels/panel-dom";
 import { PageAddBlockButton } from "../../../../surfaces/page/page-add-block-button";
 import type { TrailingBlockProps } from "./types";
@@ -30,7 +30,7 @@ export function TrailingBlock({ count }: TrailingBlockProps) {
   }
 
   return createPortal(
-    Array.from({ length: count }, (_, index) => {
+    Array.from({ length: count }, (value, index) => {
       const amount = index + 1;
       return (
         <PageAddBlockButton
