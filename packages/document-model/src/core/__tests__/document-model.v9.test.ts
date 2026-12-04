@@ -286,6 +286,35 @@ describe("DocumentModelImpl schema v9 Markdown storage", () => {
     docB.destroy();
   });
 
+  it("releases cached paths when a peer deletes a subtree", async () => {
+    const doc = new YjsDoc("path-deletion");
+    const peerDoc = new YjsDoc("path-deletion-peer");
+    const model = new DocumentModelImpl(doc);
+    const peer = new DocumentModelImpl(peerDoc);
+    model.blocks.insertBlock({
+      id: "removed",
+      type: "paragraph",
+      children: [{ id: "child", type: "paragraph" }],
+    });
+    model.blocks.insertBlock({ id: "kept", type: "paragraph" });
+    doc.transact(() => {
+      expect(model.blocks.getParentId("removed")).toBeNull();
+      expect(model.blocks.getParentId("child")).toBe("removed");
+      expect(model.blocks.getParentId("kept")).toBeNull();
+    });
+    const paths = Reflect.get(Reflect.get(model.blocks, "cache"), "paths");
+    expect([...paths.keys()]).toEqual(["removed", "child", "kept"]);
+
+    exchangeUpdates(doc, peerDoc);
+    peer.blocks.removeBlock("removed");
+    exchangeUpdates(doc, peerDoc);
+
+    expect(model.blocks.getRootIds()).toEqual(["kept"]);
+    expect(model.blocks.hasBlock("child")).toBe(false);
+    expect([...paths.keys()]).toEqual(["kept"]);
+    await Promise.all([model.destroy(), peer.destroy()]);
+  });
+
   it("repairs cached paths after reparenting, deletion, undo, and redo", async () => {
     const doc = new YjsDoc("lazy-path-history");
     const model = new DocumentModelImpl(doc);

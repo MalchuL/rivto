@@ -468,12 +468,6 @@ async function createDemoEditor() {
     },
   });
   const { editor } = await editorStorage.acquireEditor(resources.document.id);
-  // Playwright and host scripts locate this demo instance through window, not React refs.
-  // The token changes on each create so a stale handle cannot be mistaken for a remount.
-  const demoToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  Object.assign(window, {
-    __rivtoDemo: { token: demoToken, editor, reactEditor: editor },
-  });
   if (demoParams.get("test_features") === "1") {
     seedFeatureDemo(editor, resources.document.id);
   } else {
@@ -1371,6 +1365,7 @@ function JournalDemoApp() {
   useEffect(() => {
     let active = true;
     const created: DemoEditorRuntime[] = [];
+    let inspection: object | undefined;
     const retain = async <Runtime extends DemoEditorRuntime>(
       factory: Promise<Runtime>,
     ): Promise<Runtime> => {
@@ -1385,6 +1380,11 @@ function JournalDemoApp() {
     void Promise.all([retain(createDemoEditor()), retain(createEmptyDemoEditor())])
       .then(([today, yesterday]) => {
         if (active) {
+          // Playwright and host scripts locate this demo instance through window, not React refs.
+          // The token changes on each mount so a stale handle cannot be mistaken for a remount.
+          const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+          inspection = { token, editor: today.editor, reactEditor: today.reactEditor };
+          Object.assign(window, { __rivtoDemo: inspection });
           setRuntime({ today, yesterday });
         }
       })
@@ -1395,6 +1395,9 @@ function JournalDemoApp() {
       });
     return () => {
       active = false;
+      if (inspection && Reflect.get(window, "__rivtoDemo") === inspection) {
+        Reflect.deleteProperty(window, "__rivtoDemo");
+      }
       created.forEach((resource) => void destroyDemoEditor(resource).catch(console.error));
     };
   }, []);

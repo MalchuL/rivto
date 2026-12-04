@@ -408,6 +408,10 @@ export class DocumentBlockManager implements DocumentBlockManagerApi {
       // The whole record changed, so both focused caches are stale.
       if (path.length === 0) {
         keys.forEach((id) => {
+          // A peer can delete a record without running the local removeTree operation.
+          if (!this.storage.has(id)) {
+            this.cache.deletePath(id);
+          }
           changedBlockIds.add(id);
           nodeFieldChangedIds.add(id);
           childListChangedIds.add(id);

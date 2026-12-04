@@ -32,7 +32,18 @@ export class Canvas {
   private readonly elementListStore = new Store<readonly CanvasElement[]>([]);
   readonly elements: CanvasSnapshot<readonly CanvasElement[]> = this.elementListStore;
   private readonly bounds = new Map<string, Rect>();
-  private readonly elementStores = new Map<string, Store<CanvasElement | undefined>>();
+  /** One weak entry per element store while it is reachable. */
+  private readonly elementStores = new Map<string, WeakRef<Store<CanvasElement | undefined>>>();
+  /** Active subscriptions keep their stores alive even when callers release their store handles. */
+  private readonly observedElementStores = new Set<Store<CanvasElement | undefined>>();
+  /** Store callbacks borrow the canvas without extending its lifetime. */
+  private readonly weakOwner = new WeakRef(this);
+  /** Removes collected stores' keys without clearing a live replacement for the same ID. */
+  private readonly collectedElementStores = new FinalizationRegistry<string>((id) => {
+    if (!this.elementStores.get(id)?.deref()) {
+      this.elementStores.delete(id);
+    }
+  });
   private readonly pins = new Map<string, number>();
   private size = { width: 0, height: 0 };
   private committing = false;
@@ -83,26 +94,52 @@ export class Canvas {
   /**
    * Reads a projected element, including active preview geometry.
    *
+   * Outside an active gesture, geometry reads reuse the source projection
+   * without installing an observable store.
+   *
    * @param id - Stable consumer ID.
    * @returns Current geometry or undefined when removed.
    */
   getElement(id: string): CanvasElement | undefined {
+    const store = this.elementStores.get(id)?.deref();
+    if (store) {
+      return store.get();
+    }
+    const source = this.elementById.get(id);
+    if (!source || !this.transformStore.get()) {
+      return source;
+    }
     return this.elementStore(id).get();
   }
 
   /**
    * Returns the per-element observable without subscribing to unrelated changes.
    *
+   * An active subscription keeps the store alive. Otherwise, a caller can retain
+   * the store to observe the same ID across removal and reinsertion.
+   *
    * @param id - Stable consumer ID.
-   * @returns Stable store, whose snapshot is undefined for a missing element.
+   * @returns A store stable while retained, whose snapshot is undefined for a missing element.
    */
   elementStore(id: string): CanvasSnapshot<CanvasElement | undefined> {
-    let store = this.elementStores.get(id);
+    let store = this.elementStores.get(id)?.deref();
     if (!store) {
       const source = this.elementById.get(id);
       const preview = this.transformStore.get()?.changes.find((change) => change.id === id);
-      store = new Store(source && preview ? { ...source, ...preview } : source);
-      this.elementStores.set(id, store);
+      const owner = this.weakOwner;
+      store = new Store(
+        source && preview ? { ...source, ...preview } : source,
+        (store, observed) => {
+          const canvas = owner.deref();
+          if (observed && canvas?.elementStores.get(id)?.deref() === store) {
+            canvas.observedElementStores.add(store);
+          } else {
+            canvas?.observedElementStores.delete(store);
+          }
+        },
+      );
+      this.elementStores.set(id, new WeakRef(store));
+      this.collectedElementStores.register(store, id);
     }
     return store;
   }
@@ -155,7 +192,7 @@ export class Canvas {
       } catch (error) {
         viewStateErrors.push(error);
       }
-      this.elementStores.get(id)?.set(undefined);
+      this.elementStores.get(id)?.deref()?.set(undefined);
     }
     for (const next of updates) {
       const previous = this.elementById.get(next.id);
@@ -171,6 +208,7 @@ export class Canvas {
       const preview = this.transformStore.get()?.changes.find((change) => change.id === next.id);
       this.elementStores
         .get(next.id)
+        ?.deref()
         ?.set(preview && !this.committing ? { ...next, ...preview } : next);
     }
     if (changed) {
@@ -409,7 +447,10 @@ export class Canvas {
     };
     this.transformStore.set(gesture);
     for (const change of gesture.changes) {
-      this.elementStores.get(change.id)?.set({ ...this.elementById.get(change.id)!, ...change });
+      this.elementStores
+        .get(change.id)
+        ?.deref()
+        ?.set({ ...this.elementById.get(change.id)!, ...change });
     }
     try {
       this.options.onTransformPreview?.(gesture);
@@ -479,9 +520,10 @@ export class Canvas {
     } finally {
       this.viewState.destroy();
       this.pins.clear();
-      for (const store of this.elementStores.values()) {
-        store.clear();
+      for (const reference of this.elementStores.values()) {
+        reference.deref()?.clear();
       }
+      this.elementStores.clear();
       this.elementListStore.clear();
       this.snappingStore.clear();
       this.cameraStore.clear();
@@ -528,7 +570,7 @@ export class Canvas {
     const active = this.transformStore.get();
     this.transformStore.set(null);
     for (const { id } of active?.changes ?? []) {
-      this.elementStores.get(id)?.set(this.elementById.get(id));
+      this.elementStores.get(id)?.deref()?.set(this.elementById.get(id));
     }
     this.refreshVisible();
   }
