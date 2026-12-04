@@ -1,5 +1,5 @@
 import type { BlockFactory } from "../block-factories";
-import { Listeners } from "@chulane/rivto-utils";
+import { Listeners, releaseAfterCall } from "@chulane/rivto-utils";
 import { PAGE_SELECTION_BINDINGS } from "../surfaces/page/page-selection-extension";
 import { PageNavigationController } from "../surfaces/page/page-navigation-controller";
 import { PanelBlockContextMenuManager } from "./managers/block-context-menu/panel-block-context-menu-manager";
@@ -480,6 +480,7 @@ export class ReactPanel implements ReactPanelApi {
 
   /**
    * Retains cleanup for an event or keyboard registration made by this panel.
+   * Completed cleanup releases its callback reference before invocation.
    * @param dispose - Removes one local registration without destroying the shared manager.
    * @returns An idempotent disposer; destroy() also calls it if it is still retained.
    * @throws If panel destruction has started, or if the returned disposer's cleanup fails.
@@ -488,15 +489,10 @@ export class ReactPanel implements ReactPanelApi {
     if (this.destroyed) {
       throw new Error("React panel is destroyed");
     }
-    let active = true;
-    const release = () => {
-      if (!active) {
-        return;
-      }
-      active = false;
+    const release = releaseAfterCall(() => {
       this.registrations.delete(release);
       dispose();
-    };
+    });
     this.registrations.add(release);
     return release;
   };

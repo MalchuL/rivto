@@ -28,6 +28,55 @@ test("virtualizes full geometry and keeps camera-only updates out of element sub
   expect(canvas.query({ x: 1800, y: 0, width: 100, height: 100 })).toEqual(["9"]);
 });
 
+test("keeps a retained element store current when the same ID returns", () => {
+  const canvas = new Canvas();
+  const store = canvas.elementStore("restored");
+  const listener = jest.fn();
+  const unsubscribe = store.subscribe(listener);
+  const element = node("restored");
+  canvas.updateElements([element]);
+  canvas.updateElements([], [element.id]);
+  expect(store.get()).toBeUndefined();
+  canvas.updateElements([element]);
+  expect(canvas.elementStore(element.id)).toBe(store);
+  expect(store.get()).toBe(element);
+  expect(listener).toHaveBeenCalledTimes(3);
+  unsubscribe();
+  canvas.updateElements([], [element.id]);
+  expect(listener).toHaveBeenCalledTimes(3);
+  expect(store.get()).toBeUndefined();
+});
+
+(globalThis.gc ? test : test.skip)(
+  "releases an unobserved store after removing its element",
+  async () => {
+    const collect = globalThis.gc!;
+    const canvas = new Canvas();
+    canvas.setElements([node("removed"), node("observed")]);
+    const store = new WeakRef(canvas.elementStore("removed"));
+    const observed = new WeakRef(canvas.elementStore("observed"));
+    const listener = jest.fn();
+    const unsubscribe = canvas.elementStore("observed").subscribe(listener);
+    canvas.updateElements([], ["removed", "observed"]);
+    for (let pass = 0; pass < 3; pass++) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      collect();
+    }
+    expect(canvas.getElements()).toEqual([]);
+    expect(store.deref()).toBeUndefined();
+    expect(observed.deref()).toBeDefined();
+    canvas.updateElements([node("observed")]);
+    expect(listener).toHaveBeenCalledTimes(2);
+    canvas.updateElements([], ["observed"]);
+    unsubscribe();
+    for (let pass = 0; pass < 3; pass++) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      collect();
+    }
+    expect(observed.deref()).toBeUndefined();
+  },
+);
+
 test("keeps element view state while culled and clears it on offscreen removal", () => {
   const canvas = new Canvas({ overscan: 0 });
   canvas.setViewport(500, 400);

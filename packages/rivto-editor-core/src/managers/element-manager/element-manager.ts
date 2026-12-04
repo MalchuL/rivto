@@ -23,6 +23,7 @@ export interface ElementManagerEditor extends DocumentCommandsEditor {
   /** Type-specific validation for element data. */
   readonly elementRegistry: ElementPropertyRegistry;
 }
+import { releaseAfterCall } from "@chulane/rivto-utils";
 
 /** Public typed manager for generic first-class canvas elements. */
 export class ElementManager<
@@ -35,7 +36,7 @@ export class ElementManager<
    * processors follow this editor without becoming shared document state.
    */
   private readonly pipe: Pipe<ElementInput>;
-  private readonly processorDisposers: Set<() => void>;
+  private readonly processors: Map<string, () => void>;
   private readonly ownsProcessors: boolean;
   private readonly subscriptions = new Set<() => void>();
 
@@ -53,7 +54,7 @@ export class ElementManager<
     owner?: ElementManager,
   ) {
     this.pipe = owner ? owner.pipe : new Pipe<ElementInput>();
-    this.processorDisposers = owner?.processorDisposers ?? new Set();
+    this.processors = owner?.processors ?? new Map();
     this.ownsProcessors = !owner;
   }
 
@@ -127,18 +128,22 @@ export class ElementManager<
    * its previous step.
    *
    * @param processor - Named processing step with its priority and callback.
-   * @returns Idempotent function that unregisters this step. Destroying the manager
-   * also removes remaining registered processors.
+   * @returns Idempotent function that unregisters this step and releases its references.
+   * Destroying the manager also removes remaining registered processors.
    * @throws If the processor ID is empty.
    */
   registerProcessor(processor: ElementProcessor): () => void {
-    const dispose = this.pipe.register(processor);
-    this.processorDisposers.add(dispose);
-    return () => {
-      if (this.processorDisposers.delete(dispose)) {
-        dispose();
+    const id = processor.id;
+    this.processors.get(id)?.();
+    const unregister = this.pipe.register(processor);
+    const dispose = releaseAfterCall(() => {
+      if (this.processors.get(id) === dispose) {
+        this.processors.delete(id);
       }
-    };
+      unregister();
+    });
+    this.processors.set(id, dispose);
+    return dispose;
   }
 
   /**
@@ -450,8 +455,8 @@ export class ElementManager<
     this.subscriptions.forEach((unsubscribe) => unsubscribe());
     this.subscriptions.clear();
     if (this.ownsProcessors) {
-      this.processorDisposers.forEach((dispose) => dispose());
-      this.processorDisposers.clear();
+      this.processors.forEach((dispose) => dispose());
+      this.processors.clear();
     }
   }
 

@@ -1,5 +1,5 @@
 /**
- * Verifies schema-v8 storage, atomic writes, collaboration, and path-cache repair.
+ * Verifies schema-v9 storage, atomic writes, collaboration, and path-cache repair.
  * Uses generic storage primitives; editor feature policies are tested with their
  * public managers so document tests do not depend on outline commands.
  */
@@ -286,6 +286,35 @@ describe("DocumentModelImpl schema v9 Markdown storage", () => {
     docB.destroy();
   });
 
+  it("releases cached paths when a peer deletes a subtree", async () => {
+    const doc = new YjsDoc("path-deletion");
+    const peerDoc = new YjsDoc("path-deletion-peer");
+    const model = new DocumentModelImpl(doc);
+    const peer = new DocumentModelImpl(peerDoc);
+    model.blocks.insertBlock({
+      id: "removed",
+      type: "paragraph",
+      children: [{ id: "child", type: "paragraph" }],
+    });
+    model.blocks.insertBlock({ id: "kept", type: "paragraph" });
+    doc.transact(() => {
+      expect(model.blocks.getParentId("removed")).toBeNull();
+      expect(model.blocks.getParentId("child")).toBe("removed");
+      expect(model.blocks.getParentId("kept")).toBeNull();
+    });
+    const paths = Reflect.get(Reflect.get(model.blocks, "cache"), "paths");
+    expect([...paths.keys()]).toEqual(["removed", "child", "kept"]);
+
+    exchangeUpdates(doc, peerDoc);
+    peer.blocks.removeBlock("removed");
+    exchangeUpdates(doc, peerDoc);
+
+    expect(model.blocks.getRootIds()).toEqual(["kept"]);
+    expect(model.blocks.hasBlock("child")).toBe(false);
+    expect([...paths.keys()]).toEqual(["kept"]);
+    await Promise.all([model.destroy(), peer.destroy()]);
+  });
+
   it("repairs cached paths after reparenting, deletion, undo, and redo", async () => {
     const doc = new YjsDoc("lazy-path-history");
     const model = new DocumentModelImpl(doc);
@@ -505,4 +534,60 @@ describe("DocumentModelImpl schema v9 Markdown storage", () => {
     expect(model.blocks.getBlocks()[0].type).toBe("acme.chart");
     doc.destroy();
   });
+});
+
+it.each([false, true])(
+  "releases model-owned managers after provider cleanup settles (failure: %s)",
+  async (fails) => {
+    const crdt = new YjsDoc("teardown-managers");
+    const model = new DocumentModelImpl(crdt);
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    await crdt.attachProvider({
+      id: "delayed-disconnect",
+      connect: async () => {},
+      disconnect: async () => {
+        await pending;
+        if (fails) {
+          throw new Error("disconnect failed");
+        }
+      },
+    });
+    const blocks = model.blocks;
+    const elements = model.elements;
+    const pluginData = model.pluginData;
+    const closing = model.destroy();
+    expect(model.blocks).toBe(blocks);
+    finish();
+    if (fails) {
+      await expect(closing).rejects.toThrow("disconnect failed");
+    } else {
+      await closing;
+    }
+    expect(() => model.blocks).toThrow("Document model is destroyed");
+    expect(() => model.elements).toThrow("Document model is destroyed");
+    expect(() => model.pluginData).toThrow("Document model is destroyed");
+    expect(() => model.history).toThrow("Document model is destroyed");
+    expect(() => blocks.getBlocks()).toThrow("Block manager is destroyed");
+    expect(() => elements.getElementNodes()).toThrow("Element manager is destroyed");
+    expect(() => pluginData.get("example")).toThrow("Plugin data manager is destroyed");
+  },
+);
+
+it("detaches manager observers if CRDT destruction fails before stopping updates", async () => {
+  const crdt = new YjsDoc("failed-crdt-teardown");
+  const model = new DocumentModelImpl(crdt);
+  const roots = crdt.getArray<string>("rivto.editor.roots");
+  const elementRoots = crdt.getArray<string>("rivto.editor.rootElementIds");
+  const destroy = jest.spyOn(crdt, "destroy").mockRejectedValueOnce(new Error("destroy failed"));
+  try {
+    await expect(model.destroy()).rejects.toThrow("destroy failed");
+    expect(() => roots.insert(0, "missing-block")).not.toThrow();
+    expect(() => elementRoots.insert(0, "missing-element")).not.toThrow();
+  } finally {
+    destroy.mockRestore();
+    await crdt.destroy();
+  }
 });

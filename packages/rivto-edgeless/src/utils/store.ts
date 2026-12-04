@@ -23,9 +23,16 @@ export class Store<T> {
   /**
    * Creates a store without installing external subscriptions.
    *
+   *
+   * An owner can keep an observed store alive independently of snapshot readers.
+   *
    * @param value - Initial immutable snapshot.
+   * @param observationChanged - Called with the store when observation starts or ends.
    */
-  constructor(private value: T) {}
+  constructor(
+    private value: T,
+    private readonly observationChanged?: (store: Store<T>, observed: boolean) => void,
+  ) {}
   /**
    * Reads the current snapshot without allocating.
    *
@@ -37,11 +44,21 @@ export class Store<T> {
   /**
    * Observes changes synchronously.
    *
+   * The first subscription starts observation. Removing the last one ends it.
+   *
    * @param listener - Callback invoked after replacement.
    * @returns Cleanup removing this callback.
    */
   subscribe = (listener: () => void): (() => void) => {
-    return this.listeners.subscribe("changed", listener);
+    const observed = this.listeners.size > 0;
+    const unsubscribe = this.listeners.subscribe("changed", listener);
+    if (!this.observationChanged) {
+      return unsubscribe;
+    }
+    if (!observed) {
+      this.observationChanged(this, true);
+    }
+    return Store.createObservationDisposer(new WeakRef(this), unsubscribe);
   };
   /**
    * Replaces the snapshot and notifies subscribers when its identity changes.
@@ -59,9 +76,38 @@ export class Store<T> {
   /**
    * Releases all observers while retaining the last snapshot.
    *
+   * The owner receives the end of observation if there were subscribers.
+   *
    * @returns The store no longer has subscribers.
    */
   clear(): void {
+    const observed = this.listeners.size > 0;
     this.listeners.clear();
+    if (observed) {
+      this.observationChanged?.(this, false);
+    }
+  }
+
+  /**
+   * Builds a disposer that can end observation without retaining the store.
+   *
+   * The returned closure is separate from the store's bound subscribe callback.
+   *
+   * @param reference - Weak reference to the store that owns the subscription.
+   * @param unsubscribe - Exact listener cleanup returned by the event registry.
+   * @returns A disposer that also tells the owner when its last observer leaves.
+   */
+  private static createObservationDisposer<T>(
+    reference: WeakRef<Store<T>>,
+    unsubscribe: () => void,
+  ): () => void {
+    return () => {
+      const store = reference.deref();
+      const wasObserved = store?.listeners.size;
+      unsubscribe();
+      if (store && wasObserved && store.listeners.size === 0) {
+        store.observationChanged?.(store, false);
+      }
+    };
   }
 }
