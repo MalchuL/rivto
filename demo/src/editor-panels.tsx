@@ -62,6 +62,7 @@ interface DemoEditorPanelsProps extends Omit<
  *
  * @param props - Navigation host configuration; remaining options pass to EditorPanel.
  * @param props.editor - Editor shared by the retained panel records.
+ * @param props.rootBlockId - Optional document page whose children form the root panel.
  * @param props.documentTitle - Journal date displayed as the document title and root breadcrumb.
  * @param props.children - Renders panel content with navigation and its current heading.
  * @param props.onPresentationChange - Receives the active panel mode and scope before paint.
@@ -72,6 +73,7 @@ export function DemoEditorPanels({
   children,
   documentTitle,
   onPresentationChange,
+  rootBlockId,
   ...props
 }: DemoEditorPanelsProps) {
   const handleOptions = useContext(BlockHandleContext);
@@ -135,7 +137,7 @@ export function DemoEditorPanels({
     return active.mode.subscribe(publish);
   }, [active, onPresentationChange]);
   const blockId = active.panel.rootBlockId;
-  const path = usePanelPath(editor, blockId);
+  const path = usePanelPath(editor, blockId, rootBlockId);
   useEffect(() => {
     if (blockId && !editor.blocks.getBlockNode(blockId)) {
       openBlock(null);
@@ -181,7 +183,7 @@ export function DemoEditorPanels({
       {...props}
       key={active.panel.id}
       editor={editor}
-      rootBlockId={blockId ?? undefined}
+      rootBlockId={blockId ?? rootBlockId}
       rootElementId={active.panel.rootElementId}
       mode={active.mode}
     >
@@ -198,10 +200,15 @@ export function DemoEditorPanels({
  * The serialized snapshot remains equal across unrelated structure changes.
  *
  * @param editor - Editor whose live hierarchy supplies the path.
- * @param blockId - Open block ID, or null for the document.
+ * @param blockId - Open block ID, or null for the document page.
+ * @param rootBlockId - Optional document page root excluded from breadcrumbs.
  * @returns Serialized ancestor IDs in document-to-block order, including the block.
  */
-function usePanelPath(editor: ReactEditorApi, blockId: string | null): string {
+function usePanelPath(
+  editor: ReactEditorApi,
+  blockId: string | null,
+  rootBlockId?: string,
+): string {
   const subscribe = useCallback(
     (listener: () => void) => editor.blocks.subscribeStructure(listener),
     [editor],
@@ -209,12 +216,12 @@ function usePanelPath(editor: ReactEditorApi, blockId: string | null): string {
   const snapshot = useCallback(() => {
     const ids: string[] = [];
     let id = blockId;
-    while (id && editor.blocks.getBlockNode(id)) {
+    while (id && id !== rootBlockId && editor.blocks.getBlockNode(id)) {
       ids.unshift(id);
       id = editor.blocks.getParentId(id) ?? null;
     }
     return JSON.stringify(ids);
-  }, [editor, blockId]);
+  }, [editor, blockId, rootBlockId]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 

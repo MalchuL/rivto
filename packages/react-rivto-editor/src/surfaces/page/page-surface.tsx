@@ -1,4 +1,5 @@
 import { BlockEditor, BlockEditorEnd, type BlockVirtualizationOptions } from "@chulane/rivto-page";
+import type { HTMLAttributes, ReactNode } from "react";
 import { SurfaceBoundary } from "../surface";
 import { useReactPanelContext } from "../../hooks/editor/use-react-panel-context";
 import { ESTIMATED_ROOT_HEIGHT } from "./page-virtualization-context";
@@ -23,23 +24,50 @@ const PAGE_SURFACE_CLASS = "page-surface";
 export function PageSurface() {
   return (
     <SurfaceBoundary type="block">
-      <PageSurfaceContent />
+      <PageSurfaceContent
+        className={PAGE_SURFACE_CLASS}
+        role="main"
+        aria-label="Document editor"
+        data-rivto-page-editor-root
+        pageEndSlot
+      />
     </SurfaceBoundary>
   );
+}
+
+/** Native root attributes used by the document and embedded Page presentations. */
+interface PageSurfaceContentProps extends Pick<
+  HTMLAttributes<HTMLDivElement>,
+  "className" | "role" | "aria-label"
+> {
+  /** Marks the document Page for cross-journal caret navigation. */
+  readonly "data-rivto-page-editor-root"?: true;
+  /** Whether registered Page extensions receive the trailing-control slot. */
+  readonly pageEndSlot?: true;
+  /** Host controls rendered inside the registered drop surface while the root list is empty. */
+  readonly emptyContent?: ReactNode;
 }
 
 /**
  * Attaches the panel-owned Page controller and its ending slot to one DOM root.
  *
- * Root IDs only decide whether the host's windowing threshold is reached. Page
- * independently observes the addressed model, so unmounted selection stays in
- * the panel. Native root attributes continue to identify this exact occurrence
+ * Root IDs identify the empty state, final root, and whether the host's windowing
+ * threshold is reached. Page independently observes the addressed model, so
+ * unmounted selection stays in the panel. Native root attributes identify this occurrence
  * for cross-journal navigation and host event routing.
  *
- * @returns One registered editor landmark containing the Page forest and ending slot.
+ * @param props - Native root attributes and optional trailing Page controls.
+ * @param props.className - Presentation-owned root class.
+ * @param props.role - Accessible landmark role for this occurrence.
+ * @param props.aria-label - Accessible name retained by the panel root.
+ * @param props.data-rivto-page-editor-root - Optional cross-journal navigation marker.
+ * @param props.pageEndSlot - Whether the occurrence exposes the Page ending slot.
+ * @param props.emptyContent - Optional content for the panel's empty drop area.
+ * @returns One registered editor landmark containing the Page forest and optional ending slot.
  * @throws Propagates controller lifecycle, model reads and renderer failures.
  */
-function PageSurfaceContent() {
+export function PageSurfaceContent(props: PageSurfaceContentProps) {
+  const { pageEndSlot, emptyContent, ...rootAttributes } = props;
   const rootIds = useRootBlockIds();
   const { reactPanel } = useReactPanelContext();
   const { rootBlockId } = reactPanel;
@@ -55,34 +83,34 @@ function PageSurfaceContent() {
 
   /*
    * `ref` registers the same element as the EditorPanel DOM/event root.
-   * `className` retains the public `.page-surface` styling hook.
-   * `data-rivto-page-editor-root` is PAGE_EDITOR_ROOT_ATTRIBUTE in constants.ts;
-   * PAGE_EDITOR_ROOT_SELECTOR uses it for cross-journal caret navigation.
+   * Root attributes preserve the owning presentation's styling and landmark.
+   * The document presentation's `data-rivto-page-editor-root` is
+   * PAGE_EDITOR_ROOT_ATTRIBUTE in constants.ts; PAGE_EDITOR_ROOT_SELECTOR uses
+   * it for cross-journal caret navigation.
    * `data-empty` exposes document emptiness to styles and integration tests.
    * `role` and `aria-label` preserve the accessible editor landmark.
    * The Page root's tabIndex permits structural focus without tab-order noise.
    */
   return (
     <BlockEditor
+      {...rootAttributes}
       editor={reactPanel.page}
       emptyDropParentId={rootBlockId ?? null}
       ref={ref}
       virtualization={virtualization}
-      className={PAGE_SURFACE_CLASS}
-      role="main"
       data-rivto-surface="block"
-      data-rivto-page-editor-root
       data-empty={rootIds.length ? undefined : "true"}
-      aria-label="Document editor"
     >
+      {rootIds.length === 0 && emptyContent}
       {/* PAGE_END_SLOT_ATTRIBUTE in constants.ts marks the TrailingBlock portal target.
        * Used to add "Add block" buttons at the end of the page.
        */}
-      {(rootBlockId === undefined ||
-        (!reactPanel.blocks.hasBlock(rootBlockId) &&
-          reactPanel.document.blocks.hasBlock(rootBlockId))) && (
-        <PageEndSlot blockId={rootIds.at(-1)} />
-      )}
+      {pageEndSlot &&
+        (rootBlockId === undefined ||
+          (!reactPanel.blocks.hasBlock(rootBlockId) &&
+            reactPanel.document.blocks.hasBlock(rootBlockId))) && (
+          <PageEndSlot blockId={rootIds.at(-1)} />
+        )}
     </BlockEditor>
   );
 }

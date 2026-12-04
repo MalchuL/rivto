@@ -1,0 +1,99 @@
+.rivto-side-blocks {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.rivto-side-blocks-content {
+  min-width: 0;
+  /* Contain Page's z-indexed content below later full-width side blocks. */
+  isolation: isolate;
+}
+
+.rivto-side-block-content [data-block-selection-anchor]:empty:not([data-block-content]) {
+  min-height: var(--rivto-default-block-height, 24px);
+}
+
+.rivto-side-block-content
+  .rivto-block-row:has(> .rivto-block-content > [data-block-selection-anchor]:empty) {
+  position: relative;
+  pointer-events: auto;
+}
+
+.rivto-side-blocks-layer {
+  position: static;
+}
+
+.rivto-side-block {
+  --rivto-side-block-offset: var(--rivto-side-block-gap, 16px);
+
+  position: absolute;
+  inset-inline-end: 0;
+  width: var(
+    --rivto-side-block-resize-width,
+    var(--rivto-side-block-preferred-width, var(--rivto-side-block-width, min(280px, 35vw)))
+  );
+  max-width: var(--rivto-side-block-max-width, none);
+  box-sizing: border-box;
+  z-index: 0;
+}
+
+.rivto-side-block[data-side-block-placement="left"] {
+  inset-inline: auto;
+  right: calc(100% + var(--rivto-side-block-offset));
+}
+
+.rivto-side-block[data-side-block-placement="right"] {
+  inset-inline: auto;
+  left: calc(100% + var(--rivto-side-block-offset));
+}
+
+.rivto-side-block[data-side-block-placement="full"] {
+  inset-inline-start: 0;
+  width: 100%;
+  max-width: none;
+}
+
+.rivto-side-block-resize {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  bottom: 8px;
+  width: 8px;
+  border-radius: 4px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.rivto-side-block-resize[data-side-block-resize="left"] {
+  left: -4px;
+}
+
+.rivto-side-block-resize[data-side-block-resize="right"] {
+  right: -4px;
+}
+
+.rivto-side-block-resize:hover,
+.rivto-side-block-resize[data-resizing="true"] {
+  background: color-mix(in srgb, var(--rivto-block-selection, #4868d8) 35%, transparent);
+}
+
+.rivto-side-block-resize:focus-visible {
+  outline: 2px solid var(--rivto-block-selection, #4868d8);
+  outline-offset: -2px;
+}
+
+.rivto-side-block-connector {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--rivto-border);
+  stroke-width: 1.5px;
+}

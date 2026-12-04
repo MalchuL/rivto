@@ -197,35 +197,45 @@ async function dropFilesInGap(page: Page, second: Locator, names: string[]): Pro
 }
 
 /**
- * Creates two consecutive top-level paragraphs for the file-drop checks.
+ * Waits until the demo has mounted its authored Page panel.
+ *
+ * @param page - Demo page whose panel registry is observed.
+ * @returns Resolves when the default mounted panel is available.
+ */
+async function waitForAuthoredPagePanel(page: Page): Promise<void> {
+  await page.waitForFunction(() => Boolean(window.__rivtoDemo.reactEditor.panels.getDefault()));
+}
+
+/**
+ * Creates two consecutive paragraphs at the top of the authored Page.
  *
  * @param page - Demo page with the document already loaded.
- * @param large - Keeps the existing repeated document when true.
- * @returns IDs of the two consecutive paragraphs.
+ * @param large - Keeps the existing repeated Page content when true.
+ * @returns IDs of the two consecutive Page paragraphs.
+ * @throws If the authored Page panel is not mounted.
  */
 async function createGapBlocks(page: Page, large: boolean): Promise<string[]> {
+  await waitForAuthoredPagePanel(page);
   return page.evaluate((keepDocument) => {
-    const editor = (
-      window as unknown as { __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI } }
-    ).__rivtoDemo.editor;
-    const beforeId = keepDocument ? editor.blocks.getRootIds()[0] : undefined;
-    const first = editor.blocks.insertBlock(
-      { type: "paragraph", content: "Gap first" },
-      { parentId: null, beforeId },
-    ).id;
-    const second = editor.blocks.insertBlock(
-      { type: "paragraph", content: "Gap second" },
-      { parentId: null, beforeId },
-    ).id;
-    if (!keepDocument) {
-      editor.load({
-        ...editor.dump(),
-        rootElementIds: [],
-        blocks: [editor.blocks.getBlock(first)!, editor.blocks.getBlock(second)!],
-        elements: [],
-      });
+    const panel = window.__rivtoDemo.reactEditor.panels.getDefault();
+    if (!panel) {
+      throw new Error("Authored Page panel is not mounted");
     }
-    return [first, second];
+    return panel.batchUpdates(() => {
+      const existing = panel.blocks.getRootIds();
+      const first = panel.blocks.insertBlock(
+        { type: "paragraph", content: "Gap first" },
+        { parentId: null, beforeId: existing[0] },
+      ).id;
+      const second = panel.blocks.insertBlock(
+        { type: "paragraph", content: "Gap second" },
+        panel.blocks.getInsertionDestinationAfter(first),
+      ).id;
+      if (!keepDocument) {
+        panel.blocks.removeBlocks(existing);
+      }
+      return [first, second];
+    });
   }, large);
 }
 
@@ -338,12 +348,8 @@ test("shows Page drop feedback with only image input installed", async ({ page }
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const host = window as unknown as {
-          __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return host.__rivtoDemo.editor.blocks
-          .getRootIds()
-          .map((id) => ({ id, type: host.__rivtoDemo.editor.blocks.getBlockNode(id)?.type }));
+        const blocks = window.__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+        return blocks.getRootIds().map((id) => ({ id, type: blocks.getBlockNode(id)?.type }));
       }),
     )
     .toEqual([
@@ -535,18 +541,14 @@ for (const repeat of [0, 200]) {
       await expect
         .poll(() =>
           page.evaluate(() => {
-            const editor = (
-              window as unknown as {
-                __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-              }
-            ).__rivtoDemo.editor;
-            return editor.blocks
+            const blocks = window.__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+            return blocks
               .getRootIds()
               .slice(0, 3)
               .map((id) => ({
                 id,
-                type: editor.blocks.getBlockNode(id)?.type,
-                name: editor.blocks.getBlockNode(id)?.props.name,
+                type: blocks.getBlockNode(id)?.type,
+                name: blocks.getBlockNode(id)?.props.name,
               }));
           }),
         )
@@ -559,22 +561,43 @@ for (const repeat of [0, 200]) {
   }
 }
 
-test("drops multiple files into a nested gap in their original order", async ({ page }) => {
-  const ids = await page.evaluate(() => {
-    const editor = (
-      window as unknown as { __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI } }
-    ).__rivtoDemo.editor;
-    const parent = editor.blocks.insertBlock({
-      type: "paragraph",
-      content: "Gap parent",
-      children: [
-        { type: "paragraph", content: "Nested first" },
-        { type: "paragraph", content: "Nested second" },
-      ],
+/**
+ * Replaces the authored Page content with a parent containing one nested gap.
+ *
+ * @param page - Demo page whose mounted authored Page receives the fixture.
+ * @returns Parent ID and its two child IDs in display order.
+ * @throws If the authored Page panel is not mounted.
+ */
+async function createNestedGapBlocks(
+  page: Page,
+): Promise<{ parent: string; children: readonly string[] }> {
+  await waitForAuthoredPagePanel(page);
+  return page.evaluate(() => {
+    const panel = window.__rivtoDemo.reactEditor.panels.getDefault();
+    if (!panel) {
+      throw new Error("Authored Page panel is not mounted");
+    }
+    return panel.batchUpdates(() => {
+      const existing = panel.blocks.getRootIds();
+      const parent = panel.blocks.insertBlock(
+        {
+          type: "paragraph",
+          content: "Gap parent",
+          children: [
+            { type: "paragraph", content: "Nested first" },
+            { type: "paragraph", content: "Nested second" },
+          ],
+        },
+        { parentId: null, beforeId: existing[0] },
+      );
+      panel.blocks.removeBlocks(existing);
+      return { parent: parent.id, children: panel.blocks.getChildIds(parent.id) };
     });
-    editor.load({ ...editor.dump(), rootElementIds: [], blocks: [parent], elements: [] });
-    return { parent: parent.id, children: editor.blocks.getChildIds(parent.id) };
   });
+}
+
+test("drops multiple files into a nested gap in their original order", async ({ page }) => {
+  const ids = await createNestedGapBlocks(page);
   const second = page.locator(`[data-block-id="${ids.children[1]}"]`);
   await expect(second).toBeVisible();
   await dropFilesInGap(page, second, ["first.txt", "second.txt"]);
@@ -614,14 +637,8 @@ test("drops an image into a gap without the generic file handler", async ({ page
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const editor = (
-          window as unknown as {
-            __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-          }
-        ).__rivtoDemo.editor;
-        return editor.blocks
-          .getRootIds()
-          .map((id) => ({ id, type: editor.blocks.getBlockNode(id)?.type }));
+        const blocks = window.__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+        return blocks.getRootIds().map((id) => ({ id, type: blocks.getBlockNode(id)?.type }));
       }),
     )
     .toEqual([

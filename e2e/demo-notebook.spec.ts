@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { ReactEditorApi } from "@chulane/rivto-react";
+import type { ReactEditorApi, getSideBlockPage } from "@chulane/rivto-react";
 
 test("opens a readable notebook with matching canvas cards", async ({ page }) => {
   await page.goto("/");
@@ -158,17 +158,71 @@ test("repeats the notebook section without selecting the feature showcase", asyn
   await expect(today.getByRole("heading", { name: "Games for a quiet evening" })).toHaveCount(3);
   await expect(today.locator('[data-block-type="separator"]')).toHaveCount(5);
   await expect(today.locator('[data-block-type="demo.counter"]')).toHaveCount(0);
+  /**
+   * Reads persisted cards against the prepared page and storage roots.
+   *
+   * @returns Current card identities, frames, ownership, and canvas visibility.
+   */
+  const readCards = () =>
+    page.evaluate(() => {
+      const demo = (
+        window as unknown as {
+          __rivtoDemo: {
+            editor: DocumentEditorAPI;
+            getSideBlockPage: typeof getSideBlockPage;
+          };
+        }
+      ).__rivtoDemo;
+      const topology = demo.getSideBlockPage(demo.editor.getDocument())!;
+      const visibleIds = new Set(
+        [...document.querySelectorAll("[data-edgeless-object-id]")].map((element) =>
+          element.getAttribute("data-edgeless-object-id"),
+        ),
+      );
+      const cards = demo.editor.elements
+        .getElementNodes()
+        .filter((element) => element.type === "block")
+        .map((element) => {
+          const startId = element.props.startBlockId as string;
+          const endId = element.props.endBlockId as string;
+          const startParent = demo.editor.blocks.getParentId(startId);
+          const endParent = demo.editor.blocks.getParentId(endId);
+          return {
+            id: element.id,
+            frame: element.frame,
+            authored: startParent === topology.pageRootId && endParent === topology.pageRootId,
+            infrastructure: startId === topology.pageRootId && endId === topology.storageRootId,
+            noteEndpoint:
+              (startParent !== null &&
+                startParent !== undefined &&
+                startParent !== topology.pageRootId) ||
+              (endParent !== null && endParent !== undefined && endParent !== topology.pageRootId),
+            visible: visibleIds.has(element.id),
+          };
+        });
+      return {
+        authored: cards
+          .filter(({ authored }) => authored)
+          .sort((left, right) => left.frame.x - right.frame.x)
+          .map(({ id, frame: { x, y, width } }) => ({ id, frame: { x, y, width } })),
+        cardCount: cards.length,
+        hasNoteEndpoint: cards.some(({ noteEndpoint }) => noteEndpoint),
+        infrastructureCount: cards.filter(({ infrastructure }) => infrastructure).length,
+        visibleCardIds: cards.filter(({ visible }) => visible).map(({ id }) => id),
+      };
+    });
+  const before = await readCards();
   await page.getByRole("button", { name: "Edgeless", exact: true }).click();
-  const frames = await page.evaluate(() =>
-    (
-      window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } }
-    ).__rivtoDemo.editor.elements
-      .getElementNodes()
-      .filter((element) => element.type === "block")
-      .map((element) => element.frame),
-  );
-  expect(frames).toHaveLength(6);
-  const xs = frames.map((frame) => frame.x);
+  const after = await readCards();
+  expect(after.authored).toEqual(before.authored);
+  expect(after.authored).toHaveLength(6);
+  const xs = after.authored.map(({ frame }) => frame.x);
   expect(xs).toContain(2370);
   expect(xs).toContain(2370 + 540);
+  expect(after.cardCount).toBe(7);
+  expect(after.infrastructureCount).toBe(1);
+  expect(after.hasNoteEndpoint).toBe(false);
+  expect(after.visibleCardIds.length).toBeGreaterThan(0);
+  const authoredIds = new Set(after.authored.map(({ id }) => id));
+  expect(after.visibleCardIds.every((id) => authoredIds.has(id))).toBe(true);
 });

@@ -15,6 +15,21 @@ export type { DefaultWritingBlockOptions } from "./extensions/built-ins/page/def
 export * from "./extensions/built-ins/separator/separator-block";
 export * from "./extensions/bullet-threading/bullet-threading";
 export * from "./extensions/nesting-lines/nesting-lines";
+export * from "./extensions/side-blocks/side-blocks";
+export {
+  createSideBlock,
+  deleteSideBlock,
+  getSideBlock,
+  getSideBlocks,
+  updateSideBlockData,
+  updateSideBlockWidth,
+  type CreateSideBlockInput,
+  type SideBlock,
+  type SideBlockPlacement,
+  type SideBlockSpacing,
+} from "./extensions/side-blocks/side-blocks-store";
+export * from "./extensions/side-blocks/side-block-page";
+export * from "./extensions/comments/comments";
 export * from "./extensions/edgeless";
 export * from "./extensions/todo-item/todo-item";
 export type {

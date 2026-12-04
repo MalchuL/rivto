@@ -1,9 +1,12 @@
 import type { Frame, Locator, Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
+import type { getSideBlockPage as readSideBlockPage } from "@chulane/rivto-react";
 import { blockIdSelector } from "../dom-markers";
 
 /**
  * Resolves a seeded HTML widget to its existing block or element DOM identity.
+ *
+ * The authored blocks may belong to a prepared Page root inside the document.
  *
  * @param page - Demo page with an active editor.
  * @param sample - Value of the sample property used by the demo seed.
@@ -19,11 +22,22 @@ export async function htmlSample(
   await page.waitForFunction(() => "__rivtoDemo" in window);
   const id = await page.evaluate(
     ({ sample, kind }) => {
-      const { editor } = (window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } })
-        .__rivtoDemo;
-      const nodes =
-        kind === "block" ? editor.blocks.getBlocks() : editor.elements.getElementNodes();
-      return nodes.find((node) => node.props.sample === sample)?.id;
+      const { editor, getSideBlockPage } = (
+        window as unknown as {
+          __rivtoDemo: {
+            editor: DocumentEditorAPI;
+            getSideBlockPage?: typeof readSideBlockPage;
+          };
+        }
+      ).__rivtoDemo;
+      if (kind === "element") {
+        return editor.elements.getElementNodes().find((node) => node.props.sample === sample)?.id;
+      }
+      const page = getSideBlockPage?.(editor.getDocument());
+      const blockIds = page
+        ? editor.blocks.getChildIds(page.pageRootId)
+        : editor.blocks.getRootIds();
+      return blockIds.find((id) => editor.blocks.getBlockNode(id)?.props.sample === sample);
     },
     { sample, kind },
   );

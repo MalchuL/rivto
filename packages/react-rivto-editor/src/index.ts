@@ -59,6 +59,57 @@ export {
 } from "./extensions/built-ins/separator/separator-block";
 export { bulletThreadingExtension } from "./extensions/bullet-threading/bullet-threading";
 export { nestingLinesExtension } from "./extensions/nesting-lines/nesting-lines";
+export {
+  SideBlockConnectorModeContext,
+  sideBlocksExtension,
+} from "./extensions/side-blocks/side-blocks";
+export { SideBlockCard } from "./extensions/side-blocks/side-block-card";
+export { SideBlockContent } from "./extensions/side-blocks/side-block-content";
+export { SideBlockEditor } from "./extensions/side-blocks/side-block-editor";
+export {
+  COMMENT_SIDE_BLOCK_TYPE,
+  commentsExtension,
+  createCommentSideBlockRenderer,
+  createCommentThread,
+} from "./extensions/comments/comments";
+export type {
+  CommentAuthor,
+  CommentMessage,
+  CommentsOptions,
+} from "./extensions/comments/comments";
+export type {
+  SideBlockColumnOptions,
+  SideBlockConnectorMode,
+  SideBlockLayoutOptions,
+  SideBlockRendererProps,
+  SideBlocksOptions,
+} from "./extensions/side-blocks/side-blocks";
+export {
+  createSideBlock,
+  deleteSideBlock,
+  getSideBlock,
+  getSideBlocks,
+  updateSideBlockData,
+  updateSideBlockWidth,
+} from "./extensions/side-blocks/side-blocks-store";
+export {
+  createEditableSideBlock,
+  getSideBlockPage,
+  prepareSideBlockPage,
+  SIDE_BLOCK_PAGE_TYPE,
+  SIDE_BLOCK_STORAGE_TYPE,
+} from "./extensions/side-blocks/side-block-page";
+export type {
+  CreateSideBlockInput,
+  SideBlock,
+  SideBlockPlacement,
+  SideBlockSpacing,
+} from "./extensions/side-blocks/side-blocks-store";
+export type {
+  CreateEditableSideBlockInput,
+  EditableSideBlock,
+  SideBlockPage,
+} from "./extensions/side-blocks/side-block-page";
 export type {
   BulletThreadingAnchor,
   BulletThreadingOptions,
@@ -232,6 +283,10 @@ export {
 
 export { EdgelessSurface } from "./surfaces/edgeless/edgeless-surface";
 export { PageSurface } from "./surfaces/page/page-surface";
+export {
+  PageAddBlockButton,
+  type PageAddBlockButtonProps,
+} from "./surfaces/page/page-add-block-button";
 export { SurfaceContext } from "./surfaces/surface";
 
 export * from "./editor/editor-storage";

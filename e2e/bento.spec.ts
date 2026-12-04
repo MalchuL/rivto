@@ -80,6 +80,47 @@ for (const dense of [false, true]) {
 }
 
 for (const mode of ["block", "edgeless"]) {
+  test(`Enter adds a child to a structurally selected empty Bento in ${mode}`, async ({ page }) => {
+    await page.goto("/?test_features=1");
+    await page.evaluate((view) => {
+      const editor = window.__rivtoDemo.editor;
+      const board = editor.blocks.getBlocks().find((block) => block.type === "bento")!;
+      editor.load({
+        ...editor.dump(),
+        blocks: [{ ...board, children: [] }],
+        elements: [],
+        rootElementIds: [],
+      });
+      if (view === "edgeless") {
+        editor.elements.insertElement({
+          type: "block",
+          zIndex: 0,
+          frame: { x: 20, y: 20, width: 800, height: 600 },
+          props: { startBlockId: board.id, endBlockId: board.id },
+        });
+      }
+    }, mode);
+    if (mode === "edgeless") {
+      await page.locator('[data-editor-mode="edgeless"]').click();
+    }
+    const board = page.locator('[data-journal-document="today"] [data-block-type="bento"]');
+    await board.locator("xpath=ancestor::*[@data-rivto-surface][1]").focus();
+    await board.evaluate((element) => {
+      const id = element.getAttribute("data-block-id")!;
+      window.__rivtoDemo.editor.selection.set({
+        type: "selection",
+        blocks: [{ id, start: 0, end: -1 }],
+        anchorBlockId: id,
+        focusBlockId: id,
+      });
+    });
+    await expect(board).toHaveAttribute("data-block-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(board.locator(BENTO_ITEMS_SELECTOR)).toHaveCount(1);
+  });
+}
+
+for (const mode of ["block", "edgeless"]) {
   test(`Bento editing and layout in ${mode}`, async ({ page }) => {
     await page.goto("/?test_features=1");
     await page.evaluate((mode) => {
