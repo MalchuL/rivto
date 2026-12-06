@@ -15,7 +15,7 @@ export type { DefaultWritingBlockOptions } from "./extensions/built-ins/page/def
 export * from "./extensions/built-ins/separator/separator-block";
 export * from "./extensions/bullet-threading/bullet-threading";
 export * from "./extensions/nesting-lines/nesting-lines";
-export * from "./extensions/side-blocks/side-blocks";
+export * from "./extensions/side-layout/side-layout";
 export {
   createSideBlock,
   deleteSideBlock,

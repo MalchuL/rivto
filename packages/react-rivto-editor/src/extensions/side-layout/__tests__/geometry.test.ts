@@ -1,4 +1,4 @@
-import { getSideBlockConnectorPath, getSideBlockTops } from "./side-block-layout";
+import { getSideBlockConnectorPath, getSideBlockTops } from "../geometry";
 
 const connectorGeometry = {
   anchor: { left: 200, right: 500, top: 50, bottom: 70 },
@@ -69,6 +69,54 @@ test("uses centered downward layout by default without coupling side columns", (
   expect(tops.get("tall")).toBe(-20);
   expect(tops.get("right")).toBe(0);
   expect(tops.get("later")).toBe(48);
+});
+
+test("shares one downward position across every layer of an item", () => {
+  const anchor = { placement: "right", top: 0, bottom: 20, height: 20 } as const;
+  const tops = getSideBlockTops([
+    { ...anchor, id: "first", layers: ["discussion"], height: 60 },
+    { ...anchor, id: "independent", layers: ["notes"] },
+    { ...anchor, id: "shared", layers: ["notes", "discussion"] },
+    { ...anchor, id: "last", layers: ["notes"] },
+    { ...anchor, id: "default" },
+  ]);
+  expect([...tops]).toEqual([
+    ["first", -20],
+    ["independent", 0],
+    ["shared", 48],
+    ["last", 76],
+    ["default", 0],
+  ]);
+});
+
+test("full-width items avoid both sides only in their shared layers", () => {
+  const anchor = { top: 0, bottom: 20, height: 20 };
+  const tops = getSideBlockTops([
+    { ...anchor, placement: "left", id: "left", layers: ["shared"], height: 60 },
+    { ...anchor, placement: "right", id: "right", layers: ["shared"] },
+    { ...anchor, placement: "full", id: "full", layers: ["shared"] },
+    { ...anchor, placement: "right", id: "later", layers: ["shared"] },
+    { ...anchor, placement: "right", id: "independent", layers: ["independent"] },
+  ]);
+  expect([...tops]).toEqual([
+    ["left", -20],
+    ["right", 0],
+    ["full", 48],
+    ["later", 76],
+    ["independent", 0],
+  ]);
+});
+
+test("uses downward placement when visible registrations assign layers", () => {
+  const anchor = { placement: "right", top: 0, bottom: 20, height: 20 } as const;
+  const tops = getSideBlockTops(
+    [
+      { ...anchor, id: "first", layers: ["notes"] },
+      { ...anchor, id: "second", layers: ["notes"] },
+    ],
+    { right: { overlap: "uniform" } },
+  );
+  expect([...tops.values()]).toEqual([0, 28]);
 });
 
 test("applies alignment and overlap independently to each side", () => {

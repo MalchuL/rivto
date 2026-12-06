@@ -1,0 +1,46 @@
+.rivto-side-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.rivto-side-layout-content {
+  min-width: 0;
+  /* Contain Page's z-indexed content below later full-width side blocks. */
+  isolation: isolate;
+}
+
+.rivto-side-layout-layer {
+  position: static;
+}
+
+.rivto-side-block {
+  --rivto-side-block-offset: var(--rivto-side-block-gap, 16px);
+
+  position: absolute;
+  inset-inline-end: 0;
+  width: var(
+    --rivto-side-block-resize-width,
+    var(--rivto-side-block-preferred-width, var(--rivto-side-block-width, min(280px, 35vw)))
+  );
+  max-width: var(--rivto-side-block-max-width, none);
+  box-sizing: border-box;
+  z-index: 0;
+}
+
+.rivto-side-block[data-side-block-placement="left"] {
+  inset-inline: auto;
+  right: calc(100% + var(--rivto-side-block-offset));
+}
+
+.rivto-side-block[data-side-block-placement="right"] {
+  inset-inline: auto;
+  left: calc(100% + var(--rivto-side-block-offset));
+}
+
+.rivto-side-block[data-side-block-placement="full"] {
+  inset-inline-start: 0;
+  width: 100%;
+  max-width: none;
+}

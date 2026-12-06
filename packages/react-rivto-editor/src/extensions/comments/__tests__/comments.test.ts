@@ -1,9 +1,9 @@
 import { YjsDoc } from "@chulane/crdt-doc";
 import { DocumentModelImpl } from "@chulane/document-model";
-import { createTestCoreEditor, createTestReactEditor } from "../../test-utils";
-import { getSideBlocks } from "../side-blocks/side-blocks-store";
-import { sideBlocksExtension } from "../side-blocks/side-blocks";
-import { commentsExtension } from "./comments";
+import { createTestCoreEditor, createTestReactEditor } from "../../../test-utils";
+import { getSideBlocks } from "../../side-blocks/side-blocks-store";
+import { sideLayoutExtension } from "../../side-layout/side-layout";
+import { commentsExtension } from "../comments";
 
 it("creates a shared message map with the thread so concurrent first replies merge", async () => {
   const leftCrdt = new YjsDoc("comments-left");
@@ -37,7 +37,7 @@ it("creates a shared message map with the thread so concurrent first replies mer
 it("releases page and canvas registrations when their extensions are removed", async () => {
   const core = await createTestCoreEditor();
   const panel = createTestReactEditor({ editor: core });
-  const removeLayout = panel.editor.extensions.install(sideBlocksExtension({ renderers: {} }));
+  const removeLayout = panel.editor.extensions.install(sideLayoutExtension());
   const removeComments = panel.editor.extensions.install(commentsExtension());
   expect(panel.editor.surfaces.getEditorWrappers("block")).toHaveLength(1);
   expect(panel.editor.surfaces.getEditorWrappers("edgeless")).toHaveLength(1);

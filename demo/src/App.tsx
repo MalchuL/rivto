@@ -6,8 +6,8 @@ import { ElementRegistrationTest } from "./ElementRegistrationTest";
 import { EditorLifecycleTest } from "./EditorLifecycleTest";
 import { DemoEditorPanels } from "./editor-panels";
 import {
-  DemoSideBlockConnectorModeControl,
-  DemoSideBlockConnectorModeProvider,
+  DemoSideLayoutConnectorModeControl,
+  DemoSideLayoutConnectorModeProvider,
   demoSideBlockExtensions,
   seedDemoSideBlocks,
   waitForSideBlockPage,
@@ -30,6 +30,7 @@ import {
   createBentoBlockInput,
   createColumnsBlockInput,
   createEditableSideBlock,
+  SideLayoutRegistry,
   createReactEditor,
   createKanbanBlockInput,
   createTableBlockInput,
@@ -99,14 +100,18 @@ const DEMO_OPEN_FILE_ROUTE = "/__rivto_demo_open_file";
  * Enables the optional comments example when requested in the demo URL.
  *
  * @param showExamples - Whether the default journal displays side-note examples.
+ * @param registry - Optional registry shared with the demo inspection fixture.
  * @returns Side-block extensions for the demo, or an empty list.
  */
-function demoCommentsExtensions(showExamples = false): ReactEditorExtension[] {
+function demoCommentsExtensions(
+  showExamples = false,
+  registry?: SideLayoutRegistry,
+): ReactEditorExtension[] {
   const includeComments = new URLSearchParams(window.location.search).has("sideBlocks");
   if (!demoSideBlocksEnabled(showExamples)) {
     return [];
   }
-  return demoSideBlockExtensions(includeComments);
+  return demoSideBlockExtensions(includeComments, registry);
 }
 
 /**
@@ -450,6 +455,7 @@ async function createDemoEditor() {
     !fileOnly;
   // Hand the already-open journal model to the editor cache exactly once.
   const prepared = new Map([[resources.document.id, resources.document]]);
+  const sideLayoutRegistry = new SideLayoutRegistry();
   const editorStorage = new EditorStorage({
     openDocument: async (id) => {
       const document = prepared.get(id);
@@ -474,7 +480,12 @@ async function createDemoEditor() {
             ? []
             : [imageExtension({ provider: demoBinaryProvider })]),
           standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-          ...demoCommentsExtensions(showSideExamples),
+          ...demoCommentsExtensions(
+            showSideExamples,
+            documentEditor.getDocument().id === resources.document.id
+              ? sideLayoutRegistry
+              : undefined,
+          ),
           todoItemExtension({ prompts: { todo: ["task"] } }),
           pageDragExtension(),
           bulletThreadingExtension({
@@ -507,6 +518,7 @@ async function createDemoEditor() {
       token: demoToken,
       editor,
       reactEditor: editor,
+      sideLayoutRegistry,
       getSideBlock,
       getSideBlockPage,
       createEditableSideBlock,
@@ -1283,7 +1295,7 @@ function DemoToolbar({
       </div>
       <div className="demo-toolbar-controls">
         <DocumentHtmlPermissionToggle documentId={editor.getDocument().id} />
-        {showSideBlockWires && <DemoSideBlockConnectorModeControl />}
+        {showSideBlockWires && <DemoSideLayoutConnectorModeControl />}
         <label className={DEMO_BLOCK_ID_TOGGLE_CLASS} title={DEMO_BLOCK_IDS_TOOLTIP}>
           <input
             type="checkbox"
@@ -1997,13 +2009,13 @@ function SyncEditorsApp() {
 export function App() {
   const [visible, setVisible] = useState(false);
   return (
-    <DemoSideBlockConnectorModeProvider>
+    <DemoSideLayoutConnectorModeProvider>
       <DemoHandleVisibilityContext.Provider value={{ visible, setVisible }}>
         <BlockHandleContext.Provider value={{ alwaysVisible: visible }}>
           <DemoAppContent />
         </BlockHandleContext.Provider>
       </DemoHandleVisibilityContext.Provider>
-    </DemoSideBlockConnectorModeProvider>
+    </DemoSideLayoutConnectorModeProvider>
   );
 }
 

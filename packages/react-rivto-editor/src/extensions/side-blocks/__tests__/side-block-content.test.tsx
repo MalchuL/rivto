@@ -1,10 +1,10 @@
 /** @jest-environment ./jest-browser-environment.mjs */
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { createTestCoreEditor, createTestReactEditor, TestPanel } from "../../test-utils";
-import { PageVirtualizationContext } from "../../surfaces/page/page-virtualization-context";
-import { SideBlockContent } from "./side-block-content";
-import { SideBlockEditor } from "./side-block-editor";
+import { createTestCoreEditor, createTestReactEditor, TestPanel } from "../../../test-utils";
+import { PageVirtualizationContext } from "../../../surfaces/page/page-virtualization-context";
+import { SideBlockContent } from "../side-block-content";
+import { SideBlockEditor } from "../side-block-editor";
 
 test("shares Page rendering without document chrome, navigation, or trailing controls", async () => {
   const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };

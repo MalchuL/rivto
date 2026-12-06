@@ -2,16 +2,16 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { ReactEditorApi } from "../../editor/types";
-import type { ReactPanelApi } from "../../panels/types";
+import type { ReactEditorApi } from "../../../editor/types";
+import type { ReactPanelApi } from "../../../panels/types";
 import {
   createTestCoreEditor,
   createTestPanel,
   createTestReactEditor,
   TestPanel,
-} from "../../test-utils";
-import { useReactPanel } from "../../hooks";
-import { SideBlockEditor } from "./side-block-editor";
+} from "../../../test-utils";
+import { useReactPanel } from "../../../hooks";
+import { SideBlockEditor } from "../side-block-editor";
 const jestApi = (import.meta as ImportMeta & { jest: typeof jest }).jest;
 
 /**

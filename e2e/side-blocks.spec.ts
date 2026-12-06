@@ -3,6 +3,7 @@ import type { DocumentEditorAPI } from "@chulane/rivto";
 import type {
   EditorStorage,
   ReactEditorApi,
+  SideLayoutRegistry,
   createEditableSideBlock,
   getSideBlockPage,
 } from "@chulane/rivto-react";
@@ -13,6 +14,8 @@ interface SideBlockDemo {
   readonly editor: DocumentEditorAPI;
   /** React behavior registries used by browser interaction checks. */
   readonly reactEditor: ReactEditorApi;
+  /** Demo-owned registry used by the mounted side-block layout. */
+  readonly sideLayoutRegistry: SideLayoutRegistry;
   /**
    * Reads the scoped roots prepared for one document.
    *
@@ -1718,18 +1721,27 @@ test("converts a side paragraph with a slash command and undoes the conversion",
 });
 
 /**
- * Waits until a side item centers on its anchor's own row.
+ * Waits until a side item aligns to its anchor's own row.
  *
  * @param anchor - Rendered document block containing the row.
  * @param side - Rendered side item.
- * @returns Resolves after the two vertical centers are within two CSS pixels.
+ * @param alignment - Edges or centers to compare. Defaults to vertical centers.
+ * @returns Resolves after the selected coordinates are within two CSS pixels.
  */
-async function expectAligned(anchor: Locator, side: Locator): Promise<void> {
+async function expectAligned(
+  anchor: Locator,
+  side: Locator,
+  alignment: "center" | "top" = "center",
+): Promise<void> {
   await expect
     .poll(async () => {
       const row = await anchor.locator(":scope > .rivto-block-row").boundingBox();
       const item = await side.boundingBox();
-      return row && item ? Math.abs(row.y + row.height / 2 - item.y - item.height / 2) : Infinity;
+      if (!row || !item) {
+        return Infinity;
+      }
+      const offset = alignment === "center" ? (row.height - item.height) / 2 : 0;
+      return Math.abs(row.y - item.y + offset);
     })
     .toBeLessThan(2);
 }
@@ -2584,7 +2596,7 @@ test("edits a comment alongside its anchor and keeps it outside the page surface
   const thread = side.locator("[data-comment-thread-id]");
   await expect(thread).toBeVisible();
   await expect(document.locator(".page-surface [data-comment-thread-id]")).toHaveCount(0);
-  await expectAligned(anchor, side);
+  await expectAligned(anchor, side, "top");
   await thread.getByRole("textbox", { name: "New comment" }).fill("Please clarify");
   await thread.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(thread).toContainText("Please clarify");
@@ -2604,7 +2616,7 @@ test("edits a comment alongside its anchor and keeps it outside the page surface
   await thread.getByRole("textbox", { name: "Reply to comment" }).fill("A reply");
   await thread.getByRole("button", { name: "Reply", exact: true }).click();
   await expect(thread).toContainText("A reply");
-  await expectAligned(anchor, side);
+  await expectAligned(anchor, side, "top");
   await thread.getByRole("button", { name: "Edit", exact: true }).last().click();
   await thread.getByRole("textbox", { name: "Edit comment" }).fill("Edited reply");
   await thread.getByRole("button", { name: "Save" }).click();
@@ -2643,9 +2655,82 @@ test("reserves space for multiple comments on the same block", async ({ page }) 
     .toBeGreaterThanOrEqual(-1);
 });
 
-test("adds a right-side comment from the demo block menu and reserves its full height", async ({
+test("overlaps independently registered comments and notes on the same side", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const today = page.locator('[data-journal-document="today"]');
+  const right = today.locator('[data-side-block-placement="right"]');
+  const note = right.filter({ hasText: "A note on the right." });
+  await expect(note).toBeVisible();
+  const anchor = today
+    .locator(".page-surface [data-block-content]")
+    .first()
+    .locator("xpath=ancestor::*[@data-block-id][1]");
+  const handle = anchor.locator(":scope > .rivto-block-row .block-handle");
+  await handle.hover();
+  await handle.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add comment", exact: true }).click();
+  const comment = right.filter({ has: page.getByRole("region", { name: "Comment thread" }) });
+  await expectAligned(anchor, comment, "top");
+  await expectAligned(anchor, note);
+  const boundary = (await today.locator("[data-side-layout]").boundingBox())!;
+  const noteBounds = (await note.boundingBox())!;
+  const commentBounds = (await comment.boundingBox())!;
+  expect(noteBounds.x - (boundary.x + boundary.width)).toBeCloseTo(0, 0);
+  expect(commentBounds.x - (boundary.x + boundary.width)).toBeCloseTo(0, 0);
+  await expect
+    .poll(async () => {
+      const card = await comment.boundingBox();
+      const noteBounds = await note.boundingBox();
+      if (!card || !noteBounds) {
+        return -Infinity;
+      }
+      const bottom = Math.min(card.y + card.height, noteBounds.y + noteBounds.height);
+      return bottom - Math.max(card.y, noteBounds.y);
+    })
+    .toBeGreaterThan(1);
+});
+
+test("mounts existing cards when an extension registers their type and unmounts on cleanup", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const today = page.locator('[data-journal-document="today"]');
+  await expect(today.locator(".page-surface [data-block-content]").first()).toBeVisible();
+  const id = await page.evaluate(() => {
+    const demo = (window as unknown as SideBlockDemoWindow).__rivtoDemo;
+    const { editor, getSideBlockPage, createEditableSideBlock } = demo;
+    const pageRoot = getSideBlockPage(editor.getDocument())!.pageRootId;
+    return createEditableSideBlock(editor, {
+      anchorId: editor.blocks.getChildIds(pageRoot)[0]!,
+      type: "test.runtime-note",
+      placement: "right",
+      container: { type: "demo.side-note-container", children: [] },
+    }).id;
+  });
+  const card = today.locator(`[data-side-block-id="${id}"]`);
+  await expect(card).toHaveCount(0);
+  const dispose = await page.evaluateHandle(() => {
+    const { reactEditor, sideLayoutRegistry } = (window as unknown as SideBlockDemoWindow)
+      .__rivtoDemo;
+    return reactEditor.extensions.install({
+      id: "test.runtime-notes",
+      setup: () =>
+        sideLayoutRegistry.register({
+          type: "test.runtime-note",
+          render: () => "Registered after mounting",
+          layout: { layers: ["notes", "comments"], offset: 40 },
+        }),
+    });
+  });
+  await expect(card).toHaveText("Registered after mounting");
+  await expect(card).toHaveCSS("--rivto-side-block-offset", "40px");
+  await dispose.evaluate((remove) => remove());
+  await expect(card).toHaveCount(0);
+});
+
+test("keeps a growing right-side comment aligned to the top of its anchor", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   const today = page.locator('[data-journal-document="today"]');
@@ -2655,7 +2740,11 @@ test("adds a right-side comment from the demo block menu and reserves its full h
     .poll(async () => (await pageContent.first().boundingBox())?.height)
     .toBeGreaterThan(30);
   const before = (await surface.boundingBox())!;
-  const anchor = pageContent.first().locator("xpath=ancestor::*[@data-block-id][1]");
+  const anchor = pageContent.nth(1).locator("xpath=ancestor::*[@data-block-id][1]");
+  const row = anchor.locator(":scope > .rivto-block-row");
+  const inlineMargins = () =>
+    row.evaluate((element) => [element.style.marginTop, element.style.marginBottom]);
+  const originalMargins = await inlineMargins();
   const handle = anchor.locator(":scope > .rivto-block-row .block-handle");
   await handle.hover();
   await handle.click({ button: "right" });
@@ -2677,13 +2766,18 @@ test("adds a right-side comment from the demo block menu and reserves its full h
     await thread.getByRole("button", { name: "Reply", exact: true }).click();
   }
   await expect(thread).toContainText("Third reply");
+  await expectAligned(anchor, side, "top");
+  await expect.poll(async () => (await inlineMargins())[0]).toBe(originalMargins[0]);
   await expect
     .poll(async () => {
       const comment = await side.boundingBox();
-      const next = await pageContent.nth(1).boundingBox();
+      const next = await pageContent.nth(2).boundingBox();
       return comment && next ? next.y - comment.y - comment.height : -Infinity;
     })
     .toBeGreaterThanOrEqual(-1);
+  await thread.getByRole("button", { name: "Delete thread" }).click();
+  await expect(thread).toHaveCount(0);
+  await expect.poll(inlineMargins).toEqual(originalMargins);
 });
 
 test("lets flow notes grow without moving following blocks and reserves a full-width note", async ({
@@ -2842,7 +2936,7 @@ test("does not render an anchor's side content in its embedding", async ({ page 
   await expect(today.locator(`[data-side-block-id="${fixture.noteId}"]`)).toBeVisible();
   await expect(today.locator(`[data-block-id="${fixture.anchorId}"]`).first()).toBeVisible();
   await expect(embedded.locator("[data-side-block-id]")).toHaveCount(0);
-  await expect(embedded.locator("[data-side-blocks-editor]")).toHaveCount(0);
+  await expect(embedded.locator("[data-side-layout]")).toHaveCount(0);
   await embedded.locator("[data-block-content]").first().click();
   await page.keyboard.press("End");
   await page.keyboard.type(" /comment");
@@ -2897,6 +2991,16 @@ test("centers isolated reserve and flow frames on their own anchor rows", async 
       })
       .toBeGreaterThan(40);
     await expectAligned(anchor, note);
+    if (fixture === fixtures[0]) {
+      await expect
+        .poll(async () => {
+          const item = await note.boundingBox();
+          const bounds = await row.boundingBox();
+          const margin = await row.evaluate((element) => parseFloat(element.style.marginTop));
+          return item && bounds ? margin - (bounds.y - item.y) : -Infinity;
+        })
+        .toBeGreaterThanOrEqual(-1);
+    }
   }
 });
 

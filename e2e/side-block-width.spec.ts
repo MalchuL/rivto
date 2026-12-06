@@ -149,7 +149,7 @@ test("keeps full and narrow notes on their host-defined layouts", async ({ page 
       },
     }).id;
   });
-  const editor = page.locator('[data-journal-document="today"] [data-side-blocks-editor]');
+  const editor = page.locator('[data-journal-document="today"] [data-side-layout]');
   const full = editor.locator(`[data-side-block-id="${fullId}"]`);
   await expect(full).toBeVisible();
   await expect(full.getByRole("separator", { name: /Resize/ })).toHaveCount(0);
@@ -187,7 +187,8 @@ test("uses each side's actual viewport space in an offset host", async ({ page }
   const right = page.locator('[data-journal-document="today"] [data-side-block-placement="right"]');
   const leftHandle = left.getByRole("separator", { name: "Resize left side note" });
   const rightHandle = right.getByRole("separator", { name: "Resize right side note" });
-  await expect.poll(() => renderedWidth(left)).toBeLessThan(200);
+  await expect.poll(() => renderedWidth(left)).toBeLessThan(220);
+  await expect.poll(async () => (await left.boundingBox())?.x).toBeCloseTo(0, 0);
   await expect.poll(() => renderedWidth(right)).toBeCloseTo(220, 0);
   const constrainedWidth = await renderedWidth(left);
   await expect(leftHandle).toHaveAttribute("aria-valuenow", String(constrainedWidth));

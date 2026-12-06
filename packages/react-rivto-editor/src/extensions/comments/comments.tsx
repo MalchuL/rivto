@@ -17,7 +17,7 @@ import {
   type SideBlock,
 } from "../side-blocks/side-blocks-store";
 import { useSideBlocks } from "../side-blocks/use-side-blocks";
-import type { SideBlockRendererProps } from "../side-blocks/side-blocks";
+import type { SideBlockRendererProps } from "../side-layout/side-layout";
 import { useEdgelessSelection } from "../built-ins/selection/edgeless-runtime";
 
 /** Persisted side-block type for a comment thread. */
@@ -131,7 +131,8 @@ export function createCommentSideBlockRenderer(options: CommentsOptions = {}) {
  * Registers the slash command that creates comment side blocks.
  *
  * The host also registers a renderer under COMMENT_SIDE_BLOCK_TYPE with
- * sideBlocksExtension; the command uses the invoking panel's document.
+ * the SideLayoutRegistry shared with the page layout. The command uses the
+ * invoking panel's document.
  *
  * @param options - Optional author for default messages and replacement thread component.
  * @returns An extension registering the comment command and canvas sidebar.

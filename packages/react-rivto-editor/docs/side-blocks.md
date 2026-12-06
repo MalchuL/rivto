@@ -1,13 +1,13 @@
-# Side blocks
+# Side blocks and side layout
 
 Side blocks are React components associated with document blocks or canvas
 elements. Their association records live in document plugin data and are not
 included in block clipboard payloads. A renderer may keep lightweight data in
 the record, or point at an ordinary document-owned block subtree for editable
 content.
-The page editor can render block-anchored items beside their anchors, while the
-comments extension displays canvas discussions in a separate sidebar. Embedded
-views do not render the side-block plugin data.
+Side layout places registered cards beside their anchors in the page editor.
+The comments extension also displays canvas discussions in a separate sidebar.
+Embedded views do not render the side-block plugin data.
 
 ## Page setup
 
@@ -19,7 +19,7 @@ normal Page panel is scoped to `pageRootId`, so its root IDs are only the page's
 visible blocks; side roots remain outside that panel boundary.
 
 The host that creates a new document must first register
-`sideBlocksExtension`, then prepare this structure before it starts replication
+`sideLayoutExtension`, then prepare this structure before it starts replication
 or publishes the initial snapshot:
 
 ```ts
@@ -69,7 +69,8 @@ import {
   getSideBlockPage,
   getSideBlocks,
   prepareSideBlockPage,
-  sideBlocksExtension,
+  SideLayoutRegistry,
+  sideLayoutExtension,
   SideBlockContent,
   SideBlockEditor,
   standardPreset,
@@ -137,21 +138,30 @@ function EditableNote({ block }: SideBlockRendererProps) {
 
 // createReactEditor runs extension setup before it returns. Preparation must
 // happen afterward because it creates the extension's reserved block types.
+const registry = new SideLayoutRegistry();
 const reactEditor = createReactEditor({
   editor: coreEditor,
   extensions: [
     standardPreset(),
-    sideBlocksExtension({
+    sideLayoutExtension({
+      registry,
       defaultWidth: 240,
-      renderers: {
-        [LIGHTWEIGHT_NOTE_TYPE]: LightweightNote,
-        [EDITABLE_NOTE_TYPE]: EditableNote,
-      },
       layout: {
         left: { alignment: "center", overlap: "down", offset: 24 },
         right: { alignment: "top", overlap: "uniform", offset: -8 },
       },
     }),
+    {
+      id: "example.notes",
+      setup(editor) {
+        editor.extensions.registerCleanup(
+          registry.register({ type: LIGHTWEIGHT_NOTE_TYPE, render: LightweightNote }),
+        );
+        editor.extensions.registerCleanup(
+          registry.register({ type: EDITABLE_NOTE_TYPE, render: EditableNote }),
+        );
+      },
+    },
   ],
 });
 
@@ -208,33 +218,52 @@ const editableNotes = getSideBlocks(document).flatMap((listed) => {
 });
 ```
 
-`spacing: "reserve"` is the default and reserves enough vertical room for the
-component; `"flow"` lets the component extend beside following document rows.
+`spacing: "reserve"` is the default and reserves vertical room above and below
+the anchor row where the component extends past it. With `"flow"`, the
+component can extend beside neighboring document rows.
 `placement: "right"` is the default; `"left"` places a component on the other
 side. Left and right components sit outside the page column and do not narrow it;
 flowing components also do not add vertical space. The host must allow overflow
 where those components should be visible.
 
-Side layout is a host presentation setting, independent of each record's
-`spacing`. Omit `layout` to use `{ alignment: "center", overlap: "down" }` on
-both sides. `alignment: "top"` starts a component at the top of its anchor row;
-`"center"` aligns their vertical centers before overlap is resolved.
-`overlap: "down"` keeps each preferred position when possible and moves a
-colliding component below the preceding component. `"uniform"` redistributes a
-colliding run around its preferred positions instead of assigning all movement
-to the later components. Configure `left` and `right` independently, as in the
-registration example above. These choices do not change whether a record flows
-or reserves document space.
+The host creates a `SideLayoutRegistry` and passes it to the page layout and the
+extensions that contribute cards. Each extension registers its renderer and
+layout together in `setup`. Return the registration disposer for a single
+registration or attach it to the extension with `editor.extensions.registerCleanup`
+when setup owns multiple resources. The registry rejects duplicate types and
+refreshes mounted pages when registrations change. Records of unregistered
+types remain in the document.
 
-`offset` is the signed distance in CSS pixels from the editor edge to the
-nearest edge of that side's components. Zero meets the editor edge and a
-negative value overlaps it. Left and right are independent. Omit a side's
-offset to keep the host's `--rivto-side-block-gap`, or 16px when the host does
-not set it.
+```ts
+editor.extensions.registerCleanup(
+  registry.register({
+    type: "review",
+    render: ReviewCard,
+    layout: { alignment: "top", offset: 40, layers: ["comments", "notes"] },
+  }),
+);
+```
+
+The optional per-type `layout` takes precedence over the shared alignment and
+horizontal offset in `sideLayoutExtension`. Both sides default to centered
+alignment and downward overlap. Top alignment starts a card at the top of its
+anchor row. Downward overlap moves a colliding card below the preceding card.
+Uniform overlap redistributes a colliding run around its preferred positions.
+
+Different layers can overlap in the same physical area. A card participates in
+every listed layer at a single position determined by the largest required
+shift. Types without an assignment share an implicit layer. When the page
+displays any explicit layers, it uses downward collision handling. The page
+reserves space from the largest overflow at each edge of an anchor row.
+
+The signed offset is in CSS pixels. Zero meets the editor edge and negative
+values overlap it. A card without a type offset uses its side's shared offset,
+then `--rivto-side-block-gap`, which defaults to 16px. Full-width cards start
+at the editor edge.
 
 `placement: "full"` spans the editor width below the anchor row rather than
 using either side's alignment setting. It participates in collision avoidance
-across both side columns. Full-width content with `"flow"` can cover subsequent
+across both side columns in its layers. Full-width content with `"flow"` can cover subsequent
 document content; use `"reserve"` when it must push content down.
 
 Left and right components show a curved connector to the center of the nearest
@@ -245,7 +274,7 @@ page-facing edge and vertical center of all card bounds. A non-disabled mode
 falls back to the component bounds when a lightweight renderer has no cards.
 Full-width components never show a connector.
 
-Wrap mounted panels in `SideBlockConnectorModeContext.Provider` to apply a live,
+Wrap mounted panels in `SideLayoutConnectorModeContext.Provider` to apply a live,
 presentation-only override. An undefined context value keeps the extension's
 configured `layout.connectors` value. Changing the context value updates the
 existing layout without replacing the editor, panel, document, or side content.

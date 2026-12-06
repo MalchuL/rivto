@@ -1,6 +1,6 @@
-import { createTestEditor } from "../editor/test-utils";
-import { ChildrenPanel } from "./children-panel";
-import { EmbeddingPanel } from "./embedding-panel";
+import { createTestEditor } from "../../editor/test-utils";
+import { ChildrenPanel } from "../children-panel";
+import { EmbeddingPanel } from "../embedding-panel";
 
 /**
  * Measures panel-membership reads caused by unrelated, local, and payload edits.

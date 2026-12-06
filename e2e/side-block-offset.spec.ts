@@ -1,4 +1,22 @@
 import { expect, test, type Locator } from "@playwright/test";
+import type { DocumentEditorAPI } from "@chulane/rivto";
+import type {
+  createEditableSideBlock,
+  getSideBlockPage,
+  SideLayoutRegistry,
+} from "@chulane/rivto-react";
+
+/** Demo capabilities used to create cards with test-specific offsets. */
+interface SideLayoutOffsetFixture {
+  /** Document editor owning the anchor and cards. */
+  readonly editor: DocumentEditorAPI;
+  /** Registry shared with the mounted layout. */
+  readonly sideLayoutRegistry: SideLayoutRegistry;
+  /** Creates a card and its editable content root. */
+  readonly createEditableSideBlock: typeof createEditableSideBlock;
+  /** Finds the page root used by the layout. */
+  readonly getSideBlockPage: typeof getSideBlockPage;
+}
 
 /**
  * Measures each note's nearest edge from the editor boundary.
@@ -31,9 +49,32 @@ for (const repeat of [1, 200]) {
   }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(repeat === 1 ? "/" : `/?repeat=${repeat}`);
-    const editor = page.locator('[data-journal-document="today"] [data-side-blocks-editor]');
-    const left = editor.locator('[data-side-block-placement="left"]');
-    const right = editor.locator('[data-side-block-placement="right"]');
+    const editor = page.locator('[data-journal-document="today"] [data-side-layout]');
+    await expect(editor).toBeVisible();
+    const [leftId, rightId] = await page.evaluate(() => {
+      const { editor, sideLayoutRegistry, createEditableSideBlock, getSideBlockPage } = (
+        window as Window & { __rivtoDemo?: SideLayoutOffsetFixture }
+      ).__rivtoDemo!;
+      const pageRoot = getSideBlockPage(editor.getDocument())!.pageRootId;
+      const anchorId = editor.blocks.getChildIds(pageRoot)[0]!;
+      return (["left", "right"] as const).map((placement) => {
+        const type = `test.offset-${placement}`;
+        sideLayoutRegistry.register({
+          type,
+          render: () => "Offset fixture",
+          layout: placement === "right" ? { offset: 24 } : undefined,
+        });
+        return createEditableSideBlock(editor, {
+          type,
+          anchorId,
+          placement,
+          spacing: "flow",
+          container: { type: "demo.side-note-container", children: [] },
+        }).id;
+      });
+    });
+    const left = editor.locator(`[data-side-block-id="${leftId}"]`);
+    const right = editor.locator(`[data-side-block-id="${rightId}"]`);
     await expect(left).toBeVisible();
     await expect(right).toBeVisible();
     await expect.poll(() => sideGaps(editor, left, right)).toEqual({ left: 16, right: 24 });

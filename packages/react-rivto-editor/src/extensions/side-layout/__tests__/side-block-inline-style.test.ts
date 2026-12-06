@@ -2,7 +2,7 @@ import {
   captureInlineStyle,
   restoreInlineStyle,
   setGeneratedCssPixels,
-} from "./side-block-inline-style";
+} from "../side-block-inline-style";
 
 test("does not repeat normalized writes and restores the authored style exactly", () => {
   let value = "3em";

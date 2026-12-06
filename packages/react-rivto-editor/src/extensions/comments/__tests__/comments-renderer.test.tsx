@@ -1,10 +1,14 @@
 /** @jest-environment ./jest-browser-environment.mjs */
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { TestPanel, createTestCoreEditor, createTestReactEditor } from "../../test-utils";
-import { commentsExtension, createCommentSideBlockRenderer, createCommentThread } from "./comments";
-import type { SideBlockRendererProps } from "../side-blocks/side-blocks";
-import { edgelessSelectionExtension } from "../edgeless";
+import { TestPanel, createTestCoreEditor, createTestReactEditor } from "../../../test-utils";
+import {
+  commentsExtension,
+  createCommentSideBlockRenderer,
+  createCommentThread,
+} from "../comments";
+import type { SideBlockRendererProps } from "../../side-layout/side-layout";
+import { edgelessSelectionExtension } from "../../edgeless";
 
 /**
  * Renders a replacement thread and its persisted identity for the test.

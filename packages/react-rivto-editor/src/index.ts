@@ -60,9 +60,10 @@ export {
 export { bulletThreadingExtension } from "./extensions/bullet-threading/bullet-threading";
 export { nestingLinesExtension } from "./extensions/nesting-lines/nesting-lines";
 export {
-  SideBlockConnectorModeContext,
-  sideBlocksExtension,
-} from "./extensions/side-blocks/side-blocks";
+  SideLayoutConnectorModeContext,
+  SideLayoutRegistry,
+  sideLayoutExtension,
+} from "./extensions/side-layout/side-layout";
 export { SideBlockCard } from "./extensions/side-blocks/side-block-card";
 export { SideBlockContent } from "./extensions/side-blocks/side-block-content";
 export { SideBlockEditor } from "./extensions/side-blocks/side-block-editor";
@@ -78,12 +79,13 @@ export type {
   CommentsOptions,
 } from "./extensions/comments/comments";
 export type {
-  SideBlockColumnOptions,
-  SideBlockConnectorMode,
-  SideBlockLayoutOptions,
+  SideLayoutColumnOptions,
+  SideLayoutConnectorMode,
+  SideLayoutOptions,
+  SideBlockRegistration,
   SideBlockRendererProps,
-  SideBlocksOptions,
-} from "./extensions/side-blocks/side-blocks";
+  SideLayoutExtensionOptions,
+} from "./extensions/side-layout/side-layout";
 export {
   createSideBlock,
   deleteSideBlock,

@@ -10,15 +10,16 @@ import {
   PageAddBlockButton,
   SideBlockEditor,
   SideBlockContent,
-  SideBlockConnectorModeContext,
-  sideBlocksExtension,
+  SideLayoutConnectorModeContext,
+  SideLayoutRegistry,
+  sideLayoutExtension,
   useReactPanel,
   useBlockSelectionAnchor,
   type ReactEditorExtension,
   type ReactEditorApi,
   type SideBlockRendererProps,
   type SideBlockPage,
-  type SideBlockConnectorMode,
+  type SideLayoutConnectorMode,
 } from "@chulane/rivto-react";
 import { BlockColorPalette, BLOCK_BACKGROUND_COLORS } from "./block-color-palette";
 import type { BlockInput, BlockNode, DocumentModel } from "@chulane/document-model";
@@ -55,11 +56,11 @@ const appearanceSchema = z.object({
 });
 type SideNoteAppearance = z.infer<typeof appearanceSchema>;
 const sideBlockConnectorModeSchema = z.enum(["all", "none", "first", "center"]);
-const DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE: SideBlockConnectorMode = "first";
+const DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE: SideLayoutConnectorMode = "first";
 
 /** Shares the host setter with the demo's toolbar occurrences. */
-const DemoSideBlockConnectorModeSetterContext = createContext<
-  ((mode: SideBlockConnectorMode) => void) | null
+const DemoSideLayoutConnectorModeSetterContext = createContext<
+  ((mode: SideLayoutConnectorMode) => void) | null
 >(null);
 
 /**
@@ -72,14 +73,18 @@ const DemoSideBlockConnectorModeSetterContext = createContext<
  * @param props.children - Demo routes and editor panels rendered unchanged.
  * @returns The demo subtree with host state available to controls and side layouts.
  */
-export function DemoSideBlockConnectorModeProvider({ children }: { readonly children: ReactNode }) {
-  const [override, setOverride] = useState<SideBlockConnectorMode>();
+export function DemoSideLayoutConnectorModeProvider({
+  children,
+}: {
+  readonly children: ReactNode;
+}) {
+  const [override, setOverride] = useState<SideLayoutConnectorMode>();
   return (
-    <DemoSideBlockConnectorModeSetterContext.Provider value={setOverride}>
-      <SideBlockConnectorModeContext.Provider value={override}>
+    <DemoSideLayoutConnectorModeSetterContext.Provider value={setOverride}>
+      <SideLayoutConnectorModeContext.Provider value={override}>
         {children}
-      </SideBlockConnectorModeContext.Provider>
-    </DemoSideBlockConnectorModeSetterContext.Provider>
+      </SideLayoutConnectorModeContext.Provider>
+    </DemoSideLayoutConnectorModeSetterContext.Provider>
   );
 }
 
@@ -88,9 +93,9 @@ export function DemoSideBlockConnectorModeProvider({ children }: { readonly chil
  *
  * @returns A labeled select bound to the host override, or null outside its provider.
  */
-export function DemoSideBlockConnectorModeControl() {
-  const mode = useContext(SideBlockConnectorModeContext);
-  const setMode = useContext(DemoSideBlockConnectorModeSetterContext);
+export function DemoSideLayoutConnectorModeControl() {
+  const mode = useContext(SideLayoutConnectorModeContext);
+  const setMode = useContext(DemoSideLayoutConnectorModeSetterContext);
   if (!setMode) {
     return null;
   }
@@ -505,38 +510,47 @@ function isSideBlockPagePanel(panel: SideBlockPagePanel): boolean {
  * Adds comments and example note renderers to the optional side-block demo.
  *
  * @param includeComments - Whether to install the comments example and canvas sidebar.
+ * @param registry - Shared registry for this demo editor, created by default.
  * @returns Shared side layout, optional comments, and note-creation commands.
  */
-export function demoSideBlockExtensions(includeComments: boolean): ReactEditorExtension[] {
+export function demoSideBlockExtensions(
+  includeComments: boolean,
+  registry = new SideLayoutRegistry(),
+): ReactEditorExtension[] {
   return [
-    sideBlocksExtension({
+    sideLayoutExtension({
+      registry,
       defaultWidth: 220,
-      layout: { connectors: DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE, right: { offset: 24 } },
-      renderers: {
-        [COMMENT_SIDE_BLOCK_TYPE]: createCommentSideBlockRenderer({
-          author: { id: "demo-user", name: "Demo User" },
-        }),
-        note: SideNote,
-      },
+      layout: { connectors: DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE },
     }),
     ...(includeComments
       ? [commentsExtension({ author: { id: "demo-user", name: "Demo User" } })]
       : []),
-    demoSideNoteCommands(),
-    demoCommentMenu(),
+    demoSideNoteCommands(registry),
+    demoCommentMenu(registry),
   ];
 }
 
 /**
- * Registers comment creation in the demo's page block menu.
+ * Registers the comment renderer and its creation action in the demo's page block menu.
  *
+ * @param registry - Registration capability shared with the side-block view.
  * @returns The extension that owns the menu registration.
  */
-function demoCommentMenu(): ReactEditorExtension {
+function demoCommentMenu(registry: Pick<SideLayoutRegistry, "register">): ReactEditorExtension {
   return {
     id: "demo.comment-menu",
-    setup: (editor) =>
-      editor.blockContextMenu.register({
+    setup: (editor) => {
+      editor.extensions.registerCleanup(
+        registry.register({
+          type: COMMENT_SIDE_BLOCK_TYPE,
+          render: createCommentSideBlockRenderer({
+            author: { id: "demo-user", name: "Demo User" },
+          }),
+          layout: { alignment: "top", layers: ["comments"], offset: 0 },
+        }),
+      );
+      return editor.blockContextMenu.register({
         id: "demo.add-comment",
         title: "Add comment",
         order: 18,
@@ -560,19 +574,30 @@ function demoCommentMenu(): ReactEditorExtension {
         execute: ({ reactPanel, blockId }) => {
           createCommentThread(reactPanel.editor.getDocument(), blockId, "block");
         },
-      }),
+      });
+    },
   };
 }
 
 /**
  * Registers demo commands and menu actions that create side notes.
  *
+ * @param registry - Registration capability shared with the side-block view.
  * @returns The extension owning the note command and menu registrations.
  */
-function demoSideNoteCommands(): ReactEditorExtension {
+function demoSideNoteCommands(
+  registry: Pick<SideLayoutRegistry, "register">,
+): ReactEditorExtension {
   return {
     id: "demo.side-notes",
     setup: (editor) => {
+      editor.extensions.registerCleanup(
+        registry.register({
+          type: "note",
+          render: SideNote,
+          layout: { layers: ["notes"], offset: 0 },
+        }),
+      );
       const removeContainer = editor.blockTypes.register({
         definition: {
           type: SIDE_NOTE_CONTAINER_TYPE,

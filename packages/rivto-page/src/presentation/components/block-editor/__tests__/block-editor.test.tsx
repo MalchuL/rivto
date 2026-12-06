@@ -1,6 +1,6 @@
-import { BlockRootPlacementContext } from "../../drag-and-drop/block-root-placements";
-import { useBlockRootPlacement } from "../../drag-and-drop/block-root-node";
-import { BlockDropDepthContext } from "../../drag-and-drop/block-drop-item";
+import { BlockRootPlacementContext } from "../../../drag-and-drop/block-root-placements";
+import { useBlockRootPlacement } from "../../../drag-and-drop/block-root-node";
+import { BlockDropDepthContext } from "../../../drag-and-drop/block-drop-item";
 // jsdom has no layout observer; browser suites exercise real root measurements.
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -26,22 +26,22 @@ beforeAll(() => {
   window.scrollTo = jest.fn();
 });
 
-import type { BlockWrapperComponent, BlockWrapperProps } from "../block-wrapper/types";
-import type { BlockEditorApi } from "../../../editor/block-editor-api";
-import { BlockRow } from "../block-layout/block-row";
-import { BlockSlot } from "../../slots/block-slots";
-import { blockLayoutRegion } from "../block-layout/block-layout-regions";
-import { BlockContent } from "../block-layout/block-content";
-import { BlockBody } from "../block-layout/block-body";
-import { BlockChildren } from "../block-layout/block-children";
-import { BlockItem } from "../block-layout/block-item";
-import { BlockDropWrapper } from "../../drag-and-drop/block-drop-wrapper";
-import { BlockDropExclude } from "../../drag-and-drop/block-drop-exclude";
-import { BlockDropTarget } from "../../drag-and-drop/block-drop-target";
-import type { BlockChildrenItemProps } from "../block-layout/block-list";
-import type { BlockLayoutProps } from "../../renderers/types";
+import type { BlockWrapperComponent, BlockWrapperProps } from "../../block-wrapper/types";
+import type { BlockEditorApi } from "../../../../editor/block-editor-api";
+import { BlockRow } from "../../block-layout/block-row";
+import { BlockSlot } from "../../../slots/block-slots";
+import { blockLayoutRegion } from "../../block-layout/block-layout-regions";
+import { BlockContent } from "../../block-layout/block-content";
+import { BlockBody } from "../../block-layout/block-body";
+import { BlockChildren } from "../../block-layout/block-children";
+import { BlockItem } from "../../block-layout/block-item";
+import { BlockDropWrapper } from "../../../drag-and-drop/block-drop-wrapper";
+import { BlockDropExclude } from "../../../drag-and-drop/block-drop-exclude";
+import { BlockDropTarget } from "../../../drag-and-drop/block-drop-target";
+import type { BlockChildrenItemProps } from "../../block-layout/block-list";
+import type { BlockLayoutProps } from "../../../renderers/types";
 import { renderToString } from "react-dom/server.node";
-import type { BlockRenderer, BlockRendererProps } from "../../renderers/types";
+import type { BlockRenderer, BlockRendererProps } from "../../../renderers/types";
 import {
   act,
   createRef,
@@ -57,19 +57,19 @@ import type {
   BlockEditorAdapter,
   BlockEditorBlocks,
   BlockEditorNodeSnapshot,
-} from "../../../adapter/types";
-import { BlockEditorController } from "../../../editor/block-editor-controller";
-import type { BlockEditorNodeApi } from "../../../editor/blocks/block-editor-node-api";
-import { useBlockNode } from "../../hooks/use-block-node";
-import { useBlockEditorController } from "../../hooks/use-block-editor-controller";
-import { useBlockViewState } from "../../hooks/use-block-view-state";
-import { TestBlockEditorAdapter } from "../../../test-utils/test-block-editor-adapter";
-import { BlockEditor } from "./block-editor";
-import { BlockEditorEnd } from "./block-editor-end";
-import { BlockEditorContext } from "./block-editor-context";
-import { BlockList } from "../block-layout/block-list";
-import { BlockListSlot, BlockCollapseSlot } from "../../slots/block-controls";
-import type { BlockSlotProps } from "../../slots/types";
+} from "../../../../adapter/types";
+import { BlockEditorController } from "../../../../editor/block-editor-controller";
+import type { BlockEditorNodeApi } from "../../../../editor/blocks/block-editor-node-api";
+import { useBlockNode } from "../../../hooks/use-block-node";
+import { useBlockEditorController } from "../../../hooks/use-block-editor-controller";
+import { useBlockViewState } from "../../../hooks/use-block-view-state";
+import { TestBlockEditorAdapter } from "../../../../test-utils/test-block-editor-adapter";
+import { BlockEditor } from "../block-editor";
+import { BlockEditorEnd } from "../block-editor-end";
+import { BlockEditorContext } from "../block-editor-context";
+import { BlockList } from "../../block-layout/block-list";
+import { BlockListSlot, BlockCollapseSlot } from "../../../slots/block-controls";
+import type { BlockSlotProps } from "../../../slots/types";
 
 interface RendererMetrics {
   readonly renders: Map<string, number>;

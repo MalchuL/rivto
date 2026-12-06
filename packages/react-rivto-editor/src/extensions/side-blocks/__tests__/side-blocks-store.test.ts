@@ -1,4 +1,4 @@
-import { createTestCoreEditor } from "../../test-utils";
+import { createTestCoreEditor } from "../../../test-utils";
 import { YjsDoc } from "@chulane/crdt-doc";
 import { DocumentModelImpl } from "@chulane/document-model";
 import { createStructuralSelection } from "@chulane/rivto";
@@ -9,7 +9,7 @@ import {
   getSideBlocks,
   updateSideBlockData,
   updateSideBlockWidth,
-} from "./side-blocks-store";
+} from "../side-blocks-store";
 
 const jestApi = (import.meta as ImportMeta & { jest: typeof jest }).jest;
 

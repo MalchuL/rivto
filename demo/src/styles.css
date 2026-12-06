@@ -168,7 +168,7 @@ body {
 }
 
 /* Flow notes sit outside the paper without changing its width or block spacing. */
-.journal-stack:has(.rivto-side-blocks) {
+.journal-stack:has(.rivto-side-layout) {
   overflow: visible;
 }
 
@@ -378,7 +378,7 @@ body {
 
 /* On narrow screens the flow notes follow the page instead of covering it. */
 @media (max-width: 1000px) {
-  .journal-stack .rivto-side-blocks-layer {
+  .journal-stack .rivto-side-layout-layer {
     display: grid;
     gap: 8px;
   }
@@ -442,7 +442,7 @@ body {
 
 /* Full document pages keep writing space; embedded subtrees fit their content. */
 .journal-document > .page-surface,
-.journal-document > .rivto-side-blocks > .rivto-side-blocks-content > .page-surface {
+.journal-document > .rivto-side-layout > .rivto-side-layout-content > .page-surface {
   min-height: 160px;
 }
 

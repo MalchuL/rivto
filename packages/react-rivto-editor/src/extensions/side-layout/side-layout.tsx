@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentType,
   type CSSProperties,
   type ReactNode,
@@ -13,6 +14,8 @@ import {
 import { BLOCK_EDITOR_CLASSES } from "@chulane/rivto-page";
 import { useEditorRoot, useReactPanel } from "../../hooks";
 import type { ReactEditorExtension } from "../../managers";
+import type { SideBlockRendererProps } from "./types";
+import { SideLayoutRegistry } from "./registry";
 import { isInPanel, PanelDOM } from "../../panels/panel-dom";
 import {
   deleteSideBlock,
@@ -20,36 +23,46 @@ import {
   updateSideBlockWidth,
   type SideBlock,
   type SideBlockStorage,
-} from "./side-blocks-store";
+} from "../side-blocks/side-blocks-store";
 import {
+  assertSideLayoutOptions,
   getSideBlockConnectorPath,
+  getSideBlockOffset,
   getSideBlockTops,
-  type SideBlockConnectorMode,
-  type SideBlockLayoutOptions,
-} from "./side-block-layout";
+  type SideLayoutColumnOptions,
+  type SideLayoutConnectorMode,
+  type SideLayoutOptions,
+} from "./geometry";
 import {
   captureInlineStyle,
   restoreInlineStyle,
   setGeneratedCssPixels,
   type TrackedInlineStyle,
 } from "./side-block-inline-style";
-import { useSideBlocks } from "./use-side-blocks";
-import { getSideBlockPage, SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE } from "./side-block-page";
-import { SideBlockWidthHandle } from "./side-block-width";
+import { useSideBlocks } from "../side-blocks/use-side-blocks";
+import {
+  getSideBlockPage,
+  SIDE_BLOCK_PAGE_TYPE,
+  SIDE_BLOCK_STORAGE_TYPE,
+} from "../side-blocks/side-block-page";
+import { SideBlockWidthHandle } from "../side-blocks/side-block-width";
 import {
   assertSideBlockWidth,
   MAX_SIDE_BLOCK_WIDTH,
   MIN_SIDE_BLOCK_WIDTH,
-} from "./side-block-width-value";
+} from "../side-blocks/side-block-width-value";
+
+export { SideLayoutRegistry } from "./registry";
+export type { SideBlockRendererProps, SideBlockRegistration } from "./types";
 
 export type {
-  SideBlockColumnOptions,
-  SideBlockConnectorMode,
-  SideBlockLayoutOptions,
-} from "./side-block-layout";
+  SideLayoutColumnOptions,
+  SideLayoutConnectorMode,
+  SideLayoutOptions,
+} from "./geometry";
 
 /** Host override for the connector mode inside the current React subtree. */
-export const SideBlockConnectorModeContext = createContext<SideBlockConnectorMode | undefined>(
+export const SideLayoutConnectorModeContext = createContext<SideLayoutConnectorMode | undefined>(
   undefined,
 );
 
@@ -64,32 +77,12 @@ function SideBlockTopologyContainer() {
   return null;
 }
 
-/** Props received by a registered lightweight side-block component. */
-export interface SideBlockRendererProps {
-  /** Detached, current side-block record. */
-  readonly block: SideBlock;
-  /**
-   * Replaces the block's portable renderer data through document history.
-   *
-   * @param data - New portable value for the renderer.
-   * @returns Whether the side block still existed.
-   * @throws If the data cannot be stored in the document.
-   */
-  readonly update: (data: unknown) => boolean;
-  /**
-   * Deletes this side block through document history.
-   *
-   * @returns Whether the record was removed.
-   */
-  readonly remove: () => boolean;
-}
-
-/** Registered renderer types and presentation settings for the side-block extension. */
-export interface SideBlocksOptions {
-  /** Components keyed by the persisted type; unknown types remain stored but are not rendered. */
-  readonly renderers: Readonly<Record<string, ComponentType<SideBlockRendererProps>>>;
+/** Shared presentation settings for the side-block extension. */
+export interface SideLayoutExtensionOptions {
+  /** Registry shared with the host extensions that register cards. Defaults to an empty registry. */
+  readonly registry?: Pick<SideLayoutRegistry, "get" | "revision" | "subscribe">;
   /** Presentation-only positioning rules; both columns default to centered downward layout. */
-  readonly layout?: SideBlockLayoutOptions;
+  readonly layout?: SideLayoutOptions;
   /** Default preferred side-column width in CSS pixels; host CSS remains authoritative when omitted. */
   readonly defaultWidth?: number;
 }
@@ -116,8 +109,15 @@ interface SideBlockPosition {
   readonly maximumWidth: number;
 }
 
-/** Persisted fields used to place one side-block component. */
-type SideBlockLayout = Pick<SideBlock, "id" | "anchorId" | "spacing" | "placement">;
+/** Fields that affect the placement of one side-block component. */
+type SideBlockLayout = Pick<SideBlock, "id" | "anchorId" | "spacing" | "placement"> & {
+  /** Host alignment for this renderer type, or undefined to use the column default. */
+  readonly alignment?: SideLayoutColumnOptions["alignment"];
+  /** Host collision layers, or undefined for the shared default layer. */
+  readonly layers?: readonly string[];
+  /** Type-specific horizontal offset tracked because it changes connector geometry. */
+  readonly offset?: number;
+};
 
 /** Measured geometry for one visible side-block layout descriptor. */
 interface SideBlockMeasurement extends SideBlockLayout {
@@ -145,6 +145,9 @@ interface OriginalMargin extends TrackedInlineStyle {
   readonly computed: number;
 }
 
+/** Original row margins indexed by the edge where side cards reserve space. */
+type SideBlockMargins = Record<"margin-top" | "margin-bottom", Map<HTMLElement, OriginalMargin>>;
+
 /**
  * Installs a shared side-content layout for page editor views.
  *
@@ -153,21 +156,19 @@ interface OriginalMargin extends TrackedInlineStyle {
  * centered, downward-stacked columns. Embedded views do not read or render
  * side-block data.
  *
- * @param options - Renderer components and optional presentation settings.
+ * @param options - Optional presentation settings shared by registered cards.
  * @returns Extension registering the editor-view layout.
  * @throws If defaultWidth is outside 120 through 960 CSS pixels or a configured
- * column offset is not a finite number.
+ * side offset is not a finite number.
  */
-export function sideBlocksExtension(options: SideBlocksOptions): ReactEditorExtension {
+export function sideLayoutExtension(
+  options: SideLayoutExtensionOptions = {},
+): ReactEditorExtension {
   if (options.defaultWidth !== undefined) {
     assertSideBlockWidth(options.defaultWidth, "Side-block defaultWidth");
   }
-  for (const placement of ["left", "right"] as const) {
-    const offset = options.layout?.[placement]?.offset;
-    if (offset !== undefined && !Number.isFinite(offset)) {
-      throw new TypeError(`${placement} offset must be a finite number of CSS pixels`);
-    }
-  }
+  assertSideLayoutOptions(options.layout);
+  const registry = options.registry ?? new SideLayoutRegistry();
   /**
    * Places the registered editor surface inside its side-content boundary.
    *
@@ -175,7 +176,7 @@ export function sideBlocksExtension(options: SideBlocksOptions): ReactEditorExte
    * @param props.children - The wrapped surface subtree.
    * @returns The surface and its side blocks, or only the surface in an embedding.
    */
-  function SideBlocksBoundary({ children }: { readonly children?: ReactNode }) {
+  function SideLayoutBoundary({ children }: { readonly children?: ReactNode }) {
     const panel = useReactPanel();
     const topology = getSideBlockPage(panel.editor.getDocument());
     const displaysPreparedPage = topology?.pageRootId === panel.rootBlockId;
@@ -185,18 +186,18 @@ export function sideBlocksExtension(options: SideBlocksOptions): ReactEditorExte
       return children;
     }
     return (
-      <SideBlocksView
-        renderers={options.renderers}
+      <SideLayoutView
+        registry={registry}
         layout={options.layout}
         defaultWidth={options.defaultWidth}
       >
         {children}
-      </SideBlocksView>
+      </SideLayoutView>
     );
   }
 
   return {
-    id: "editor.side-blocks",
+    id: "editor.side-layout",
     setup: (editor) => {
       const releasePage = editor.blockTypes.register({
         definition: { type: SIDE_BLOCK_PAGE_TYPE, title: "Side-block page" },
@@ -206,7 +207,7 @@ export function sideBlocksExtension(options: SideBlocksOptions): ReactEditorExte
         definition: { type: SIDE_BLOCK_STORAGE_TYPE, title: "Side-block storage" },
         render: SideBlockTopologyContainer,
       });
-      const releaseWrapper = editor.surfaces.registerEditorWrapper(SideBlocksBoundary, "block");
+      const releaseWrapper = editor.surfaces.registerEditorWrapper(SideLayoutBoundary, "block");
       return () => {
         releaseWrapper();
         releaseStorage();
@@ -217,7 +218,9 @@ export function sideBlocksExtension(options: SideBlocksOptions): ReactEditorExte
 }
 
 /** Props for one page occurrence's side-content boundary. */
-interface SideBlocksViewProps extends SideBlocksOptions {
+interface SideLayoutViewProps extends SideLayoutExtensionOptions {
+  /** Registry borrowed from the host scope. */
+  readonly registry: NonNullable<SideLayoutExtensionOptions["registry"]>;
   /** Existing surface subtree, rendered once. */
   readonly children?: ReactNode;
 }
@@ -225,21 +228,21 @@ interface SideBlocksViewProps extends SideBlocksOptions {
 /**
  * Subscribes to the current document and renders lightweight side components.
  *
- * @param props - Renderer registrations and existing page surface.
- * @param props.renderers - Renderer components keyed by persisted type.
+ * @param props - Shared layout preferences and existing page surface.
+ * @param props.registry - Shared read-only access to renderer registrations.
  * @param props.layout - Optional positioning rules for each side column.
  * @param props.defaultWidth - Optional extension-owned side-column preference in CSS pixels.
  * @param props.children - Existing page surface and extensions.
  * @returns A surface and its independently interactive side-content layer.
  */
-function SideBlocksView({
-  renderers,
+function SideLayoutView({
+  registry,
   layout: layoutOptions,
   defaultWidth,
   children,
-}: SideBlocksViewProps) {
+}: SideLayoutViewProps) {
   const panel = useReactPanel();
-  const connectorMode = useContext(SideBlockConnectorModeContext);
+  const connectorMode = useContext(SideLayoutConnectorModeContext);
   const layout = useMemo(
     () =>
       connectorMode === undefined ? layoutOptions : { ...layoutOptions, connectors: connectorMode },
@@ -248,16 +251,33 @@ function SideBlocksView({
   const { element: root } = useEditorRoot();
   const document = panel.editor.getDocument();
   const sideBlocks = useSideBlocks(document);
+  const revision = useSyncExternalStore(
+    (listener) => registry.subscribe(listener),
+    () => registry.revision,
+    () => registry.revision,
+  );
   const blocks = useMemo(
     () =>
-      sideBlocks.filter(
-        (block) => block.anchorType === "block" && Object.hasOwn(renderers, block.type),
-      ),
-    [renderers, sideBlocks],
+      sideBlocks.flatMap((block) => {
+        if (block.anchorType !== "block") {
+          return [];
+        }
+        const registration = registry.get(block.type);
+        return registration ? [{ block, registration }] : [];
+      }),
+    [registry, revision, sideBlocks],
   );
   // Content edits must not tear down row reservations when geometry is unchanged.
   const layoutSnapshot = JSON.stringify(
-    blocks.map(({ id, anchorId, spacing, placement }) => ({ id, anchorId, spacing, placement })),
+    blocks.map(({ block: { id, anchorId, spacing, placement }, registration }) => ({
+      id,
+      anchorId,
+      spacing,
+      placement,
+      alignment: registration.layout?.alignment,
+      layers: registration.layout?.layers,
+      offset: registration.layout?.offset,
+    })),
   );
   const blockLayout = useMemo(
     () => JSON.parse(layoutSnapshot) as SideBlockLayout[],
@@ -272,21 +292,21 @@ function SideBlocksView({
   return (
     <div
       ref={boundary}
-      className="rivto-side-blocks"
-      data-side-blocks-editor
+      className="rivto-side-layout"
+      data-side-layout
       data-has-side-blocks={blocks.length > 0}
     >
-      <div className="rivto-side-blocks-content">{children}</div>
-      <div className="rivto-side-blocks-layer">
-        {blocks.map((block) => (
+      <div className="rivto-side-layout-content">{children}</div>
+      <div className="rivto-side-layout-layer">
+        {blocks.map(({ block, registration }) => (
           <SideBlockItem
             key={block.id}
             block={block}
             position={positions[block.id]}
-            component={renderers[block.type]!}
+            component={registration.render}
             document={document}
             defaultWidth={defaultWidth}
-            offset={block.placement === "full" ? undefined : layout?.[block.placement]?.offset}
+            offset={getSideBlockOffset(block.placement, registration.layout?.offset, layout)}
           />
         ))}
       </div>
@@ -398,7 +418,7 @@ function useSideBlockLayout(
   boundary: HTMLDivElement | null,
   root: HTMLElement | null,
   blocks: readonly SideBlockLayout[],
-  layout: SideBlockLayoutOptions | undefined,
+  layout: SideLayoutOptions | undefined,
   setPositions: (positions: Record<string, SideBlockPosition>) => void,
 ) {
   useLayoutEffect(() => {
@@ -424,10 +444,10 @@ function observeSideBlockLayout(
   container: HTMLDivElement,
   surface: HTMLElement,
   blocks: readonly SideBlockLayout[],
-  layout: SideBlockLayoutOptions | undefined,
+  layout: SideLayoutOptions | undefined,
   setPositions: (positions: Record<string, SideBlockPosition>) => void,
 ): () => void {
-  const margins = new Map<HTMLElement, OriginalMargin>();
+  const margins: SideBlockMargins = { "margin-top": new Map(), "margin-bottom": new Map() };
   const originalMinHeight = captureInlineStyle(container.style, "min-height");
   const dom = new PanelDOM(surface);
   const anchors = new Map<string, HTMLElement>();
@@ -504,9 +524,11 @@ function observeSideBlockEvents(
  * @param margins - Original margins for rows touched by this occurrence.
  * @returns Restores each row's previous inline value and priority.
  */
-function restoreSideBlockMargins(margins: Map<HTMLElement, OriginalMargin>): void {
-  for (const [row, original] of margins) {
-    restoreInlineStyle(row.style, "margin-bottom", original);
+function restoreSideBlockMargins(margins: SideBlockMargins): void {
+  for (const property of ["margin-top", "margin-bottom"] as const) {
+    for (const [row, original] of margins[property]) {
+      restoreInlineStyle(row.style, property, original);
+    }
   }
 }
 
@@ -536,10 +558,10 @@ function measureSideBlockLayout(
   blocks: readonly SideBlockLayout[],
   dom: PanelDOM,
   container: HTMLElement,
-  margins: Map<HTMLElement, OriginalMargin>,
+  margins: SideBlockMargins,
   originalMinHeight: TrackedInlineStyle,
   anchors: Map<string, HTMLElement>,
-  layout: SideBlockLayoutOptions | undefined,
+  layout: SideLayoutOptions | undefined,
 ): MeasuredSideBlockLayout {
   const connectorMode = layout?.connectors ?? "first";
   const measured = measureSideBlocks(
@@ -624,7 +646,7 @@ function measureSideBlocks(
   boundary: HTMLElement,
   origin: number,
   anchors: Map<string, HTMLElement>,
-  connectorMode: SideBlockConnectorMode,
+  connectorMode: SideLayoutConnectorMode,
 ): SideBlockMeasurement[] {
   resolveSideBlockAnchors(blocks, dom, anchors);
   // The side layer is the last direct child; avoid scanning the editor tree on each edit.
@@ -674,7 +696,7 @@ function measureSideBlocks(
 function getConnectorCards(
   item: HTMLElement,
   placement: SideBlockLayout["placement"],
-  mode: SideBlockConnectorMode,
+  mode: SideLayoutConnectorMode,
 ): HTMLElement[] {
   if (placement === "full" || mode === "none") {
     return [];
@@ -735,12 +757,13 @@ function resolveSideBlockAnchors(
  */
 function positionSideBlocks(
   measurements: readonly SideBlockMeasurement[],
-  margins: Map<HTMLElement, OriginalMargin>,
-  layout: SideBlockLayoutOptions | undefined,
-  connectorMode: SideBlockConnectorMode,
+  margins: SideBlockMargins,
+  layout: SideLayoutOptions | undefined,
+  connectorMode: SideLayoutConnectorMode,
 ): { positions: Record<string, SideBlockPosition>; changed: boolean; bottom: number } {
   const positions: Record<string, SideBlockPosition> = Object.create(null);
-  const required = new Map<HTMLElement, number>();
+  const requiredTop = new Map<HTMLElement, number>();
+  const requiredBottom = new Map<HTMLElement, number>();
   const mountedRows = new Set(measurements.map(({ row }) => row));
   let reservedBottom = 0;
   const tops = getSideBlockTops(measurements, layout);
@@ -786,24 +809,38 @@ function positionSideBlocks(
       maximumWidth,
     };
     if (spacing === "reserve") {
-      // Reserve only the portion extending beyond this anchor's own row.
-      required.set(row, Math.max(required.get(row) ?? 0, itemBottom - bottom));
+      // Cards on the same row share the space beyond each edge.
+      requiredTop.set(row, Math.max(requiredTop.get(row) ?? 0, top - itemTop));
+      requiredBottom.set(row, Math.max(requiredBottom.get(row) ?? 0, itemBottom - bottom));
       reservedBottom = Math.max(reservedBottom, itemBottom);
     }
   }
-  const changed = applySideBlockMargins(required, margins, mountedRows);
-  return { positions, changed, bottom: reservedBottom };
+  const topChanged = applySideBlockMargins(
+    "margin-top",
+    requiredTop,
+    margins["margin-top"],
+    mountedRows,
+  );
+  const bottomChanged = applySideBlockMargins(
+    "margin-bottom",
+    requiredBottom,
+    margins["margin-bottom"],
+    mountedRows,
+  );
+  return { positions, changed: topChanged || bottomChanged, bottom: reservedBottom };
 }
 
 /**
  * Applies reserved space while retaining and restoring each row's original margin.
  *
+ * @param property - CSS margin property for the edge being reserved.
  * @param required - Extra margin needed for each reserved side item.
  * @param margins - Original row margins retained by the active layout.
  * @param mountedRows - Rows whose side items remain mounted.
  * @returns Whether any inline row margin changed.
  */
 function applySideBlockMargins(
+  property: keyof SideBlockMargins,
   required: Map<HTMLElement, number>,
   margins: Map<HTMLElement, OriginalMargin>,
   mountedRows: Set<HTMLElement>,
@@ -813,18 +850,18 @@ function applySideBlockMargins(
     let original = margins.get(row);
     if (!original) {
       original = {
-        ...captureInlineStyle(row.style, "margin-bottom"),
-        computed: parseFloat(getComputedStyle(row).marginBottom) || 0,
+        ...captureInlineStyle(row.style, property),
+        computed: parseFloat(getComputedStyle(row).getPropertyValue(property)) || 0,
       };
       margins.set(row, original);
     }
     const margin = required.get(row) ?? 0;
     if (margin > 0) {
       const value = original.computed + margin;
-      if (setGeneratedCssPixels(row.style, "margin-bottom", value, original)) {
+      if (setGeneratedCssPixels(row.style, property, value, original)) {
         changed = true;
       }
-    } else if (restoreInlineStyle(row.style, "margin-bottom", original)) {
+    } else if (restoreInlineStyle(row.style, property, original)) {
       changed = true;
     }
     if (!mountedRows.has(row)) {

@@ -1,5 +1,5 @@
-import { createTestCoreEditor, createTestReactEditor } from "../../test-utils";
-import { BlockEditingController } from "./block-editing-controller";
+import { createTestCoreEditor, createTestReactEditor } from "../../../test-utils";
+import { BlockEditingController } from "../block-editing-controller";
 
 test("composition keeps DOM ownership and commits the final text through bound operations", async () => {
   const core = await createTestCoreEditor();

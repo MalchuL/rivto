@@ -1,10 +1,10 @@
 /** @jest-environment ./jest-browser-environment.mjs */
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { useEditorRoot } from "../../../../hooks/editor/use-editor-root";
-import { EditorPanel } from "../../../../panels/editor-panel/editor-panel";
-import { createTestCoreEditor, createTestReactEditor } from "../../../../test-utils";
-import { TrailingBlock } from "./component";
+import { useEditorRoot } from "../../../../../hooks/editor/use-editor-root";
+import { EditorPanel } from "../../../../../panels/editor-panel/editor-panel";
+import { createTestCoreEditor, createTestReactEditor } from "../../../../../test-utils";
+import { TrailingBlock } from "../component";
 
 /**
  * Places the embedded slot before the host's wrapped footer in DOM order.

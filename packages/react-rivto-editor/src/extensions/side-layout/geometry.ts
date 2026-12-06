@@ -1,12 +1,13 @@
-import type { SideBlockPlacement } from "./side-blocks-store";
+import type { SideBlockPlacement } from "../side-blocks/side-blocks-store";
+import { getLayeredSideBlockTops, type LayeredSideBlock } from "./layers";
 
 const SIDE_BLOCK_GAP = 8;
 
 /** Connector presentation shared by every non-full-width side item. */
-export type SideBlockConnectorMode = "all" | "none" | "first" | "center";
+export type SideLayoutConnectorMode = "all" | "none" | "first" | "center";
 
 /** Layout policies for one independent side-block column. */
-export interface SideBlockColumnOptions {
+export interface SideLayoutColumnOptions {
   /** Alignment of an isolated item to its anchor row. */
   readonly alignment?: "center" | "top";
   /** Signed CSS pixel distance from the editor edge to the nearest side-block edge. */
@@ -15,15 +16,53 @@ export interface SideBlockColumnOptions {
   readonly overlap?: "down" | "uniform";
 }
 
-/** Optional policies for the left and right side-block columns. */
-export type SideBlockLayoutOptions = {
+/** Optional policies for side-block columns and individual renderer types. */
+export type SideLayoutOptions = {
   /** Connector layout for side items; defaults to the first mounted card. */
-  readonly connectors?: SideBlockConnectorMode;
+  readonly connectors?: SideLayoutConnectorMode;
   /** Policies for left-side items. */
-  readonly left?: SideBlockColumnOptions;
+  readonly left?: SideLayoutColumnOptions;
   /** Policies for right-side items. */
-  readonly right?: SideBlockColumnOptions;
+  readonly right?: SideLayoutColumnOptions;
 };
+
+/**
+ * Validates host layout options when the extension is created.
+ *
+ * @param options - Optional layout configuration owned by the host.
+ * @returns Completes validation without changing the configuration.
+ * @throws If a side offset is not finite.
+ */
+export function assertSideLayoutOptions(options: SideLayoutOptions = {}): void {
+  for (const placement of ["left", "right"] as const) {
+    const column = options[placement];
+    if (column?.offset !== undefined && !Number.isFinite(column.offset)) {
+      throw new TypeError(`${placement} offset must be a finite number of CSS pixels`);
+    }
+  }
+}
+
+/**
+ * Resolves the distance between a side card's inner edge and the editor.
+ *
+ * A type override takes precedence over its physical side's setting.
+ *
+ * @param placement - Card's physical placement.
+ * @param offset - Card type's optional distance override in CSS pixels.
+ * @param options - Host presentation settings.
+ * @returns Signed distance in CSS pixels, or undefined for full-width items
+ * and unconfigured distances that use the CSS default.
+ */
+export function getSideBlockOffset(
+  placement: SideBlockPlacement,
+  offset: number | undefined,
+  options?: SideLayoutOptions,
+): number | undefined {
+  if (placement === "full") {
+    return undefined;
+  }
+  return offset ?? options?.[placement]?.offset;
+}
 
 /** Viewport coordinates needed to calculate connector endpoints. */
 type SideBlockConnectorBounds = Pick<DOMRectReadOnly, "bottom" | "left" | "right" | "top">;
@@ -39,7 +78,7 @@ interface SideBlockConnectorPathInput {
   /** Anchor row center in item-local coordinates. */
   readonly anchorY: number;
   /** Selected connector layout. */
-  readonly mode: SideBlockConnectorMode;
+  readonly mode: SideLayoutConnectorMode;
   /** Physical side occupied by the item. */
   readonly placement: "left" | "right";
 }
@@ -108,17 +147,13 @@ function getBoundsUnion(bounds: readonly SideBlockConnectorBounds[]): SideBlockC
 }
 
 /** Geometry needed to place one item relative to its anchor row. */
-interface SideBlockLayoutItem {
-  /** Stable item identity used in the returned map. */
-  readonly id: string;
-  /** Column occupied by the item, or both columns for a barrier. */
-  readonly placement: SideBlockPlacement;
+interface SideBlockLayoutItem extends LayeredSideBlock {
+  /** Optional alignment overriding the column default. */
+  readonly alignment?: SideLayoutColumnOptions["alignment"];
   /** Anchor row's top offset. */
   readonly top: number;
   /** Anchor row's bottom offset. */
   readonly bottom: number;
-  /** Outer height of the side item. */
-  readonly height: number;
 }
 
 /** Contiguous items sharing one offset in the uniform layout. */
@@ -136,9 +171,12 @@ interface UniformGroup {
 /**
  * Places side items in visual anchor order without overlapping their columns.
  *
- * Left and right columns are independent except for full-width items. A
- * full-width item follows its anchor row and all earlier items, then prevents
- * later items from crossing it.
+ * Left and right columns are independent except for full-width items. With
+ * downward collision handling, items only displace one another in shared layers.
+ * A full-width item follows its anchor row and earlier items in its layers,
+ * then prevents later items in those layers from crossing it. Uniform layouts
+ * use one shared layer and retain their existing full-width barriers. Explicit
+ * layers use downward collision handling even when the host defaults to uniform.
  *
  * @param items - Items sorted by visual anchor row and stable record order.
  * @param layout - Per-column alignment and collision policies.
@@ -146,8 +184,21 @@ interface UniformGroup {
  */
 export function getSideBlockTops(
   items: readonly SideBlockLayoutItem[],
-  layout: SideBlockLayoutOptions = {},
+  layout: SideLayoutOptions = {},
 ): Map<string, number> {
+  const uniform = layout.left?.overlap === "uniform" || layout.right?.overlap === "uniform";
+  if (!uniform || items.some((item) => item.layers !== undefined)) {
+    return getLayeredSideBlockTops(
+      items,
+      (item) => {
+        if (item.placement === "full") {
+          return item.bottom;
+        }
+        return getIdealTop(item, layout[item.placement]?.alignment === "top");
+      },
+      SIDE_BLOCK_GAP,
+    );
+  }
   const tops = new Map<string, number>();
   let segment: SideBlockLayoutItem[] = [];
   let barrierBottom: number | undefined;
@@ -179,8 +230,8 @@ export function getSideBlockTops(
  */
 function placeSegment(
   items: readonly SideBlockLayoutItem[],
-  leftOptions: SideBlockColumnOptions | undefined,
-  rightOptions: SideBlockColumnOptions | undefined,
+  leftOptions: SideLayoutColumnOptions | undefined,
+  rightOptions: SideLayoutColumnOptions | undefined,
   barrierBottom: number | undefined,
   tops: Map<string, number>,
 ): number | undefined {
@@ -214,7 +265,7 @@ function placeSegment(
  */
 function placeColumn(
   items: readonly SideBlockLayoutItem[],
-  options: SideBlockColumnOptions | undefined,
+  options: SideLayoutColumnOptions | undefined,
   minimumTop: number | undefined,
   tops: Map<string, number>,
 ): number | undefined {
@@ -245,7 +296,7 @@ function placeColumn(
  * conflicting groups visits and removes each group at most once.
  *
  * @param items - Column items in stable visual order.
- * @param alignToTop - Whether ideal tops use the anchor top instead of its center.
+ * @param alignToTop - Whether the column defaults to the anchor top instead of its center.
  * @param minimumTop - Top boundary imposed by a preceding full-width item.
  * @param tops - Result map updated with placed offsets.
  * @returns Bottom of the final item.
@@ -312,11 +363,11 @@ function createUniformGroup(
  * Calculates an item's unconstrained top from its anchor row and alignment.
  *
  * @param item - Anchor bounds and outer item height.
- * @param alignToTop - Whether to use row-top instead of row-center alignment.
+ * @param alignToTop - Whether to use row-top alignment when the item has no override.
  * @returns Ideal top before collision resolution.
  */
 function getIdealTop(item: SideBlockLayoutItem, alignToTop: boolean): number {
-  if (alignToTop) {
+  if ((item.alignment ?? (alignToTop ? "top" : "center")) === "top") {
     return item.top;
   }
   return (item.top + item.bottom - item.height) / 2;

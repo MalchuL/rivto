@@ -1,14 +1,14 @@
-import { defaultWritingBlockExtension } from "../built-ins/built-ins";
-import { createTestCoreEditor, createTestReactEditor } from "../../test-utils";
-import { sideBlocksExtension } from "./side-blocks";
+import { defaultWritingBlockExtension } from "../../built-ins/built-ins";
+import { createTestCoreEditor, createTestReactEditor } from "../../../test-utils";
+import { sideLayoutExtension } from "../../side-layout/side-layout";
 import {
   createEditableSideBlock,
   getSideBlockPage,
   prepareSideBlockPage,
   SIDE_BLOCK_PAGE_TYPE,
   SIDE_BLOCK_STORAGE_TYPE,
-} from "./side-block-page";
-import { getSideBlock } from "./side-blocks-store";
+} from "../side-block-page";
+import { getSideBlock } from "../side-blocks-store";
 import type { BlockInput } from "@chulane/document-model";
 import type { BlockStructuralBehavior, BlockStructuralMoveContext } from "@chulane/rivto";
 
@@ -46,15 +46,13 @@ async function createSideBlockEditor() {
   const editor = await createTestCoreEditor({ registerWritingBlock: false });
   const panel = createTestReactEditor({
     editor,
-    extensions: [defaultWritingBlockExtension(), sideBlocksExtension({ renderers: {} })],
+    extensions: [defaultWritingBlockExtension(), sideLayoutExtension()],
   });
   return { editor, panel };
 }
 
 test("rejects an invalid extension default width during registration", () => {
-  expect(() => sideBlocksExtension({ renderers: {}, defaultWidth: 100 })).toThrow(
-    /defaultWidth.*CSS pixels/,
-  );
+  expect(() => sideLayoutExtension({ defaultWidth: 100 })).toThrow(/defaultWidth.*CSS pixels/);
 });
 
 test("prepares one page and storage topology while preserving authored root order", async () => {

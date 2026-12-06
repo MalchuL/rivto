@@ -1,4 +1,4 @@
-import { BlockDropFeedback } from "./block-drop-feedback";
+import { BlockDropFeedback } from "../block-drop-feedback";
 
 it("outlines the receiving shell across its header and child-list append regions", () => {
   const root = document.createElement("div");
