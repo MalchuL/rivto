@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { attachedFrame } from "./fixtures/html-widget";
+import { insertDemoPageBlock } from "./fixtures/demo-page";
 
 interface DemoWindow extends Window {
   __rivtoDemo: { editor: DocumentEditorAPI };
@@ -14,13 +15,11 @@ interface DemoWindow extends Window {
  * @returns The mounted host and stable block ID.
  */
 async function insertWidget(page: Page, content: string) {
-  const id = await page.evaluate((source) => {
-    const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-    return editor.blocks.insertBlock(
-      { type: "html", content: source, props: { label: "Session widget" } },
-      { parentId: null, beforeId: editor.blocks.getRootIds()[0] },
-    ).id;
-  }, content);
+  const { id } = await insertDemoPageBlock(
+    page,
+    { type: "html", content, props: { label: "Session widget" } },
+    true,
+  );
   const host = page.locator(`[data-block-id="${id}"]`);
   await host.scrollIntoViewIfNeeded();
   return { host, id };

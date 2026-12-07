@@ -58,6 +58,9 @@ export async function htmlSample(
  */
 export async function attachedFrame(iframe: Locator): Promise<Frame> {
   const element = await iframe.elementHandle();
+  if (!element) {
+    throw new Error("Missing HTML widget iframe");
+  }
   try {
     const frame = await element.contentFrame();
     if (!frame) {

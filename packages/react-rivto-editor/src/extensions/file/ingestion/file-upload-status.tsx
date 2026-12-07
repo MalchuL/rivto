@@ -1,5 +1,5 @@
 import { Listeners } from "@chulane/rivto-utils";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { FileIngestionStatus } from "./types";
 
 /** One locally displayed upload, including its latest progress or error. */
@@ -14,6 +14,8 @@ interface FileUploadStatus extends FileIngestionStatus {
 export class FileUploadStatusStore {
   /** Current statuses keyed by their local upload IDs. */
   private readonly uploads = new Map<string, FileUploadStatus>();
+  /** Mounted views in registration order. Only the first displays cards. */
+  private readonly views = new Set<symbol>();
   /** Subscribers notified when statuses change. */
   private readonly listeners = new Listeners<{
     /** Notification that the status snapshot changed. */
@@ -29,6 +31,39 @@ export class FileUploadStatusStore {
    */
   getRevision(): number {
     return this.revision;
+  }
+
+  /**
+   * Registers a view for this editor's viewport-positioned status cards.
+   *
+   * The first mounted view displays the shared statuses. If it unmounts, the
+   * next view displays the same pending or failed operations.
+   *
+   * @param view - Identity unique to the mounted overlay.
+   * @returns Disposer that releases the view and notifies the next owner.
+   */
+  mountView(view: symbol): () => void {
+    this.views.add(view);
+    if (this.views.size === 1) {
+      this.emit();
+    }
+    return () => {
+      const wasFirst = this.views.values().next().value === view;
+      this.views.delete(view);
+      if (wasFirst) {
+        this.emit();
+      }
+    };
+  }
+
+  /**
+   * Reads the current status revision for the view that displays the cards.
+   *
+   * @param view - Overlay identity supplied at registration.
+   * @returns Current revision for the first view, or -1 for any other view.
+   */
+  getViewRevision(view: symbol): number {
+    return this.views.values().next().value === view ? this.revision : -1;
   }
 
   /**
@@ -112,7 +147,7 @@ export class FileUploadStatusStore {
 /** Upload operations needed to render and dismiss status cards. */
 type FileUploadStatusViewStore = Pick<
   FileUploadStatusStore,
-  "subscribe" | "getRevision" | "getUploads" | "delete"
+  "subscribe" | "mountView" | "getViewRevision" | "getRevision" | "getUploads" | "delete"
 >;
 
 /** State and visual kind supplied to an upload status overlay. */
@@ -127,19 +162,25 @@ interface FileUploadStatusOverlayProps {
  * Renders accessible pending and error cards near the source interaction.
  *
  * Each extension provides its own store; the kind selects its existing CSS classes.
+ * When several panels share the store, one mounted view displays the cards.
  *
  * @param props - Local upload state and its presentation kind.
  * @param props.store - Extension-owned observable upload state.
  * @param props.kind - Existing file or image overlay styling.
- * @returns The local-only live status overlay.
+ * @returns The local-only live status overlay, or null when another view owns it.
  */
 export function FileUploadStatusOverlay({ store, kind }: FileUploadStatusOverlayProps) {
+  const [view] = useState(() => Symbol());
+  useEffect(() => store.mountView(view), [store, view]);
   // Subscribe to a stable revision so React refreshes the current status cards.
-  useSyncExternalStore(
+  const revision = useSyncExternalStore(
     (listener) => store.subscribe(listener),
-    () => store.getRevision(),
+    () => store.getViewRevision(view),
     () => store.getRevision(),
   );
+  if (revision === -1) {
+    return null;
+  }
   return (
     <div className={`rivto-${kind}-uploads`} aria-live="polite">
       {store.getUploads().map((upload) => (

@@ -1,6 +1,7 @@
 import { expect, test, type Frame, type Locator, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
+import { type DemoPageWindow } from "./fixtures/demo-page";
 
 interface DemoWindow extends Window {
   __rivtoDemo: { editor: DocumentEditorAPI };
@@ -188,8 +189,10 @@ async function readMixerPlaying(page: Page, mode: "block" | "edgeless"): Promise
   return page.evaluate((surface) => {
     const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
     if (surface === "block") {
-      return editor.blocks.getBlocks().find((item) => item.props.sample === "mixer-block")?.props
-        .playing;
+      const blocks = (
+        window as unknown as DemoPageWindow
+      ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+      return blocks.getBlocks().find((item) => item.props.sample === "mixer-block")?.props.playing;
     }
     return editor.elements.getElementNodes().find((item) => item.props.sample === "mixer")?.props
       .playing;
@@ -312,8 +315,9 @@ test("mixer reports audio startup failure without enabling playback", async ({ p
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as DemoWindow).__rivtoDemo.editor.blocks
-          .getBlocks()
+        (window as unknown as DemoPageWindow).__rivtoDemo.reactEditor.panels
+          .getDefault()!
+          .blocks.getBlocks()
           .find((item) => item.props.sample === "mixer-block")?.props.playing,
     ),
   ).toBe(false);

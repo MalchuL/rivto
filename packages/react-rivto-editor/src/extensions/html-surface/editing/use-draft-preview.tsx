@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HtmlFrame } from "../frame/html-frame";
 import type { UseHtmlFrameOptions } from "../frame/use-html-frame";
 import { useHtmlWidgetContext } from "../frame/use-html-widget-context";
@@ -10,36 +10,51 @@ type AcceptedDraft = { html: string; props: Record<string, unknown> };
 type DraftText = { html: string; propsText: string };
 
 /**
- * Accepts one pair of HTML and parsed properties after an idle period.
+ * Accepts one pair of HTML and parsed properties when Preview opens.
  *
- * Invalid JSON leaves the last valid pair available until the next edit.
+ * Subsequent edits wait for the configured idle period before applying. Invalid
+ * Props are reported as soon as the draft changes and leave the last valid
+ * pair in the preview.
  * Closing the preview releases it, and each edit cancels the preceding timer.
  *
  * @param enabled - Whether the user is previewing the draft.
  * @param draft - Current HTML and editable JSON text.
- * @param delay - Required quiet time in milliseconds.
+ * @param delay - Required quiet time after an edit, in milliseconds.
  * @returns The last accepted pair and whether the latest parse failed.
  */
 function useAcceptedDraft(enabled: boolean, { html, propsText }: DraftText, delay: number) {
   const [accepted, setAccepted] = useState<AcceptedDraft>();
-  const [error, setError] = useState(false);
+  const opened = useRef(false);
+  const props = useMemo(() => {
+    if (!enabled) {
+      return undefined;
+    }
+    try {
+      return parseWidgetProps(propsText);
+    } catch {
+      return undefined;
+    }
+  }, [enabled, propsText]);
   useEffect(() => {
     if (!enabled) {
+      opened.current = false;
       setAccepted(undefined);
-      setError(false);
       return;
     }
-    const timer = window.setTimeout(() => {
-      try {
-        setAccepted({ html, props: parseWidgetProps(propsText) });
-        setError(false);
-      } catch {
-        setError(true);
-      }
-    }, delay);
+    const opening = !opened.current;
+    opened.current = true;
+    if (!props) {
+      return;
+    }
+    const draft = { html, props };
+    if (opening) {
+      setAccepted(draft);
+      return;
+    }
+    const timer = window.setTimeout(() => setAccepted(draft), delay);
     return () => window.clearTimeout(timer);
-  }, [enabled, html, propsText, delay]);
-  return { accepted, error };
+  }, [enabled, html, props, delay]);
+  return { accepted, error: enabled && props === undefined };
 }
 
 /**

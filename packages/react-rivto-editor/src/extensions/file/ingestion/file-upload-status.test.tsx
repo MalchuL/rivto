@@ -48,3 +48,21 @@ test("notifies a stable snapshot when listeners unsubscribe during delivery", ()
   store.update("1", { progress: 0.5 });
   expect(calls).toEqual(["first", "second", "first"]);
 });
+
+test("keeps one status view when panels mount and unmount around an active upload", () => {
+  const store = new FileUploadStatusStore();
+  const first = Symbol();
+  const second = Symbol();
+  const unmountFirst = store.mountView(first);
+  const unmountSecond = store.mountView(second);
+  store.set({ id: "1", name: "note.txt", x: 12, y: 24, retry: () => {} });
+
+  expect(store.getViewRevision(first)).toBe(store.getRevision());
+  expect(store.getViewRevision(second)).toBe(-1);
+  unmountFirst();
+  expect(store.getViewRevision(first)).toBe(-1);
+  expect(store.getViewRevision(second)).toBe(store.getRevision());
+  expect(store.getUploads()).toHaveLength(1);
+  unmountSecond();
+  expect(store.getViewRevision(second)).toBe(-1);
+});

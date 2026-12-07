@@ -11,22 +11,23 @@ for (const mode of ["block", "edgeless"] as const) {
       const today = page.locator('[data-journal-document="today"]');
       await today.locator("[data-block-content]").first().waitFor();
       await today.locator(`[data-editor-mode="${mode}"]`).click();
-      const target = today
-        .locator("[data-block-content]")
-        .filter({ hasText: /^Finish the selection/ })
-        .first();
+      const finishSelection = { hasText: /^Finish the selection/ };
+      let target = today.locator("[data-block-content]").filter(finishSelection).first();
       // Long demo cards overlap; expose this card without changing document size or virtualization.
       if (mode === "edgeless") {
         const cardId = await target.evaluate(
           (element) => element.closest<HTMLElement>("[data-edgeless-root]")!.dataset.edgelessRoot!,
         );
-        await page.evaluate(
-          (id) =>
-            (
-              window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } }
-            ).__rivtoDemo.editor.elements.updateElement(id, { zIndex: 1000 }),
-          cardId,
-        );
+        target = today
+          .locator(`[data-edgeless-root=${JSON.stringify(cardId)}] [data-block-content]`)
+          .filter(finishSelection)
+          .first();
+        await page.evaluate((id) => {
+          const { elements } = (window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } })
+            .__rivtoDemo.editor;
+          const front = Math.max(...elements.getElementNodes().map((element) => element.zIndex));
+          elements.updateElement(id, { zIndex: front + 1 });
+        }, cardId);
       }
       await target.click();
       const targetId = await target.evaluate((element) =>

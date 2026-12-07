@@ -1,9 +1,14 @@
 import { expect, test, type Frame, type Locator, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
+import type { getSideBlockPage } from "@chulane/rivto-react";
+import { insertDemoPageBlock } from "./fixtures/demo-page";
 
 interface DemoWindow extends Window {
-  __rivtoDemo: { editor: DocumentEditorAPI };
+  __rivtoDemo: {
+    editor: DocumentEditorAPI;
+    getSideBlockPage: typeof getSideBlockPage;
+  };
 }
 
 /**
@@ -24,17 +29,35 @@ async function unsafeFrame(iframe: Locator): Promise<Frame> {
 }
 
 /**
- * Reads a demo root block by its original text prefix.
+ * Finds an authored Page block by its original text prefix.
+ *
+ * The authored scope stays the same when the demo switches to Edgeless.
  *
  * @param page - Page containing the demo editor.
  * @param prefix - Unique beginning of the target's content.
- * @returns Its current text or undefined when it is missing.
+ * @returns The target ID and current text, or undefined if the block is missing.
+ */
+async function targetBlock(page: Page, prefix: string) {
+  return page.evaluate((text) => {
+    const { editor, getSideBlockPage } = (window as unknown as DemoWindow).__rivtoDemo;
+    const pageRoot = getSideBlockPage(editor.getDocument());
+    const blocks = pageRoot
+      ? editor.blocks.getBlock(pageRoot.pageRootId)?.children
+      : editor.blocks.getBlocks();
+    const block = blocks?.find((block) => block.content.startsWith(text));
+    return block && { id: block.id, content: block.content };
+  }, prefix);
+}
+
+/**
+ * Reads the current text of an authored Page block.
+ *
+ * @param page - Page containing the demo editor.
+ * @param prefix - Unique beginning of the target's content.
+ * @returns Its current text, or undefined if the block is missing.
  */
 async function targetContent(page: Page, prefix: string): Promise<string | undefined> {
-  return page.evaluate((text) => {
-    const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-    return editor.blocks.getBlocks().find((block) => block.content.startsWith(text))?.content;
-  }, prefix);
+  return (await targetBlock(page, prefix))?.content;
 }
 
 /**
@@ -108,7 +131,6 @@ async function sendSourceChangeAndWrite(frame: Frame, targetId: string): Promise
  *
  * @param page - Demo page.
  * @param host - Unsafe block occurrence.
- * @param sample - Demo seed key of the widget whose source changes.
  * @param target - Unchanged text of the preceding block.
  * @param targetId - ID of that preceding block.
  * @returns The revoked grant and unchanged target have been observed.
@@ -116,7 +138,6 @@ async function sendSourceChangeAndWrite(frame: Frame, targetId: string): Promise
 async function verifySourceRevocation(
   page: Page,
   host: Locator,
-  sample: string,
   target: string,
   targetId: string,
 ): Promise<void> {
@@ -126,15 +147,15 @@ async function verifySourceRevocation(
   );
   let frame = await unsafeFrame(host.locator("iframe"));
   await sendSourceChangeAndWrite(frame, targetId);
+  const widgetId = await host.getAttribute("data-block-id");
   await expect
     .poll(() =>
-      page.evaluate((widgetSample) => {
-        const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-        return editor.blocks
-          .getBlocks()
-          .find((item) => item.props.sample === widgetSample)
-          ?.content.endsWith("<!-- changed -->");
-      }, sample),
+      page.evaluate((id) => {
+        const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
+        return id
+          ? editor.blocks.getBlockNode(id)?.content.endsWith("<!-- changed -->")
+          : undefined;
+      }, widgetId),
     )
     .toBe(true);
   // A closed source port can discard its pending request before the host receives it.
@@ -157,10 +178,7 @@ for (const [sample, target] of [
     const host = await htmlSample(page, sample);
     await host.scrollIntoViewIfNeeded();
     let frame = await unsafeFrame(host.locator("iframe"));
-    const targetId = await page.evaluate((text) => {
-      const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-      return editor.blocks.getBlocks().find((block) => block.content === text)?.id;
-    }, target);
+    const targetId = (await targetBlock(page, target))?.id;
     if (!targetId) {
       throw new Error("Missing target block");
     }
@@ -191,7 +209,7 @@ for (const [sample, target] of [
     await frame.getByRole("button", { name: "Append Unsafe!!!" }).click();
     await expect(host.getByRole("alert")).toContainText("requested editor access");
     expect(await targetContent(page, target)).toBe(target);
-    await verifySourceRevocation(page, host, sample, target, targetId);
+    await verifySourceRevocation(page, host, target, targetId);
   });
 }
 
@@ -292,13 +310,10 @@ test("unsafe block works inside an edgeless card", async ({ page }) => {
 
 test("an access attempt during initial script execution shows a warning", async ({ page }) => {
   await page.goto("/");
-  await page.evaluate(() => {
-    const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-    editor.blocks.insertBlock({
-      type: "unsafe-html",
-      content: "<p>Startup access</p><script>window.attempt = rivto.reactEditor;</script>",
-      id: "startup-unsafe-example",
-    });
+  await insertDemoPageBlock(page, {
+    type: "unsafe-html",
+    content: "<p>Startup access</p><script>window.attempt = rivto.reactEditor;</script>",
+    id: "startup-unsafe-example",
   });
   const host = page.locator('[data-block-id="startup-unsafe-example"]');
   await host.scrollIntoViewIfNeeded();
@@ -450,14 +465,15 @@ for (const repeat of [0, 200]) {
  * @returns The editor button for the restored block.
  */
 async function restoreUnsafeBlock(page: Page) {
-  await page.waitForFunction(() => Boolean((window as unknown as DemoWindow).__rivtoDemo?.editor));
-  await page.evaluate(() => {
-    const blocks = (window as unknown as DemoWindow).__rivtoDemo.editor.blocks;
-    blocks.insertBlock(
-      { id: "persistent-unsafe-example", type: "unsafe-html", content: "<p>Original</p>" },
-      { parentId: null, beforeId: blocks.getRootIds()[0] },
-    );
-  });
+  await insertDemoPageBlock(
+    page,
+    {
+      id: "persistent-unsafe-example",
+      type: "unsafe-html",
+      content: "<p>Original</p>",
+    },
+    true,
+  );
   return page.locator('[data-block-id="persistent-unsafe-example"]');
 }
 
