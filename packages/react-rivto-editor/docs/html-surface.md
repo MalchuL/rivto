@@ -24,6 +24,11 @@ viewport's layout scrollbar gutters and leave overlapping nested layout gutters
 and selectable text open. Each band's thickness is capped at a quarter of the
 available space along its axis and scales with the widget in Edgeless.
 
+<!-- <NO-COMMIT>
+  Первый предпросмотр запускается сразу. Задержка относится только к последующим
+  правкам. Ошибка в JSON свойств сразу видна в форме, но работающий iframe
+  продолжает показывать последний корректный вариант.
+  </NO-COMMIT> -->
 The source editor's **Preview** toggle runs the current draft immediately, inline or beside the fields in a wide fullscreen editor. Valid edits refresh the preview after the configured idle time. Invalid Props JSON shows an immediate warning and leaves the last valid preview running. Changing HTML restarts the sandbox, while changing only Props updates the running widget. The preview has local DOM interaction, exposes `rivto.context.preview` as true, and skips editor pointer notifications and region measurements. Widget commands and unsafe editor access are disabled there. **Done** saves the draft and **Close** discards it.
 
 ```ts

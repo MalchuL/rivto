@@ -1,6 +1,14 @@
+/* <NO-COMMIT>
+ * React сравнивает снимки между отрисовками меню. Пока документ тот же, его
+ * счётчик и функция подписки должны переживать обновление списка пунктов.
+ * </NO-COMMIT> */
 import { useMemo, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { firstKeyboardTarget, focusSelectionCaret } from "../../managers";
+/* <NO-COMMIT>
+ * Источником уведомлений служит документ открывшей меню панели. Изменить
+ * доступность команды может и удалённая правка дочернего блока.
+ * </NO-COMMIT> */
 import type { DocumentModel } from "@chulane/document-model";
 import type {
   BlockContextMenuContext,
@@ -90,6 +98,11 @@ function MenuEntries({
           />
         );
       }
+      /* <NO-COMMIT>
+       * Обычная команда и пункт с флажком выполняются через панель, открывшую
+       * меню. Даже если фокус уже внутри меню, действие получит исходные ID
+       * блоков.
+       * </NO-COMMIT> */
       const itemProps = {
         className: ITEM_CLASS,
         onSelect: () => {
@@ -102,6 +115,11 @@ function MenuEntries({
           </>
         ),
       };
+      /* <NO-COMMIT>
+       * Наличие isChecked определяет вид пункта. Даже ответ false оставляет на
+       * месте переключатель с пустым флажком. Цвет опасного действия
+       * применяется только к обычной команде.
+       * </NO-COMMIT> */
       return entry.isChecked ? (
         <DropdownMenuCheckboxItem
           key={entry.id}
@@ -136,6 +154,11 @@ interface BlockContextMenuProps {
   handle: HTMLButtonElement | null;
 }
 
+/* <NO-COMMIT>
+ * Открытое меню удерживает исходную цель, но перечитывает условия команд.
+ * Например, у родителя появится новый пункт, когда изменится текст его ребёнка,
+ * даже если собственная запись родителя прежняя.
+ * </NO-COMMIT> */
 /**
  * Mounts an open, nonmodal menu at the captured pointer or keyboard anchor.
  *
@@ -158,6 +181,11 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
     (listener) => registry.subscribe(listener),
     () => registry.revision,
   );
+  /* <NO-COMMIT>
+   * Реестр сообщает о добавлении и удалении команд. Чтобы уже
+   * зарегистрированная команда обновила доступность или флажок в Page и в
+   * карточке Edgeless, нужны также уведомления об изменениях данных.
+   * </NO-COMMIT> */
   useMenuUpdates(context.reactPanel.editor.getDocument());
   return (
     <DropdownMenu
@@ -206,6 +234,11 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
   );
 }
 
+/* <NO-COMMIT>
+ * Расширение само решает, какие блоки читать при проверке команды. Поэтому
+ * любое обновление документа даёт повод заново проверить меню, в том числе если
+ * изменился блок за пределами выбранного поддерева.
+ * </NO-COMMIT> */
 /**
  * Refreshes a mounted menu when its borrowed document changes.
  *
@@ -218,9 +251,18 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
  * @throws If a subscription cannot be established.
  */
 function useMenuUpdates(document: DocumentModel): void {
+  /* <NO-COMMIT>
+   * Счётчик принадлежит подписке этого меню. При переходе на другой документ
+   * React получит новую функцию подписки и начнёт читать её снимок с нуля.
+   * </NO-COMMIT> */
   const source = useMemo(() => {
     let revision = 0;
     return {
+      /* <NO-COMMIT>
+       * Версию увеличиваем до вызова слушателя, чтобы React при повторном
+       * чтении уже увидел изменение. При закрытии меню его слушатель снимается
+       * с документа.
+       * </NO-COMMIT> */
       /**
        * Observes document changes and advances the local snapshot for each update.
        *
@@ -233,9 +275,19 @@ function useMenuUpdates(document: DocumentModel): void {
           revision += 1;
           listener();
         });
+        /* <NO-COMMIT>
+         * Изменение могло пройти после чтения пунктов, пока подписки ещё не
+         * было. При подключении повышаем версию даже без уведомления, чтобы
+         * React повторил чтение уже под наблюдением.
+         * </NO-COMMIT> */
         revision += 1;
         return release;
       },
+      /* <NO-COMMIT>
+       * Два чтения подряд возвращают одно и то же число, пока версия не
+       * выросла. Так React сравнивает снимки без копирования текста или дерева
+       * блоков.
+       * </NO-COMMIT> */
       /**
        * Reads the current local document-update revision.
        *

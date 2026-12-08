@@ -1,3 +1,8 @@
+<!-- <NO-COMMIT>
+  Привязка живёт в документе и переживает закрытие редактора. Решение, где её
+  показать, принимает представление: исходная Page рисует карточку у блока,
+  встроенное повторение того же блока её не дублирует.
+  </NO-COMMIT> -->
 # Side blocks and side layout
 
 Side blocks are React components associated with document blocks or canvas
@@ -11,6 +16,11 @@ Embedded views do not render the side-block plugin data.
 
 ## Page setup
 
+<!-- <NO-COMMIT>
+  У документа два служебных корня. Поэтому первый авторский абзац ищут среди
+  детей pageRootId или через основную панель. getRootIds() полного редактора
+  вернёт и страницу, и хранилище заметок.
+  </NO-COMMIT> -->
 Editable side content uses one scoped page inside the same document. The
 document has two reserved document roots: `pageRootId` owns the authored page
 blocks, while `storageRootId` owns the roots referenced by editable side-block
@@ -18,6 +28,11 @@ records. A full-document root read therefore sees both reserved roots. The
 normal Page panel is scoped to `pageRootId`, so its root IDs are only the page's
 visible blocks; side roots remain outside that panel boundary.
 
+<!-- <NO-COMMIT>
+  Расширение сначала регистрирует типы служебных блоков. Только после этого
+  владелец создаёт корни и публикует снимок, чтобы реплика получила и сами
+  блоки, и их адреса.
+  </NO-COMMIT> -->
 The host that creates a new document must first register
 `sideLayoutExtension`, then prepare this structure before it starts replication
 or publishes the initial snapshot:
@@ -30,6 +45,11 @@ const { pageRootId, storageRootId } = prepareSideBlockPage(editor);
 // Persist the document or connect its provider only after preparation.
 ```
 
+<!-- <NO-COMMIT>
+  Вторая вкладка ждёт опубликованную пару ID, даже если исходный текст уже
+  виден. Подготовка владельцем исключена из Undo: первое нажатие после открытия
+  сохраняет оба корня.
+  </NO-COMMIT> -->
 Preparation is host initialization, not a peer startup step. Replicas discover
 the persisted IDs instead of creating competing roots. The preparation
 transaction is excluded from user undo history:
@@ -45,6 +65,11 @@ if (!page) {
 const { pageRootId, storageRootId } = page;
 ```
 
+<!-- <NO-COMMIT>
+  undefined означает, что пару сейчас нельзя использовать. Возможны ещё не
+  пришедшие данные, другой тип или вложенный корень. По одному этому результату
+  реплика не должна начинать подготовку.
+  </NO-COMMIT> -->
 Use `pageRootId` as the normal `EditorPanel` root. `storageRootId` is a storage
 boundary for setup and side-root placement, not a Page panel ID. Block IDs stay
 unique across the complete document, not merely within either panel.
@@ -53,11 +78,45 @@ if either reserved root is missing or nested, or if its type has changed.
 
 ## Registration and creation
 
+<!-- <NO-COMMIT>
+  По полю type страница выбирает способ чтения data. У этих двух примеров
+  несовместимые форматы: строка для textarea и ссылка на дерево блоков для
+  редактора.
+  </NO-COMMIT> -->
 Given the host's existing `coreEditor`, use separate persisted types for
 lightweight data and editable block content.
 The editable renderer validates its unknown plugin data and storage ownership
 before it opens a scoped editor:
 
+<!-- <NO-COMMIT>
+  У лёгкой заметки текст — всё содержимое записи. Ввод заменяет строку целиком.
+  При неожиданном формате вместо поля ввода появится сообщение об ошибке.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  В примере разрешён только пишущий блок непосредственно под storageRootId.
+  Просто существующий блок с таким же ID в авторской ветке нельзя превращать в
+  корень редактируемой заметки.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  EditableNote проверяет ссылку в документе вызывающей панели. Вложенная Page
+  показывает детей найденного контейнера, а сам контейнер остаётся за границей
+  редактируемых строк.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Пример задаёт слева зазор 24 пикселя и центрирование, справа — заход на 8
+  пикселей внутрь и выравнивание по верху. Эти различия не требуют второго
+  экземпляра раскладки.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Обе регистрации сделаны в реестре, который уже передан Page. Когда расширение
+  снимет рендереры, карточки исчезнут с открытой страницы, а их записи останутся
+  доступны после подключения типов.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  У двух записей общий якорь, но разное влияние на текст: строковая заметка с
+  flow может заходить ниже якоря, а reserve у дерева блоков оставляет место для
+  его детей.
+  </NO-COMMIT> -->
 ```tsx
 import type { DocumentModel } from "@chulane/document-model";
 import {
@@ -195,6 +254,11 @@ const note = createEditableSideBlock(reactEditor, {
 const rootBlockId = note.data.rootBlockId;
 ```
 
+<!-- <NO-COMMIT>
+  Сначала нужно зарегистрировать тип контейнера, как и для вставки на Page.
+  Результат даёт фактический ID созданного блока: его нужно использовать для
+  следующих правок, даже если входные данные были без ID.
+  </NO-COMMIT> -->
 `createEditableSideBlock` accepts an ordinary `BlockInput`; registered block
 processors and validation apply exactly as they do to Page creation. The
 returned side-block record always stores the created container ID in
@@ -202,6 +266,11 @@ returned side-block record always stores the created container ID in
 a custom container type must likewise be registered before creation. There are
 no separate AI or side-editor mutation methods.
 
+<!-- <NO-COMMIT>
+  Между перечислением и чтением запись могли удалить, а её контейнер —
+  перенести. Пример заново сверяет тип и родителя перед тем, как вернуть адрес
+  для редактирования.
+  </NO-COMMIT> -->
 An editing agent can rediscover records after a reload without retaining local
 objects. List the current records, re-read each selected ID, and reject unknown
 or stale data before editing its subtree:
@@ -218,6 +287,11 @@ const editableNotes = getSideBlocks(document).flatMap((listed) => {
 });
 ```
 
+<!-- <NO-COMMIT>
+  У высокой заметки reserve сдвигает соседние строки лишь на выступающую часть.
+  Flow оставляет строки на месте. Для обеих политик внешний край виден, только
+  если оболочка страницы допускает переполнение.
+  </NO-COMMIT> -->
 `spacing: "reserve"` is the default and reserves vertical room above and below
 the anchor row where the component extends past it. With `"flow"`, the
 component can extend beside neighboring document rows.
@@ -226,6 +300,11 @@ side. Left and right components sit outside the page column and do not narrow it
 flowing components also do not add vertical space. The host must allow overflow
 where those components should be visible.
 
+<!-- <NO-COMMIT>
+  Реестр принадлежит хосту и может обслуживать уже смонтированную Page. Поздняя
+  регистрация сразу показывает записи этого типа. Повторная регистрация того же
+  типа вызывает ошибку.
+  </NO-COMMIT> -->
 The host creates a `SideLayoutRegistry` and passes it to the page layout and the
 extensions that contribute cards. Each extension registers its renderer and
 layout together in `setup`. Return the registration disposer for a single
@@ -234,6 +313,11 @@ when setup owns multiple resources. The registry rejects duplicate types and
 refreshes mounted pages when registrations change. Records of unregistered
 types remain in the document.
 
+<!-- <NO-COMMIT>
+  Карточка review должна уступать место и комментариям, и заметкам. Её
+  собственные 40 пикселей отступа и привязка верха к строке действуют независимо
+  от имён этих слоёв.
+  </NO-COMMIT> -->
 ```ts
 editor.extensions.registerCleanup(
   registry.register({
@@ -244,28 +328,53 @@ editor.extensions.registerCleanup(
 );
 ```
 
+<!-- <NO-COMMIT>
+  Если выровненные у якорей карточки пересеклись, down двигает следующую вниз.
+  Uniform может сдвинуть и предыдущие, чтобы распределить отклонение от желаемых
+  позиций.
+  </NO-COMMIT> -->
 The optional per-type `layout` takes precedence over the shared alignment and
 horizontal offset in `sideLayoutExtension`. Both sides default to centered
 alignment and downward overlap. Top alignment starts a card at the top of its
 anchor row. Downward overlap moves a colliding card below the preceding card.
 Uniform overlap redistributes a colliding run around its preferred positions.
 
+<!-- <NO-COMMIT>
+  Карточка в двух слоях получает одну позицию по большему из требуемых сдвигов.
+  Её высота не складывается дважды при резервировании. Карточки без общего слоя
+  вправе перекрываться.
+  </NO-COMMIT> -->
 Different layers can overlap in the same physical area. A card participates in
 every listed layer at a single position determined by the largest required
 shift. Types without an assignment share an implicit layer. When the page
 displays any explicit layers, it uses downward collision handling. The page
 reserves space from the largest overflow at each edge of an anchor row.
 
+<!-- <NO-COMMIT>
+  Без настроек типа и стороны зазор следует за CSS хоста даже после
+  монтирования. Если слева он вырос с 16 до 40 пикселей, собственные 24 пикселя
+  правого типа остаются прежними.
+  </NO-COMMIT> -->
 The signed offset is in CSS pixels. Zero meets the editor edge and negative
 values overlap it. A card without a type offset uses its side's shared offset,
 then `--rivto-side-block-gap`, which defaults to 16px. Full-width cards start
 at the editor edge.
 
+<!-- <NO-COMMIT>
+  Полноширинная карточка проходит под строкой якоря через обе боковые области. С
+  flow следующий абзац остаётся на месте и может быть закрыт карточкой. reserve
+  освобождает под неё высоту.
+  </NO-COMMIT> -->
 `placement: "full"` spans the editor width below the anchor row rather than
 using either side's alignment setting. It participates in collision avoidance
 across both side columns in its layers. Full-width content with `"flow"` can cover subsequent
 document content; use `"reserve"` when it must push content down.
 
+<!-- <NO-COMMIT>
+  First выбирает первую смонтированную карточку внутри компонента. После её
+  удаления линия переходит к следующей. Если рендерер вообще не создаёт
+  карточек, линию ведут к его оболочке.
+  </NO-COMMIT> -->
 Left and right components show a curved connector to the center of the nearest
 side of their anchor row. `layout.connectors` selects `"first"` (the default),
 `"all"`, `"center"`, or `"none"`. First connects the first mounted
@@ -274,6 +383,11 @@ page-facing edge and vertical center of all card bounds. A non-disabled mode
 falls back to the component bounds when a lightweight renderer has no cards.
 Full-width components never show a connector.
 
+<!-- <NO-COMMIT>
+  Выбор линий применяется к уже открытым панелям. Текст, выделенная область
+  документа и шаги Undo не требуют пересоздания редактора. После перезагрузки
+  выбор снова берётся из настроек расширения.
+  </NO-COMMIT> -->
 Wrap mounted panels in `SideLayoutConnectorModeContext.Provider` to apply a live,
 presentation-only override. An undefined context value keeps the extension's
 configured `layout.connectors` value. Changing the context value updates the
@@ -281,11 +395,21 @@ existing layout without replacing the editor, panel, document, or side content.
 The demo exposes this override as the `Side block wires` select. Its choice is
 session-only host state and returns to the configured default after a reload.
 
+<!-- <NO-COMMIT>
+  У размонтированного виртуализацией якоря нет строки для измерения. Карточка
+  скрывается, а при возврате к этой строке снова появляется с теми же данными
+  документа.
+  </NO-COMMIT> -->
 Components are ordered by anchor position and creation time. The layout only
 measures mounted anchors and the cards needed by the selected connector mode.
 Side components are hidden while their anchor is collapsed, outside the panel,
 or unmounted by virtualization, and return when it mounts again.
 
+<!-- <NO-COMMIT>
+  До отпускания указателя меняется только видимая ширина. Escape или
+  pointercancel возвращают исходный размер. После подтверждения одно Undo
+  восстанавливает даже отсутствие собственного width.
+  </NO-COMMIT> -->
 `defaultWidth` sets the extension's preferred left and right column width in CSS
 pixels. It accepts 120 through 960; each note can persist an independent `width`
 override in the same range after its outer-edge separator is dragged or adjusted
@@ -293,6 +417,11 @@ with the horizontal arrow keys. The page-facing edge remains fixed. Pointer
 cancellation and Escape discard the live preview, while pointer release and each
 arrow key create one undoable history item. Full-width notes ignore `width`.
 
+<!-- <NO-COMMIT>
+  Ширину ограничивает реальное место с конкретной стороны окна. У сдвинутой
+  страницы левая заметка может ужаться до края окна, пока справа ещё помещаются
+  все 220 пикселей демо.
+  </NO-COMMIT> -->
 When `defaultWidth` is omitted, the extension leaves width ownership with the
 host's `--rivto-side-block-width` CSS custom property and its existing
 `min(280px, 35vw)` fallback. The preferred default or stored override is still
@@ -301,6 +430,16 @@ persisted preference and expand again when room returns. Host responsive rules
 can continue to place notes in the document flow at `width: 100%`; the demo hides
 the outer-edge controls in that layout. `--rivto-side-block-gap` defaults to 16px.
 
+<!-- <NO-COMMIT>
+  Ширина и data записываются отдельно. Поэтому после восстановления снимка один
+  участник может править текст, а второй — тянуть ручку той же заметки, не теряя
+  ни одной из этих правок.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Якорь адресуется по ID. При перемещении строка уносит за собой привязку. При
+  копировании новый блок получает новый ID, а независимая запись в буфер блоков
+  не попадает.
+  </NO-COMMIT> -->
 Use `createSideBlock`, `updateSideBlockData`, `updateSideBlockWidth`, and
 `deleteSideBlock` for lightweight record mutations.
 They use the document's history and enforce portable plugin data. Each side block
@@ -314,10 +453,20 @@ copying a document block does not copy its side blocks. Deleting an anchor retai
 its side blocks as hidden orphan records so undo can restore them without data
 loss. Applications can explicitly delete unwanted records.
 
+<!-- <NO-COMMIT>
+  Редактируемые дети доступны через обычные операции blocks с явным родителем.
+  Для обхода после вставки берём актуальные childIds: список из старого снимка
+  не увидит свежих правок.
+  </NO-COMMIT> -->
 Editable content uses ordinary `reactEditor.blocks` methods. Each mutation below is
 an undoable editor operation; wrap related operations in
 `reactEditor.history.batchUpdates` when they must undo together:
 
+<!-- <NO-COMMIT>
+  Удалить одну запись недостаточно для удаления принадлежащих ей детей. В
+  примере владелец явно удаляет обе части в группе, так что Undo возвращает
+  привязку и исходные ID блоков вместе.
+  </NO-COMMIT> -->
 ```ts
 import { deleteSideBlock } from "@chulane/rivto-react";
 
@@ -344,6 +493,11 @@ reactEditor.history.batchUpdates(() => {
 });
 ```
 
+<!-- <NO-COMMIT>
+  При переносе полного снимка нужны и blocks, и pluginData: первая часть
+  содержит оба дерева, вторая указывает, какой корень показывать как страницу и
+  как найти содержимое каждой заметки.
+  </NO-COMMIT> -->
 The persisted association fields are `id`, `anchorId`, `anchorType`, `type`,
 `spacing`, `placement`, optional `width`, `createdAt`, and portable `data`. For
 editable records, `data` contains `rootBlockId`. The page descriptor persists `pageRootId` and
@@ -353,6 +507,26 @@ side containers, and their descendants otherwise use ordinary persisted block
 fields. A schema-v9 snapshot therefore contains both complete root trees in
 `blocks` and the descriptor and associations in `pluginData`.
 
+<!-- <NO-COMMIT>
+  Один компонент ветки можно передать в оба представления. Разные сообщения
+  хранятся отдельными полями. Одновременные правки одного сообщения разрешаются
+  на уровне его поля.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Корни заметки показаны отдельными карточками, но Bento, Kanban и Table
+  сохраняют детей и открываются развёрнутыми с теми же блоками. Рендереры и
+  действия, зарегистрированные позже, доступны уже открытой панели.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Для жестов переноса нужен pageDragExtension. У внешней кромки зазора блок
+  становится соседом, в теле обычной строки — ребёнком. У явной зоны колонки
+  действует её собственное место приёма.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Shift+F10 адресует блок с фокусом. Если меню открыто у родителя, правка
+  ребёнка в документе может сразу изменить список действий. Событие во вложенном
+  редакторе остаётся у этого редактора.
+  </NO-COMMIT> -->
 The comments example registers `createCommentSideBlockRenderer` under
 `COMMENT_SIDE_BLOCK_TYPE` and installs `commentsExtension`. Pass the same
 `{ component: MyComment }` option to both to replace the default thread in page
@@ -401,6 +575,26 @@ state outside the document does not independently trigger a menu refresh.
 An editor embedded inside a side block retains its own context-menu input and
 does not open the enclosing side card's menu.
 
+<!-- <NO-COMMIT>
+  Пустая строка rootElementId даёт панели заметки пустой набор элементов: при
+  монтировании у неё нет основания создавать или обновлять карточки холста. У
+  обычных панелей null означает доступ ко всему дереву элементов.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Поля заметки входят в принимающую поверхность. В пустую область можно бросить
+  PNG. После Undo снова появится кнопка, а Enter создаст пишущий блок с кареткой
+  уже внутри него.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  У каждой заметки своё выделение. Команды вложения, удаления и вставки работают
+  в границах её контейнера. Undo общее для документа, поэтому оно возвращает и
+  перенос между допустимыми панелями.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  В демо можно сравнить рост рядом с одним якорем: у flow-заметки следующий
+  абзац остаётся на месте, а у правого обсуждения с reserve отступ увеличивается
+  по мере добавления ответов.
+  </NO-COMMIT> -->
 `SideBlockEditor` provides this panel to its children. Supply the record's
 `data.rootBlockId`; the panel displays that container's children and shares
 document history.
@@ -443,6 +637,11 @@ context menu also adds notes to the left or right of the clicked block, or creat
 a right-side comment thread. Comment threads use the same side layout with
 reserved spacing, so the following block moves down as replies are added.
 
+<!-- <NO-COMMIT>
+  Переход из card в editor прячет даже SVG-пунктир. Возврат в card показывает
+  прежние цвета, а системный запрет движения отключает только анимацию, сохраняя
+  сами штрихи.
+  </NO-COMMIT> -->
 The demo note's top-right controls delete the whole note or open its appearance
 settings. Appearance, fill, border color, dashed style, and dash animation are
 stored on the document container. Fill and border use the same color swatches as
@@ -453,6 +652,11 @@ use the editor's normal keyboard and context-menu block actions.
 
 ## Lifecycle and compatibility
 
+<!-- <NO-COMMIT>
+  При удалении якоря заметка пропадает с экрана, но её текст остаётся в
+  хранилище. Undo возвращает тот же якорь и привязку. Удаление самой заметки с
+  её деревом — отдельное действие владельца.
+  </NO-COMMIT> -->
 Deleting or moving a page anchor does not delete or move its side record or
 owned subtree. A missing anchor hides the side item as an orphan; undoing the
 anchor deletion makes it visible again. Removing only the association likewise
@@ -461,6 +665,11 @@ an editable item should use the grouped removal shown above when both values are
 to be deleted. Undo restores the association and subtree together; independent
 block edits use their normal document history entries.
 
+<!-- <NO-COMMIT>
+  У старых экспериментальных снимков номер версии совпадает, а форма корней
+  другая. Контейнеры из additionalBlocks нужно перенести с прежними ID, иначе
+  сохранённые rootBlockId перестанут указывать на содержимое.
+  </NO-COMMIT> -->
 Snapshots produced by the former experimental branch may contain a schema-v9
 `additionalBlocks` field. That field is not part of the selected snapshot
 contract and must not be passed through as though it were supported: migrate

@@ -40,18 +40,61 @@ type PanelBlocksEditor = BlockManagerEditor & {
 
 const EMPTY_IDS: readonly string[] = [];
 
+/* <NO-COMMIT>
+ * На каждый вызов подписки создаём отдельную запись, даже если на тот же ID уже
+ * смотрят другие слушатели. Например, строка может следить за узлом, а меню —
+ * за всем его поддеревом.
+ * </NO-COMMIT> */
 /** One keyed block subscription and its last known panel membership. */
 type PanelBlockObserver = {
+  /* <NO-COMMIT>
+   * Для каждого предка храним ID его ребёнка на пути к наблюдаемому узлу. После
+   * переноса старый путь уже нельзя восстановить из модели, но с запомненных
+   * ветвей всё ещё надо снять подписку.
+   * </NO-COMMIT> */
   readonly ancestors: Map<string, string>;
+  /* <NO-COMMIT>
+   * Потомок может сменить область вместе с целой группой, не меняя собственной
+   * записи. По его ID заново проверяем доступность через панель.
+   * </NO-COMMIT> */
   readonly id: string;
+  /* <NO-COMMIT>
+   * Слушателю достаточно сигнала перечитать блок через панель. При уходе ветви
+   * он получит undefined, хотя сам блок по-прежнему может существовать в
+   * документе.
+   * </NO-COMMIT> */
   readonly listener: () => void;
+  /* <NO-COMMIT>
+   * Здесь запоминается доступность через границу панели. Она нужна и для
+   * существующего во внешнем дереве ID, чтобы его последующий вход вызвал
+   * первое уведомление.
+   * </NO-COMMIT> */
   present: boolean;
 };
 
+/* <NO-COMMIT>
+ * Два наблюдаемых потомка могут иметь общий путь до границы панели. На каждом
+ * общем предке достаточно одной подписки на его собственную запись, независимо
+ * от глубины этих потомков.
+ * </NO-COMMIT> */
 /** Shared direct-child tracker for observers below one panel ancestor. */
 type PanelAncestorObserver = {
+  /* <NO-COMMIT>
+   * Под одним ребёнком предка может лежать целая группа наблюдаемых строк. Если
+   * эта ветвь ушла, по её ID найдём всех затронутых слушателей, не перебирая
+   * другие ветви предка.
+   * </NO-COMMIT> */
   readonly branches: Map<string, Set<PanelBlockObserver>>;
+  /* <NO-COMMIT>
+   * Уведомление записи говорит только о том, что её надо перечитать. Сохраняем
+   * прежних детей, чтобы отличить перестановку соседей от исчезновения ветви с
+   * подписчиками.
+   * </NO-COMMIT> */
   childIds: readonly string[];
+  /* <NO-COMMIT>
+   * Отписка принадлежит предку целиком. Уход одной наблюдаемой ветви оставляет
+   * канал открытым, пока он нужен хотя бы одной другой ветви того же предка.
+   * </NO-COMMIT> */
   readonly unsubscribe: () => void;
 };
 
@@ -64,14 +107,38 @@ type PanelAncestorObserver = {
  * editor remains accessible separately and is not constrained by this facade.
  */
 export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
+  /* <NO-COMMIT>
+   * Полный набор нужен при изменении границы всей панели. Во время обычной
+   * рассылки по нему также проверяем, что предыдущий слушатель не снял
+   * следующего.
+   * </NO-COMMIT> */
   /** Mounted keyed observers sharing this panel's hierarchy subscriptions. */
   private readonly blockObservers = new Set<PanelBlockObserver>();
+  /* <NO-COMMIT>
+   * Общий узел пути хранится один раз. Поэтому монтаж ещё одной соседней строки
+   * не добавляет второго слушателя записи её родителя.
+   * </NO-COMMIT> */
   /** Shared child-list subscriptions keyed by ancestors of mounted observers. */
   private readonly ancestorObservers = new Map<string, PanelAncestorObserver>();
+  /* <NO-COMMIT>
+   * Здесь и существующие блоки за границей, и ещё не созданные ID. Вставка
+   * такого блока снаружи оставляет подписку тихой, а перенос внутрь одного его
+   * предка уже должен сообщить о появлении.
+   * </NO-COMMIT> */
   /** Observers that must inspect every hierarchy edit to detect entry into this panel. */
   private readonly outsideBlockObservers = new Set<PanelBlockObserver>();
+  /* <NO-COMMIT>
+   * Корень внутренней панели может выйти из внешней области вместе со своим
+   * предком. Свой список детей у него не изменится, но прежняя доступность всех
+   * этих детей уже недействительна.
+   * </NO-COMMIT> */
   /** Whether the fixed boundary is currently visible through the source editor. */
   private observerBoundaryPresent = true;
+  /* <NO-COMMIT>
+   * Ссылка существует только пока у панели есть наблюдатели. После последней
+   * отписки вставка в соседнее хранилище уже не должна вызывать даже проверку
+   * доступности корня.
+   * </NO-COMMIT> */
   /** Shared document hierarchy subscription, installed while keyed observers exist. */
   private unsubscribeObserverStructure: (() => void) | undefined;
   /**
@@ -619,6 +686,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     return super.outdentBlocks([...ids]);
   }
 
+  /* <NO-COMMIT>
+   * Сбрасываем таблицы этой панели до освобождения подписок базовым менеджером.
+   * Если уничтожение началось посреди рассылки, оставшиеся слушатели уже не
+   * считаются активными.
+   * </NO-COMMIT> */
   /**
    * Releases panel block subscriptions and observer callbacks without affecting the borrowed manager.
    *
@@ -641,6 +713,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
    * @returns Cleanup that removes both record and hierarchy subscriptions.
    */
   private observe(id: string, listener: () => void, node: boolean): () => void {
+    /* <NO-COMMIT>
+     * Для одной и той же подписки события записи и иерархии используют общее
+     * последнее состояние. Так уведомление о видимости учитывает и перенос,
+     * который не трогал текст самого блока.
+     * </NO-COMMIT> */
     const observer: PanelBlockObserver = {
       ancestors: new Map(),
       id,
@@ -648,27 +725,57 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
       present: this.hasBlock(id),
     };
     const notify = () => {
+      /* <NO-COMMIT>
+       * Во время рассылки один слушатель может снять другого или уничтожить
+       * панель. Пропускаем уже снятую запись до проверки видимости, иначе могли
+       * бы вернуть ей подписки на предков.
+       * </NO-COMMIT> */
       if (!this.blockObservers.has(observer)) {
         return;
       }
       const next = this.hasBlock(id);
+      /* <NO-COMMIT>
+       * При редактировании видимого узла слушатель должен сработать и без смены
+       * границы. При выходе нужен ещё один сигнал об исчезновении, а следующие
+       * правки уже внешнего блока для панели не видны.
+       * </NO-COMMIT> */
       const changed = observer.present || next;
       this.setObserverPresence(observer, next);
       if (changed) {
         listener();
       }
     };
+    /* <NO-COMMIT>
+     * Подписка на узел пропускает изменение текста его ребёнка, рекурсивная
+     * подписка на того же родителя его получает. Вход или выход всего поддерева
+     * из области важен для обеих.
+     * </NO-COMMIT> */
     const unsubscribeRecord = node
       ? super.subscribeBlockNode(id, notify)
       : super.subscribeBlock(id, notify);
     this.blockObservers.add(observer);
+    /* <NO-COMMIT>
+     * У видимого блока есть путь до корня, который можно отслеживать сразу. Для
+     * отсутствующего такой путь неизвестен: он может появиться в панели позднее
+     * вместе с родителем или после Undo.
+     * </NO-COMMIT> */
     if (!observer.present) {
       this.outsideBlockObservers.add(observer);
     } else {
       this.trackObserverAncestors(observer);
     }
+    /* <NO-COMMIT>
+     * Сколько бы строк ни было смонтировано, новые записи пользуются одной
+     * подпиской на структуру. Не нужен отдельный общий обход при каждом
+     * уведомлении для каждого видимого ID.
+     * </NO-COMMIT> */
     this.startObserverStructureTracking();
     return () => {
+      /* <NO-COMMIT>
+       * Убираем и подписку на данные блока, и его участие в ветвях предков.
+       * После последнего слушателя снимаем также проверку внешних ID, иначе
+       * будущий Undo через структуру мог бы снова вызвать снятую подписку.
+       * </NO-COMMIT> */
       unsubscribeRecord();
       this.untrackObserverAncestors(observer);
       this.outsideBlockObservers.delete(observer);
@@ -678,6 +785,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     };
   }
 
+  /* <NO-COMMIT>
+   * Общий канал замечает вход блока, который прежде лежал снаружи и не имел
+   * пути внутри панели. Уход уже видимой ветви можно обнаружить точнее по
+   * списку детей её прежнего предка.
+   * </NO-COMMIT> */
   /**
    * Installs the shared hierarchy subscriptions used by all keyed block observers.
    *
@@ -691,11 +803,21 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     if (this.unsubscribeObserverStructure) {
       return;
     }
+    /* <NO-COMMIT>
+     * Запоминаем, видит ли внешний редактор корень этой панели до первой
+     * правки. Сравнение после транзакции обнаружит как потерю корня, так и его
+     * возврат при Undo.
+     * </NO-COMMIT> */
     this.observerBoundaryPresent = this.isObserverBoundaryPresent();
     this.unsubscribeObserverStructure = super.subscribeStructure(() => {
       const boundaryPresent = this.isObserverBoundaryPresent();
       const boundaryChanged = boundaryPresent !== this.observerBoundaryPresent;
       this.observerBoundaryPresent = boundaryPresent;
+      /* <NO-COMMIT>
+       * Если из внешней панели ушла внутренняя граница, перечитываем даже
+       * неизменившихся потомков. При вставке в соседнее хранилище прежняя
+       * граница на месте: обходить видимые строки страницы не требуется.
+       * </NO-COMMIT> */
       if (boundaryChanged) {
         this.reconcileObservers(this.blockObservers, true);
       } else {
@@ -704,6 +826,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     });
   }
 
+  /* <NO-COMMIT>
+   * Здесь проверяем членство в области, а не ревизию текста. При обычном
+   * переносе набор ограничен потомками ушедшей ветви или ранее внешними ID, и
+   * правка соседнего блока не требует опроса всей панели.
+   * </NO-COMMIT> */
   /**
    * Rechecks membership for a stable snapshot of the supplied observers.
    *
@@ -718,23 +845,43 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     if (observers.size === 0) {
       return;
     }
+    /* <NO-COMMIT>
+     * Снимок набора позволяет слушателю менять подписки во время обхода.
+     * Повторно проверяем каждую запись в живом наборе, иначе второй слушатель
+     * мог бы получить событие уже после отписки из первого.
+     * </NO-COMMIT> */
     [...observers].forEach((observer) => {
       if (!this.blockObservers.has(observer)) {
         return;
       }
       const next = this.hasBlock(observer.id);
       if (next === observer.present) {
+        /* <NO-COMMIT>
+         * При переносе между группами внутри той же панели блок остаётся
+         * видимым. Обновляем путь без сигнала об исчезновении, чтобы следующий
+         * перенос новой группы наружу всё же дошёл до её потомка.
+         * </NO-COMMIT> */
         if (next && refreshAncestors) {
           this.untrackObserverAncestors(observer);
           this.trackObserverAncestors(observer);
         }
         return;
       }
+      /* <NO-COMMIT>
+       * До вызова слушателя уже должно быть известно новое членство и
+       * установлен новый путь. Слушатель вправе синхронно отписаться, в том
+       * числе от только что построенной цепочки.
+       * </NO-COMMIT> */
       this.setObserverPresence(observer, next);
       observer.listener();
     });
   }
 
+  /* <NO-COMMIT>
+   * Видимый блок наблюдаем по предкам, а вышедший переносим в набор ожидания
+   * входа. За счёт этого Undo переноса снова обнаружит блок, даже если его
+   * собственный текст не менялся.
+   * </NO-COMMIT> */
   /**
    * Updates one observer's membership and its participation in global entry checks.
    *
@@ -746,6 +893,10 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     if (observer.present === present) {
       return;
     }
+    /* <NO-COMMIT>
+     * Сначала снимаем прежний путь из сохранённого индекса. После смены
+     * родителя текущие данные документа описывают уже другую цепочку.
+     * </NO-COMMIT> */
     this.untrackObserverAncestors(observer);
     observer.present = present;
     if (present) {
@@ -756,6 +907,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     }
   }
 
+  /* <NO-COMMIT>
+   * Обходим реальную цепочку родителей до границы. Если переместят не
+   * наблюдаемую строку, а предка её родителя, исчезновение соответствующей
+   * ветви всё равно приведёт к проверке строки.
+   * </NO-COMMIT> */
   /**
    * Tracks direct-child removals along one present observer's scoped ancestor chain.
    *
@@ -763,6 +919,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
    * @returns No value after every ancestor up to the fixed boundary is shared and indexed.
    */
   private trackObserverAncestors(observer: PanelBlockObserver): void {
+    /* <NO-COMMIT>
+     * Для панели всего документа перенос между родителями не меняет область. У
+     * включённого в панель корня также нет внутреннего предка, а удаление и
+     * Undo самого корня по-прежнему видны по подписке.
+     * </NO-COMMIT> */
     if (this.rootBlockId === null || observer.id === this.rootBlockId) {
       return;
     }
@@ -771,6 +932,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     let ancestorId = blocks.getParentId(childId);
     while (ancestorId !== null && ancestorId !== undefined) {
       this.addAncestorObserver(ancestorId, childId, observer);
+      /* <NO-COMMIT>
+       * Выше корня принадлежность определяется видимостью границы во внешней
+       * панели. Так внутренняя подписка не привязывает каждого потомка ко всем
+       * узлам внешнего редактора.
+       * </NO-COMMIT> */
       if (ancestorId === this.rootBlockId) {
         return;
       }
@@ -779,6 +945,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     }
   }
 
+  /* <NO-COMMIT>
+   * Строки, чей путь проходит через одного предка, делят подписку на его
+   * запись. ID ребёнка отличает затронутую ветвь от остальных, когда у предка
+   * меняется список детей.
+   * </NO-COMMIT> */
   /**
    * Adds one observer below an ancestor branch, sharing the ancestor's node subscription.
    *
@@ -797,7 +968,17 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
       const branches = new Map<string, Set<PanelBlockObserver>>();
       tracked = {
         branches,
+        /* <NO-COMMIT>
+         * Запоминаем непосредственных детей модели. После переноса группы
+         * именно прежний список подскажет, какая ветвь исчезла, хотя её ребёнок
+         * уже числится в другом месте.
+         * </NO-COMMIT> */
         childIds: this.editor.getDocument().blocks.getChildIds(ancestorId),
+        /* <NO-COMMIT>
+         * Для границы важны изменения списка детей предка. Подписка на его узел
+         * не вызывает переобход всей цепочки при каждом вводе текста в глубине
+         * заметки.
+         * </NO-COMMIT> */
         unsubscribe: super.subscribeBlockNode(ancestorId, () => {
           this.recordRemovedObserverBranches(ancestorId);
         }),
@@ -809,10 +990,20 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
       branch = new Set();
       tracked.branches.set(childId, branch);
     }
+    /* <NO-COMMIT>
+     * Индекс по ребёнку находит слушателей ушедшей ветви. Обратная запись у
+     * подписчика позволяет снять его со старого пути после переноса и оставить
+     * остальных подписанными.
+     * </NO-COMMIT> */
     branch.add(observer);
     observer.ancestors.set(ancestorId, childId);
   }
 
+  /* <NO-COMMIT>
+   * Исчезновение непосредственного ребёнка может означать выход всех
+   * наблюдателей его поддерева. Новая строка рядом или перестановка детей при
+   * том же составе такого выхода не создают.
+   * </NO-COMMIT> */
   /**
    * Reconciles observers below direct children removed from one tracked ancestor.
    *
@@ -827,6 +1018,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     const next = this.editor.getDocument().blocks.getChildIds(ancestorId);
     const nextIds = new Set(next);
     const affected = new Set<PanelBlockObserver>();
+    /* <NO-COMMIT>
+     * Из прежних ветвей выбираем только исчезнувшие. Если ветвь нашлась среди
+     * новых детей на другой позиции, чтение доступности всех её потомков было
+     * бы лишним.
+     * </NO-COMMIT> */
     tracked.childIds.forEach((childId) => {
       if (!nextIds.has(childId)) {
         tracked.branches.get(childId)?.forEach((observer) => {
@@ -834,10 +1030,20 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
         });
       }
     });
+    /* <NO-COMMIT>
+     * Следующее изменение может начаться из самого слушателя. Устанавливаем
+     * новый список детей заранее, чтобы при таком входе не принять уже
+     * обработанный уход ветви за ещё один.
+     * </NO-COMMIT> */
     tracked.childIds = next;
     this.reconcileObservers(affected, true);
   }
 
+  /* <NO-COMMIT>
+   * Для отписки используем путь, запомненный до изменения. Даже если группу
+   * удалили из документа целиком, можно освободить её наблюдателей без обхода
+   * уже исчезнувшего дерева.
+   * </NO-COMMIT> */
   /**
    * Removes one observer from every shared ancestor branch it currently uses.
    *
@@ -852,6 +1058,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
       if (branch?.size === 0) {
         tracked?.branches.delete(childId);
       }
+      /* <NO-COMMIT>
+       * Пока у предка остаётся хоть одна наблюдаемая ветвь, сохраняем его
+       * канал. Как только исчезнет последняя, удаляем и подписку на модель, и
+       * запись этого предка из карты панели.
+       * </NO-COMMIT> */
       if (tracked?.branches.size === 0) {
         tracked.unsubscribe();
         this.ancestorObservers.delete(ancestorId);
@@ -860,6 +1071,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     observer.ancestors.clear();
   }
 
+  /* <NO-COMMIT>
+   * Внутреннему редактору важна видимость его корня через внешнюю панель.
+   * Например, вынос контейнера с этим корнем оставляет корень в модели, но
+   * лишает внутреннюю панель доступа сразу ко всем его детям.
+   * </NO-COMMIT> */
   /**
    * Checks whether this panel's fixed boundary remains visible through its source editor.
    *
@@ -869,6 +1085,11 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
     return this.rootBlockId === null || this.editor.blocks.hasBlock(this.rootBlockId);
   }
 
+  /* <NO-COMMIT>
+   * Пока слушателей нет, корень может исчезнуть или вернуться. Следующая
+   * подписка возьмёт видимость заново, без сравнения с состоянием прежнего
+   * набора слушателей.
+   * </NO-COMMIT> */
   /**
    * Removes shared hierarchy subscriptions when the panel has no keyed observers.
    *

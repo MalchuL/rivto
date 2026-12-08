@@ -4,20 +4,49 @@ import type { BlockEditorBlocks } from "../../adapter/types";
 import type { BlockChildPlacement } from "../components/block-layout/block-item-context";
 import { useBlockEditorController } from "../hooks/use-block-editor-controller";
 
+/* <NO-COMMIT>
+ * Группу создаём для списка настоящих детей одного родителя. Даже если на
+ * поверхности все они верхние строки, их вставки и перестановки следуют порядку
+ * модели, а подписка на запись родителя нужна только одна.
+ * </NO-COMMIT> */
 /** One canonical sibling list and its addressed mounted readers. */
 interface BlockRootPlacementGroup {
+  /* <NO-COMMIT>
+   * Карта включает скрытых соседей. Если видна лишь вторая строка, её
+   * предшественником всё равно будет первая строка из дерева. Иначе перенос
+   * поставил бы блок за неправильную границу.
+   * </NO-COMMIT> */
   /** Stable placements indexed by every canonical child in this sibling list. */
   placements: Map<string, BlockChildPlacement>;
+  /* <NO-COMMIT>
+   * Слушатель привязан к одной строке, а не к позиции в массиве. При
+   * перестановке пары достаточно уведомить строки, у которых сменился хотя бы
+   * один сосед.
+   * </NO-COMMIT> */
   /** Mounted placement readers indexed by canonical block ID. */
   readonly listeners: Listeners<Record<string, void>>;
+  /* <NO-COMMIT>
+   * До первой подписки можно прочитать список для рендера, не подключаясь к
+   * модели. После подключения одна функция освобождает источник всего списка,
+   * когда отпишется последняя строка.
+   * </NO-COMMIT> */
   /** Releases the one shared model subscription, when attached. */
   release?: () => void;
 }
 
 /** Occurrence-local canonical neighbors with stable identity for unchanged roots. */
 class BlockRootPlacementStore {
+  /* <NO-COMMIT>
+   * Дети разных контейнеров не делят карту соседей. Переход того же блока из
+   * контейнера в корневой список переводит поиск в группу с ключом null.
+   * </NO-COMMIT> */
   private readonly groups = new Map<string | null, BlockRootPlacementGroup>();
 
+  /* <NO-COMMIT>
+   * Конструктор принимает только чтение списков и подписки на них. Пока ни одна
+   * строка не запросила размещение, создавать карты или читать дерево редактора
+   * не нужно.
+   * </NO-COMMIT> */
   /**
    * Retains borrowed hierarchy reads without attaching model listeners during render.
    *
@@ -30,6 +59,11 @@ class BlockRootPlacementStore {
     >,
   ) {}
 
+  /* <NO-COMMIT>
+   * Ищем ID только в списке указанного родителя. После переноса чтение старой
+   * пары может вернуть undefined: прежние соседи больше не задают допустимую
+   * границу вставки.
+   * </NO-COMMIT> */
   /**
    * Reads one stable canonical placement without repeatedly reading its complete sibling list.
    *
@@ -41,6 +75,11 @@ class BlockRootPlacementStore {
     return this.getGroup(parentId).placements.get(blockId);
   }
 
+  /* <NO-COMMIT>
+   * При первом подключении синхронизируем снимок с моделью. Остальные строки
+   * того же списка добавляют свои обратные вызовы к уже работающей подписке,
+   * даже когда у родителя тысячи детей.
+   * </NO-COMMIT> */
   /**
    * Shares one model listener among mounted siblings and releases it after their last unmount.
    *
@@ -55,9 +94,19 @@ class BlockRootPlacementStore {
    * @returns Disposer releasing that listener and the unused shared model subscription.
    */
   subscribe = (parentId: string | null, blockId: string, listener: () => void): (() => void) => {
+    /* <NO-COMMIT>
+     * Регистрируем слушателя до контрольного чтения. Если между первым рендером
+     * и подпиской успели поменяться соседи этой строки, их новая пара попадёт в
+     * уже подключённый канал.
+     * </NO-COMMIT> */
     const group = this.getGroup(parentId);
     const unsubscribe = group.listeners.subscribe(blockId, listener);
     if (!group.release) {
+      /* <NO-COMMIT>
+       * При повторном монтаже у того же родителя может быть уже другая группа.
+       * Проверяем тождество объекта, чтобы запоздавший сигнал прежней подписки
+       * не обновил снимки новой группы.
+       * </NO-COMMIT> */
       /**
        * Refreshes only while this exact group remains current for delegated callbacks.
        *
@@ -69,11 +118,21 @@ class BlockRootPlacementStore {
         }
       };
       try {
+        /* <NO-COMMIT>
+         * Первый рендер читает исходный список. После подключения к родителю
+         * или корням читаем его второй раз, закрывая промежуток, в котором
+         * модель могла измениться без нашего слушателя.
+         * </NO-COMMIT> */
         group.release =
           parentId === null
             ? this.blocks.subscribeBlockIds(refreshCurrentGroup)
             : this.blocks.subscribeBlockNode(parentId, refreshCurrentGroup);
         this.refresh(parentId, group);
+      /* <NO-COMMIT>
+       * Если адаптер бросил ошибку при подключении или первом перечитывании,
+       * убираем и адресного слушателя, и группу. При следующем обращении можно
+       * снова подключиться к актуальному списку.
+       * </NO-COMMIT> */
       } catch (error) {
         unsubscribe();
         this.releaseGroup(parentId, group);
@@ -82,12 +141,22 @@ class BlockRootPlacementStore {
     }
     return () => {
       unsubscribe();
+      /* <NO-COMMIT>
+       * Когда ушла последняя строка этого родителя, освобождаем его канал
+       * сразу. Повторный монтаж, в том числе при StrictMode, начнёт чтение с
+       * актуального списка соседей.
+       * </NO-COMMIT> */
       if (!group.listeners.size) {
         this.releaseGroup(parentId, group);
       }
     };
   };
 
+  /* <NO-COMMIT>
+   * Соседние строки при рендере делят один снимок до подписки. React может
+   * отказаться от этого рендера, поэтому кэш без слушателей не должен ждать
+   * обязательного размонтирования.
+   * </NO-COMMIT> */
   /**
    * Creates one detached snapshot for a canonical sibling list on its first read.
    *
@@ -104,11 +173,21 @@ class BlockRootPlacementStore {
     if (current) {
       return current;
     }
+    /* <NO-COMMIT>
+     * Публикуем группу только после чтения всего списка. Если родительский
+     * адаптер бросил исключение, повторное обращение построит карту заново и
+     * увидит настоящего соседа вместо пустого результата.
+     * </NO-COMMIT> */
     const group: BlockRootPlacementGroup = {
       placements: this.readPlacements(parentId),
       listeners: new Listeners<Record<string, void>>(),
     };
     this.groups.set(parentId, group);
+    /* <NO-COMMIT>
+     * Группу могли прочесть в рендере, который React так и не подключил. После
+     * микрозадачи следующее чтение такой группы снова запросит модель, а
+     * успевшая подключиться группа сохранит снимок.
+     * </NO-COMMIT> */
     queueMicrotask(() => {
       if (this.groups.get(parentId) === group && !group.listeners.size && !group.release) {
         this.groups.delete(parentId);
@@ -117,6 +196,11 @@ class BlockRootPlacementStore {
     return group;
   }
 
+  /* <NO-COMMIT>
+   * Для одного уведомления родителя строим один новый список размещений. Сам
+   * обход детей остаётся линейным, зато перечитывать размещение в React нужно
+   * лишь строкам с изменившимися соседями.
+   * </NO-COMMIT> */
   /**
    * Publishes actual sibling neighbors while reusing every unchanged placement object.
    *
@@ -138,6 +222,11 @@ class BlockRootPlacementStore {
     }
   }
 
+  /* <NO-COMMIT>
+   * Строим карту по порядку модели отдельно от прежней. Так неизменившиеся
+   * объекты можно переиспользовать, а слушатель не увидит наполовину
+   * обновлённый список при ошибке чтения.
+   * </NO-COMMIT> */
   /**
    * Reads one sibling list and preserves placement identity for unchanged neighbors.
    *
@@ -152,6 +241,11 @@ class BlockRootPlacementStore {
     parentId: string | null,
     previous?: ReadonlyMap<string, BlockChildPlacement>,
   ): Map<string, BlockChildPlacement> {
+    /* <NO-COMMIT>
+     * null означает реальные корни, а у ребёнка, показанного как корень, читаем
+     * детей настоящего родителя. Если этот родитель уже исчез, старые
+     * размещения больше не годятся.
+     * </NO-COMMIT> */
     const roots =
       parentId === null
         ? (this.blocks.getRootIds() ?? [])
@@ -160,17 +254,36 @@ class BlockRootPlacementStore {
     roots.forEach((blockId, index) => {
       const previousId = roots[index - 1] ?? null;
       const nextId = roots[index + 1] ?? null;
+      /* <NO-COMMIT>
+       * У строки могли поменяться индекс и расстояние до начала списка, но
+       * остаться те же два соседа. Для её границ вставки этого достаточно,
+       * поэтому сохраняем старый объект и пропускаем уведомление.
+       * </NO-COMMIT> */
       const old = previous?.get(blockId);
       placements.set(
         blockId,
         old?.previousId === previousId && old.nextId === nextId
           ? old
+          /* <NO-COMMIT>
+           * Край списка обозначаем отсутствующим соседом. Только у
+           * единственного корня документа одновременно равны null и родитель, и
+           * обе соседние позиции.
+           * </NO-COMMIT> */
           : { blockId, parentId, previousId, nextId },
       );
     });
+    /* <NO-COMMIT>
+     * Отдаём карту сразу со всеми соседями. Слушатель, вызванный для одной
+     * строки, сможет синхронно прочесть уже новое положение другой.
+     * </NO-COMMIT> */
     return placements;
   }
 
+  /* <NO-COMMIT>
+   * Внешняя отписка может бросить исключение, и оно дойдёт до вызывающего кода.
+   * Сначала убираем локальные ссылки, чтобы следующее чтение всё равно
+   * построило новую группу.
+   * </NO-COMMIT> */
   /**
    * Releases one shared source and removes its cached snapshot even if disposal fails.
    *
@@ -182,13 +295,28 @@ class BlockRootPlacementStore {
   private releaseGroup(parentId: string | null, group: BlockRootPlacementGroup): void {
     const release = group.release;
     group.release = undefined;
+    /* <NO-COMMIT>
+     * Старый обработчик очистки относится к своему объекту группы. После
+     * повторного монтажа родительский ID останется тем же, поэтому проверки
+     * только по ключу недостаточно.
+     * </NO-COMMIT> */
     if (this.groups.get(parentId) === group) {
       this.groups.delete(parentId);
     }
+    /* <NO-COMMIT>
+     * Сначала исключаем группу из кэша. Если отписка адаптера завершится
+     * ошибкой, повторный запрос этого родителя не вернёт прежний снимок с
+     * неясным состоянием подписки.
+     * </NO-COMMIT> */
     release?.();
   }
 }
 
+/* <NO-COMMIT>
+ * Контекст передаёт только чтение и подписку. При переносе между родителями
+ * строки перестраивают адреса внутри того же хранилища и не заменяют контекст
+ * всех соседних строк.
+ * </NO-COMMIT> */
 /** Actual root placement snapshots; provider identity stays stable across hierarchy moves. */
 export const BlockRootPlacementContext = createContext<Pick<
   BlockRootPlacementStore,
@@ -200,6 +328,11 @@ interface BlockRootPlacementsProps {
   readonly children: ReactNode;
 }
 
+/* <NO-COMMIT>
+ * Хранилище принадлежит экземпляру BlockEditor и набору blocks его адаптера.
+ * Другой редактор с такими же ID получает собственные списки, а последняя
+ * ушедшая строка освобождает подписку своей группы.
+ * </NO-COMMIT> */
 /**
  * Shares addressed canonical placements without propagating root-list changes through React context.
  *

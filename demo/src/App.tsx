@@ -5,6 +5,10 @@ import { mindmapExtension } from "./extensions/mindmap/mindmap";
 import { ElementRegistrationTest } from "./ElementRegistrationTest";
 import { EditorLifecycleTest } from "./EditorLifecycleTest";
 import { DemoEditorPanels } from "./editor-panels";
+/* <NO-COMMIT>
+ * У журнала и у реплики в комнате общий набор команд, но разное начало работы.
+ * Журнал создаёт примеры сам, присоединённая панель ждёт корни автора.
+ * </NO-COMMIT> */
 import {
   DemoSideLayoutConnectorModeControl,
   DemoSideLayoutConnectorModeProvider,
@@ -29,6 +33,10 @@ import {
   COLUMNS_BLOCK_TYPE,
   createBentoBlockInput,
   createColumnsBlockInput,
+  /* <NO-COMMIT>
+   * Браузер может зарегистрировать новый тип в реестре открытого журнала и тут
+   * же создать его карточку. Перезапуск редактора для этого не нужен.
+   * </NO-COMMIT> */
   createEditableSideBlock,
   SideLayoutRegistry,
   createReactEditor,
@@ -46,9 +54,18 @@ import {
   PageSurface,
   standardPreset,
   fileExtension,
+  /* <NO-COMMIT>
+   * По ID привязки можно прочитать ширину и данные конкретной записи. Корень
+   * страницы нужен отдельно: среди корней всего документа есть ещё хранилище
+   * заметок.
+   * </NO-COMMIT> */
   getSideBlock,
   getSideBlockPage,
   imageExtension,
+  /* <NO-COMMIT>
+   * Демо сначала наполняет документ. Подготовка переносит готовые блоки под
+   * корень страницы, сохраняя их ID для диапазонов холста и ссылок.
+   * </NO-COMMIT> */
   prepareSideBlockPage,
   type ReactEditorExtension,
   type BinaryProvider,
@@ -61,6 +78,10 @@ import {
   useEditorMode,
   type ReactEditorApi,
   type MarkdownLinkClick,
+  /* <NO-COMMIT>
+   * Локальная подготовка и получение данных от соседа возвращают одну пару ID.
+   * При монтировании из этой пары панели нужен только корень страницы.
+   * </NO-COMMIT> */
   type SideBlockPage,
 } from "@chulane/rivto-react";
 import {
@@ -96,6 +117,11 @@ const DEMO_LOCAL_FILE_ROUTE = "/__rivto_demo_local_file";
 const DEMO_CLIPBOARD_FILE_ROUTE = "/__rivto_demo_clipboard_file";
 const DEMO_OPEN_FILE_ROUTE = "/__rivto_demo_open_file";
 
+/* <NO-COMMIT>
+ * Обычному журналу нужны заметки и пункт Add comment у блока. Присутствие
+ * sideBlocks в URL дополнительно включает команды обсуждений и их панель на
+ * холсте.
+ * </NO-COMMIT> */
 /**
  * Enables the optional comments example when requested in the demo URL.
  *
@@ -114,6 +140,10 @@ function demoCommentsExtensions(
   return demoSideBlockExtensions(includeComments, registry);
 }
 
+/* <NO-COMMIT>
+ * Здесь проверяется присутствие параметра: даже sideBlocks=0 включает режим. То
+ * же условие при подготовке документа даёт командам видимую страницу с якорями.
+ * </NO-COMMIT> */
 /**
  * Reports whether the active demo route installs editable side blocks.
  *
@@ -395,6 +425,11 @@ interface DemoEditorRuntime {
   readonly editor: DocumentEditorAPI;
   readonly reactEditor: ReactEditorApi;
   readonly editorStorage?: EditorStorage;
+  /* <NO-COMMIT>
+   * У подготовленного документа полный список корней содержит и хранилище.
+   * Панель начинает обход с детей pageRootId, иначе показала бы и служебные
+   * блоки.
+   * </NO-COMMIT> */
   readonly pageRootId?: string;
 }
 
@@ -447,6 +482,11 @@ async function createDemoEditor() {
   const imageFirst = demoParams.has("imageFirst");
   const imageOnly = demoParams.has("imageOnly");
   const fileOnly = demoParams.has("fileOnly");
+  /* <NO-COMMIT>
+   * Готовая пара заметок появляется при открытии обычного журнала. Явный
+   * sideBlocks оставляет команды доступными, но даёт начать с пустого списка
+   * привязок.
+   * </NO-COMMIT> */
   const showSideExamples =
     !demoParams.has("test_features") &&
     !demoParams.has("sideBlocks") &&
@@ -455,6 +495,10 @@ async function createDemoEditor() {
     !fileOnly;
   // Hand the already-open journal model to the editor cache exactly once.
   const prepared = new Map([[resources.document.id, resources.document]]);
+  /* <NO-COMMIT>
+   * У каждого открытого журнала свой реестр. Тип, добавленный в этот экземпляр
+   * после монтирования, сразу виден раскладке уже открытой страницы.
+   * </NO-COMMIT> */
   const sideLayoutRegistry = new SideLayoutRegistry();
   const editorStorage = new EditorStorage({
     openDocument: async (id) => {
@@ -480,6 +524,11 @@ async function createDemoEditor() {
             ? []
             : [imageExtension({ provider: demoBinaryProvider })]),
           standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
+          /* <NO-COMMIT>
+           * Кеш может открыть и документ, на который ссылается встраивание. Ему
+           * фабрика выделяет свой реестр, чтобы закрытие его редактора не сняло
+           * типы журнала.
+           * </NO-COMMIT> */
           ...demoCommentsExtensions(
             showSideExamples,
             documentEditor.getDocument().id === resources.document.id
@@ -514,6 +563,11 @@ async function createDemoEditor() {
   // The token changes on each create so a stale handle cannot be mistaken for a remount.
   const demoToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   Object.assign(window, {
+    /* <NO-COMMIT>
+     * Отсюда можно найти основную панель через panels.getDefault(), даже когда
+     * фокус внутри заметки. Реестр и операции чтения относятся к тому же живому
+     * редактору.
+     * </NO-COMMIT> */
     __rivtoDemo: {
       token: demoToken,
       editor,
@@ -529,15 +583,28 @@ async function createDemoEditor() {
   } else {
     seedJournalDemo(editor, demoRepeatCount());
   }
+  /* <NO-COMMIT>
+   * После подготовки оба конца авторских диапазонов остаются в детях страницы.
+   * Например, при repeat=2 все шесть карточек сохраняют ID и геометрию, а
+   * служебный диапазон между корнями на холсте этой страницы не виден.
+   * </NO-COMMIT> */
   let pageRootId: string | undefined;
   if (demoSideBlocksEnabled(showSideExamples)) {
     pageRootId = prepareSideBlockPage(editor).pageRootId;
+    /* <NO-COMMIT>
+     * Обе стартовые заметки используют один авторский блок. Они создаются до
+     * очистки истории, поэтому первый Undo пользователя не убирает примеры.
+     * </NO-COMMIT> */
     if (showSideExamples) {
       seedDemoSideBlocks(editor);
     }
   }
   editor.history.clear();
 
+  /* <NO-COMMIT>
+   * Вместе с ресурсами возвращаем границу именно этого документа: при открытии
+   * соседней даты у панели будет другой корень и другой редактор.
+   * </NO-COMMIT> */
   return { ...resources, editor, reactEditor: editor, editorStorage, pageRootId };
 }
 
@@ -1055,6 +1122,11 @@ async function createEmptyDemoEditor(pageDrag: PageDragOptions = {}) {
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
+      /* <NO-COMMIT>
+       * Пустой редактор устанавливает команды по параметру URL. Само
+       * подключение расширений ещё не создаёт корни или начальные заметки в
+       * документе.
+       * </NO-COMMIT> */
       ...demoCommentsExtensions(),
       pageDragExtension(pageDrag),
       ...edgelessPreset({ visuals: edgelessOptions }),
@@ -1102,6 +1174,10 @@ function acceptDemoExternalDrop(drop: BlockExternalDrop): boolean {
  * @throws If document, editor, or page preparation fails.
  */
 async function createEmptyJournalEditor(): Promise<DemoEditorRuntime> {
+  /* <NO-COMMIT>
+   * У вчерашней записи собственная подготовка и пустая история. Undo первого
+   * ввода возвращает пустую страницу с действующим корнем.
+   * </NO-COMMIT> */
   const runtime = await createEmptyDemoEditor();
   if (!demoSideBlocksEnabled()) {
     return runtime;
@@ -1139,6 +1215,11 @@ function JournalDate({ date }: { readonly date: Date }) {
   );
 }
 
+/* <NO-COMMIT>
+ * Панель инструментов одна для журнала, отдельных документов и реплик. Владелец
+ * передаёт ей сведения о подготовленной странице, поэтому число заметок считать
+ * не требуется.
+ * </NO-COMMIT> */
 /**
  * Shared chrome above each demo editor (mode, block IDs, delete, undo).
  *
@@ -1173,6 +1254,10 @@ function DemoToolbar({
   onVirtualizePageThresholdChange,
   virtualizePageOverscan,
   onVirtualizePageOverscanChange,
+  /* <NO-COMMIT>
+   * Показывать ли выбор линий, решает вызывающая панель. Сам выбранный режим
+   * хранит провайдер приложения и раздаёт его остальным панелям.
+   * </NO-COMMIT> */
   showSideBlockWires,
 }: {
   readonly editor: DocumentEditorAPI;
@@ -1198,6 +1283,10 @@ function DemoToolbar({
   readonly onVirtualizePageThresholdChange?: (threshold: boolean | number) => void;
   readonly virtualizePageOverscan?: number;
   readonly onVirtualizePageOverscanChange?: (count: number) => void;
+  /* <NO-COMMIT>
+   * Пропущенный флаг скрывает настройку. Обычной панели без боковой раскладки
+   * достаточно пропустить это свойство.
+   * </NO-COMMIT> */
   readonly showSideBlockWires?: boolean;
 }) {
   const { mode, setMode } = useEditorMode();
@@ -1295,6 +1384,10 @@ function DemoToolbar({
       </div>
       <div className="demo-toolbar-controls">
         <DocumentHtmlPermissionToggle documentId={editor.getDocument().id} />
+        {/* <NO-COMMIT>
+         * Даже при пустом списке заметок можно заранее выбрать режим линий.
+         * Первая созданная карточка сразу получит выбранное представление.
+         * </NO-COMMIT> */}
         {showSideBlockWires && <DemoSideLayoutConnectorModeControl />}
         <label className={DEMO_BLOCK_ID_TOGGLE_CLASS} title={DEMO_BLOCK_IDS_TOOLTIP}>
           <input
@@ -1460,6 +1553,10 @@ function JournalDemoApp() {
       }
       return resource;
     };
+    /* <NO-COMMIT>
+     * Сегодняшняя и вчерашняя записи создаются независимо. Обе должны быть
+     * готовы до монтирования, чтобы каждая Page сразу получила свой корень.
+     * </NO-COMMIT> */
     void Promise.all([retain(createDemoEditor()), retain(createEmptyJournalEditor())])
       .then(([today, yesterday]) => {
         if (active) {
@@ -1507,6 +1604,11 @@ function JournalDemoApp() {
             <EditorStorageContext.Provider value={todayEditor.editorStorage}>
               <DemoEditorPanels
                 editor={todayEditor.reactEditor}
+                /* <NO-COMMIT>
+                 * Начальная панель показывает детей страницы. При открытии
+                 * блока навигация использует его ID, а возврат по хлебным
+                 * крошкам восстанавливает эту исходную границу.
+                 * </NO-COMMIT> */
                 rootBlockId={todayEditor.pageRootId}
                 onPresentationChange={onPresentationChange}
                 documentTitle={
@@ -1531,6 +1633,11 @@ function JournalDemoApp() {
                       onVirtualizePageThresholdChange={setVirtualizePageThreshold}
                       virtualizePageOverscan={virtualizePageOverscan}
                       onVirtualizePageOverscanChange={setVirtualizePageOverscan}
+                      /* <NO-COMMIT>
+                       * Доступность настройки следует из подготовки сегодняшней
+                       * записи. Удаление последней заметки не должно прятать
+                       * выбор способа соединения.
+                       * </NO-COMMIT> */
                       showSideBlockWires={Boolean(todayEditor.pageRootId)}
                     />
                     <RevisionsPanel />
@@ -1543,6 +1650,11 @@ function JournalDemoApp() {
             </EditorStorageContext.Provider>
           </section>
           <section className="journal-document" data-journal-document="yesterday">
+            {/* <NO-COMMIT>
+             * Вчерашняя Page берёт ID из ресурсов вчерашнего документа. Даже
+             * при одинаковом режиме двух дат ID сегодняшней страницы для неё
+             * непригоден.
+             * </NO-COMMIT> */}
             <EditorPanel
               editor={yesterdayEditor.reactEditor}
               rootBlockId={yesterdayEditor.pageRootId}
@@ -1638,8 +1750,17 @@ async function createMultiEditor(
       props: { count: 20 },
     });
   }
+  /* <NO-COMMIT>
+   * Сначала независимый редактор создаёт свои образцы, затем переносит их под
+   * страницу. Очистка после переноса оставляет Undo только для дальнейших
+   * правок.
+   * </NO-COMMIT> */
   const page = demoSideBlocksEnabled() ? prepareSideBlockPage(editor) : undefined;
   editor.history.clear();
+  /* <NO-COMMIT>
+   * При наличии страницы возвращаем её ID вместе с исходными ресурсами. Тогда
+   * независимые левая и правая панели не перепутают области документа.
+   * </NO-COMMIT> */
   return page ? { ...runtime, pageRootId: page.pageRootId } : runtime;
 }
 
@@ -1681,6 +1802,11 @@ function MultiEditorPane({
     <section className="multi-editor-pane" data-multi-editor={side}>
       <BlockNumbersVisibleProvider visible={showBlockNumbers}>
         <BlockIdsVisibleProvider visible={showBlockIds}>
+          {/* <NO-COMMIT>
+           * У каждой половины свой редактор и свой корень. Без параметра
+           * sideBlocks обе по-прежнему открывают верхний уровень своего
+           * документа.
+           * </NO-COMMIT> */}
           <EditorPanel editor={runtime.reactEditor} rootBlockId={runtime.pageRootId}>
             <DemoToolbar
               editor={runtime.editor}
@@ -1688,6 +1814,11 @@ function MultiEditorPane({
               onShowBlockIdsChange={setShowBlockIds}
               showBlockNumbers={showBlockNumbers}
               onShowBlockNumbersChange={setShowBlockNumbers}
+              /* <NO-COMMIT>
+               * Для независимой панели проверяем её собственный корень. При
+               * включённой раскладке обе панели читают выбор линий из общего
+               * провайдера.
+               * </NO-COMMIT> */
               showSideBlockWires={Boolean(runtime.pageRootId)}
             />
             <RevisionsPanel />
@@ -1849,6 +1980,11 @@ async function createSyncedPeer(
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
+      /* <NO-COMMIT>
+       * Данные привязки приходят с реплики, а её рендерер устанавливается
+       * локально. Обеим сторонам комнаты нужны одинаковые типы, чтобы показать
+       * одни и те же записи.
+       * </NO-COMMIT> */
       ...demoCommentsExtensions(),
       // Every peer is a replica of the room's shared page, so drags between peers move in place.
       pageDragExtension({ documentIdentity: `${roomId}:shared` }),
@@ -1860,12 +1996,20 @@ async function createSyncedPeer(
       ...demoReviewReports(),
     ],
   });
+  /* <NO-COMMIT>
+   * Ожидание страницы может прерваться закрытием демо. До возврата ресурсов за
+   * освобождение созданного редактора и хранилища отвечает эта функция.
+   * </NO-COMMIT> */
   try {
     if (side === "left" && !editor.blocks.getRootIds().length) {
       const introId = editor.blocks.insertBlock({
         ...paragraphBlockFactory.createEmptyBlock(),
         content: "**Synced demo** — edit here or in the other pane.",
       }).id;
+      /* <NO-COMMIT>
+       * Второй абзац вставляем после первого до создания служебных корней. Обе
+       * строки создаёт только левая реплика. Правая получает их из комнаты.
+       * </NO-COMMIT> */
       editor.blocks.insertBlock(
         {
           ...paragraphBlockFactory.createEmptyBlock(),
@@ -1873,6 +2017,11 @@ async function createSyncedPeer(
         },
         editor.blocks.getInsertionDestinationAfter(introId),
       );
+      /* <NO-COMMIT>
+       * Повторы добавляются после последнего авторского блока до появления
+       * служебных корней. Подготовка затем переносит всю последовательность под
+       * страницу.
+       * </NO-COMMIT> */
       editor.history.batchUpdates(() => {
         let afterId = editor.blocks.getRootIds().at(-1);
         for (let index = 0; index < repeatCount; index += 1) {
@@ -1886,16 +2035,39 @@ async function createSyncedPeer(
         }
       });
     }
+    /* <NO-COMMIT>
+     * На маршруте без боковых блоков участники могут открывать полный документ
+     * сразу. В режиме заметок обеим панелям нужен опубликованный ID страницы.
+     * </NO-COMMIT> */
     let page: SideBlockPage | undefined;
     if (demoSideBlocksEnabled()) {
       if (side === "left") {
+        /* <NO-COMMIT>
+         * Только левая сторона подготавливает комнату. Если пара корней уже
+         * существует, повторное открытие использует прежние ID для обеих
+         * панелей.
+         * </NO-COMMIT> */
         page = getSideBlockPage(editor.getDocument()) ?? prepareSideBlockPage(editor);
       } else {
+        /* <NO-COMMIT>
+         * Одного совпадения текста у двух реплик мало: панель справа должна
+         * получить тот же pageRootId, иначе после синхронизации она останется
+         * привязанной к другой ветке.
+         * </NO-COMMIT> */
         page = await waitForSideBlockPage(editor.getDocument(), signal);
       }
     }
+    /* <NO-COMMIT>
+     * История обнуляется уже при известных корнях. Поэтому Undo сразу после
+     * открытия оставляет обе панели на той же странице и не убирает исходные
+     * абзацы.
+     * </NO-COMMIT> */
     editor.history.clear();
     return { storage, editor, reactEditor, pageRootId: page?.pageRootId };
+  /* <NO-COMMIT>
+   * Пока функция ждала корни, канал и редактор уже были открыты. При отмене
+   * освобождаем их до передачи ошибки владельцу демо.
+   * </NO-COMMIT> */
   } catch (failure) {
     await destroyDemoEditor({ storage, editor, reactEditor });
     throw failure;
@@ -1970,6 +2142,11 @@ function SyncEditorsApp() {
           <section key={side} className="multi-editor-pane" data-editor-sync={side}>
             <BlockNumbersVisibleProvider visible={showBlockNumbers}>
               <BlockIdsVisibleProvider visible={showBlockIds}>
+                {/* <NO-COMMIT>
+                 * Обе панели используют ID, полученный при подготовке или
+                 * репликации. Редактируется одна авторская ветка комнаты,
+                 * дерево заметок остаётся за её границей.
+                 * </NO-COMMIT> */}
                 <EditorPanel editor={peers[side].reactEditor} rootBlockId={peers[side].pageRootId}>
                   <DemoToolbar
                     editor={peers[side].editor}
@@ -1977,6 +2154,11 @@ function SyncEditorsApp() {
                     onShowBlockIdsChange={setShowBlockIds}
                     showBlockNumbers={showBlockNumbers}
                     onShowBlockNumbersChange={setShowBlockNumbers}
+                    /* <NO-COMMIT>
+                     * Участники видят общие записи, но настройка линий
+                     * принадлежит открытому приложению. Её переключение само по
+                     * себе не отправляет в комнату правку документа.
+                     * </NO-COMMIT> */
                     showSideBlockWires={Boolean(peers[side].pageRootId)}
                   />
                   <RevisionsPanel />
@@ -2009,6 +2191,11 @@ function SyncEditorsApp() {
 export function App() {
   const [visible, setVisible] = useState(false);
   return (
+    /* <NO-COMMIT>
+     * Провайдер расположен выше редакторов. Смена линий обновляет существующие
+     * карточки на месте, сохраняя текущий документ, экземпляр панели, введённый
+     * текст и Undo.
+     * </NO-COMMIT> */
     <DemoSideLayoutConnectorModeProvider>
       <DemoHandleVisibilityContext.Provider value={{ visible, setVisible }}>
         <BlockHandleContext.Provider value={{ alwaysVisible: visible }}>

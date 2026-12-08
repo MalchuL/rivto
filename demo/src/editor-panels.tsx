@@ -52,6 +52,11 @@ interface DemoEditorPanelsProps extends Omit<
   onPresentationChange: (mode: EditorMode, hasOpenBlock: boolean) => void;
 }
 
+/* <NO-COMMIT>
+ * У документа и открытого из него блока разные записи навигации и режимы.
+ * Возврат по хлебным крошкам использует сохранённую группу холста, поэтому
+ * открытие и возврат не занимают шаг Undo.
+ * </NO-COMMIT> */
 /**
  * Application navigation example with a separate element group for each opened block.
  * Panel records and modes are retained while the demo is mounted; element groups
@@ -73,6 +78,10 @@ export function DemoEditorPanels({
   children,
   documentTitle,
   onPresentationChange,
+  /* <NO-COMMIT>
+   * Исходная запись навигации обозначается null даже у подготовленной страницы.
+   * ID её скрытого корня приходит от владельца документа отдельно.
+   * </NO-COMMIT> */
   rootBlockId,
   ...props
 }: DemoEditorPanelsProps) {
@@ -137,6 +146,10 @@ export function DemoEditorPanels({
     return active.mode.subscribe(publish);
   }, [active, onPresentationChange]);
   const blockId = active.panel.rootBlockId;
+  /* <NO-COMMIT>
+   * Путь строится от открытого блока до границы этой страницы. Служебное имя
+   * контейнера не появляется рядом с датой журнала в хлебных крошках.
+   * </NO-COMMIT> */
   const path = usePanelPath(editor, blockId, rootBlockId);
   useEffect(() => {
     if (blockId && !editor.blocks.getBlockNode(blockId)) {
@@ -183,6 +196,11 @@ export function DemoEditorPanels({
       {...props}
       key={active.panel.id}
       editor={editor}
+      /* <NO-COMMIT>
+       * Панель показывает детей открытого блока, а при возврате к документу —
+       * детей исходной страницы. Возврат не открывает рядом с ними хранилище
+       * заметок.
+       * </NO-COMMIT> */
       rootBlockId={blockId ?? rootBlockId}
       rootElementId={active.panel.rootElementId}
       mode={active.mode}
@@ -194,6 +212,10 @@ export function DemoEditorPanels({
   );
 }
 
+/* <NO-COMMIT>
+ * Подписка следит за иерархией, но снимок содержит только цепочку предков.
+ * Перенос соседней заметки не меняет строку пути этого блока.
+ * </NO-COMMIT> */
 /**
  * Observes the active block's ancestor IDs without reading the document forest.
  *
@@ -216,11 +238,20 @@ function usePanelPath(
   const snapshot = useCallback(() => {
     const ids: string[] = [];
     let id = blockId;
+    /* <NO-COMMIT>
+     * Добавляем найденные ID в начало, чтобы показать родителей перед потомком.
+     * Удалённый узел прерывает обход, а скрытый корень вовсе не попадает в
+     * цепочку.
+     * </NO-COMMIT> */
     while (id && id !== rootBlockId && editor.blocks.getBlockNode(id)) {
       ids.unshift(id);
       id = editor.blocks.getParentId(id) ?? null;
     }
     return JSON.stringify(ids);
+  /* <NO-COMMIT>
+   * Граница страницы входит в зависимости снимка: тот же открытый блок при
+   * смене корня панели может получить более короткий путь.
+   * </NO-COMMIT> */
   }, [editor, blockId, rootBlockId]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }

@@ -1,3 +1,8 @@
+/* <NO-COMMIT>
+ * Основная страница остаётся в единственной колонке сетки. Боковым карточкам
+ * обёртка даёт начало координат, поэтому даже две заметки по краям не сужают
+ * текст страницы.
+ * </NO-COMMIT> */
 .rivto-side-layout {
   position: relative;
   display: grid;
@@ -5,40 +10,78 @@
   min-width: 0;
 }
 
+/* <NO-COMMIT>
+ * Page образует свой контекст наложения. Внутренний блок с высоким z-index не
+ * сможет перекрыть полноширинную карточку из соседнего слоя и закрыть её от
+ * щелчка.
+ * </NO-COMMIT> */
 .rivto-side-layout-content {
   min-width: 0;
   /* Contain Page's z-indexed content below later full-width side blocks. */
   isolation: isolate;
 }
 
+/* <NO-COMMIT>
+ * Слой идёт после поверхности отдельным узлом для отрисовки и наблюдения. При
+ * position: static абсолютные координаты карточек отсчитываются от общей
+ * обёртки, как и измерения строк.
+ * </NO-COMMIT> */
 .rivto-side-layout-layer {
   position: static;
 }
 
+/* <NO-COMMIT>
+ * Тема задаёт зазор, пока для типа или стороны не задан собственный. Абсолютная
+ * карточка может вырасти рядом с несколькими строками; сдвиг строк определяет
+ * отдельно режим резервирования.
+ * </NO-COMMIT> */
 .rivto-side-block {
   --rivto-side-block-offset: var(--rivto-side-block-gap, 16px);
 
   position: absolute;
   inset-inline-end: 0;
+  /* <NO-COMMIT>
+   * При движении указателя временная ширина перекрывает предпочтительную. Как
+   * только ручка снимает временное значение, CSS сразу показывает сохранённую
+   * ширину либо ширину темы.
+   * </NO-COMMIT> */
   width: var(
     --rivto-side-block-resize-width,
     var(--rivto-side-block-preferred-width, var(--rivto-side-block-width, min(280px, 35vw)))
   );
+  /* <NO-COMMIT>
+   * При смещённой странице одна сторона может оказаться уже другой.
+   * Ограничиваем видимую ширину оболочки, сохраняя предпочтительный размер в
+   * записи для более широкого окна.
+   * </NO-COMMIT> */
   max-width: var(--rivto-side-block-max-width, none);
   box-sizing: border-box;
   z-index: 0;
 }
 
+/* <NO-COMMIT>
+ * Правая грань левой карточки остаётся у страницы и во время растягивания.
+ * Привязка к физическому right сохраняет левое положение даже при письме справа
+ * налево.
+ * </NO-COMMIT> */
 .rivto-side-block[data-side-block-placement="left"] {
   inset-inline: auto;
   right: calc(100% + var(--rivto-side-block-offset));
 }
 
+/* <NO-COMMIT>
+ * Правая карточка расширяется от страницы к правому краю окна. Сброс логических
+ * отступов перед left не даёт направлению письма подменить физическую сторону.
+ * </NO-COMMIT> */
 .rivto-side-block[data-side-block-placement="right"] {
   inset-inline: auto;
   left: calc(100% + var(--rivto-side-block-offset));
 }
 
+/* <NO-COMMIT>
+ * Даже со своей сохранённой шириной полноширинная карточка занимает всю ширину
+ * страницы. Предел по свободному месту сбоку к такой вставке не применяется.
+ * </NO-COMMIT> */
 .rivto-side-block[data-side-block-placement="full"] {
   inset-inline-start: 0;
   width: 100%;

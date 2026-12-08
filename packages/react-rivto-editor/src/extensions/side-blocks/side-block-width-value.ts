@@ -1,9 +1,23 @@
+/* <NO-COMMIT>
+ * 120 CSS-пикселей можно сохранить как предпочтительную ширину. Меньшее число
+ * уже не принимают ни запись заметки, ни настройка ширины по умолчанию.
+ * </NO-COMMIT> */
 /** Minimum preferred side-column width accepted from records and extension options. */
 export const MIN_SIDE_BLOCK_WIDTH = 120;
 
+/* <NO-COMMIT>
+ * 960 CSS-пикселей — верхняя граница сохраняемого предпочтения. Сдвинутая к
+ * краю окна страница может оставить слева меньше места, чем справа, даже при
+ * одинаковом предпочтении у обеих заметок.
+ * </NO-COMMIT> */
 /** Maximum preferred side-column width accepted from records and extension options. */
 export const MAX_SIDE_BLOCK_WIDTH = 960;
 
+/* <NO-COMMIT>
+ * Проверка включает обе границы и допускает дробные CSS-пиксели. NaN,
+ * бесконечность и число в строке непригодны и для настройки, и для сохранённой
+ * ширины.
+ * </NO-COMMIT> */
 /**
  * Reports whether an untrusted value is a supported side-column width.
  *
@@ -19,6 +33,11 @@ export function isSideBlockWidth(value: unknown): value is number {
   );
 }
 
+/* <NO-COMMIT>
+ * При неверном числе в команде изменения ширины или настройке расширения
+ * исключение называет параметр и диапазон. При чтении отдельного ключа ширины
+ * достаточно предиката, чтобы вернуться к исходному размеру.
+ * </NO-COMMIT> */
 /**
  * Rejects a persisted or configured width outside the supported CSS-pixel range.
  *

@@ -1,7 +1,17 @@
+<!-- <NO-COMMIT>
+  В плане различаются две задачи: сохранить заметку вместе с документом и
+  показать её рядом с конкретной строкой Page. Один и тот же блок может
+  встречаться ещё и во встраивании, где боковой колонки быть не должно.
+  </NO-COMMIT> -->
 # Editor side blocks
 
 ## Goal
 
+<!-- <NO-COMMIT>
+  На публичной странице Riddled видны ответы возле текста и рисунки под ним.
+  Закрытая рабочая область не даёт оснований приписывать образцу конкретные
+  правила переноса, истории или выделения.
+  </NO-COMMIT> -->
 Add a generic editor feature for content displayed beside document blocks.
 Comments are the first intended use and appear on the right. The layout belongs
 to the editor view and must not change embedded views. Use the experience at
@@ -9,6 +19,11 @@ https://www.riddled.ai/ as a visual reference. Its public landing page shows
 responses beside writing and drawings beneath it; the actual writing view
 redirects to sign-in, so its detailed interaction has not been verified.
 
+<!-- <NO-COMMIT>
+  Строке комментария может хватить собственной формы. Для дерева с абзацами,
+  Bento или таблицей нужны обычные ID, команды и процессоры блоков. Тогда
+  содержимое доступно и после закрытия панели.
+  </NO-COMMIT> -->
 Side blocks may be lightweight components or ordinary document-owned block
 subtrees. Editable side content uses the normal block editor and public React
 extension helpers; the feature remains generic rather than tied to comments or
@@ -16,6 +31,20 @@ to an AI-specific editing API.
 
 ## Persistence and layout
 
+<!-- <NO-COMMIT>
+  В pluginData сохраняется адрес якоря. У лёгкой карточки там же может лежать
+  текст, а у редактируемой rootBlockId ведёт в обычное дерево: изменение одного
+  ребёнка не переписывает содержимое всей заметки.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Политика высоты отделена от ширины. Даже full с flow может закрыть следующий
+  абзац. Если рост заметки должен отодвигать последующие строки, нужен reserve.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Две заметки у одного якоря должны пережить одновременное создание. При
+  копировании самого блока новые привязки не возникают, а Undo удаления
+  исходного якоря должно вернуть старые заметки на экран.
+  </NO-COMMIT> -->
 - Persist each flat side-block association in document plugin data. Lightweight
   records may keep portable content there. Editable records store
   `data.rootBlockId` and keep their content in ordinary document blocks.
@@ -32,6 +61,16 @@ to an AI-specific editing API.
 
 ## Existing code and reference
 
+<!-- <NO-COMMIT>
+  Ветка comments полезна описанием действий с обсуждением. Там место для ответов
+  измеряла сама панель комментариев. Для разных типов карточек и новой Page это
+  обязанность общей раскладки.
+  </NO-COMMIT> -->
+<!-- <NO-COMMIT>
+  Один ID может одновременно виднеться на странице и во встраивании или
+  исчезнуть из DOM при прокрутке. Геометрию нужно брать у смонтированной строки
+  нужной панели, данные при этом сохраняются.
+  </NO-COMMIT> -->
 - `origin/vs/comments` contains an initial comments implementation and is a
   reference for the intended experience and existing comment operations. Do not
   copy it as the implementation of this feature.
@@ -51,6 +90,11 @@ to an AI-specific editing API.
 
 ### Same-document scoped page
 
+<!-- <NO-COMMIT>
+  Повторная инициализация на другой реплике до получения корней создаст другие
+  ID для тех же ролей. Поэтому инициатор публикует одну пару, а участник при
+  открытии читает её из синхронизированного документа.
+  </NO-COMMIT> -->
 The selected design uses one ordinary block tree rather than a second root-list
 contract. `prepareSideBlockPage(editor)` creates and persists
 `{ pageRootId, storageRootId }` as two reserved document roots. The page root
@@ -58,12 +102,22 @@ owns authored page blocks; its sibling storage root owns editable side roots.
 The host performs this setup for a new document before replication; replicas
 call `getSideBlockPage(document)` and must not create competing roots.
 
+<!-- <NO-COMMIT>
+  Страница и хранилище находятся на одном уровне полного документа. Первый
+  видимый абзац получают среди его детей. Дети корня хранилища видны только
+  через документ или отдельную панель заметки.
+  </NO-COMMIT> -->
 The full-document manager sees both reserved roots and all descendants. The
 normal Page panel uses `pageRootId`, so its root IDs contain only visible page blocks.
 Each editable side record stores its container as `data.rootBlockId`; that
 container is a sibling outside the page panel and is displayed through its own
 scoped panel. IDs remain unique across the full document.
 
+<!-- <NO-COMMIT>
+  Одна отмена создания должна убрать и ссылку у якоря, и контейнер заметки.
+  Последующие правки её детей попадают в обычную историю. Совместное удаление
+  двух частей явно группирует владелец.
+  </NO-COMMIT> -->
 `createEditableSideBlock(editor, { anchorId, type, placement, spacing,
 container })` accepts an ordinary `BlockInput`, creates the container and
 association in one history batch, and returns the record. Editing agents use the
@@ -72,12 +126,22 @@ They append, update, list, and remove content through ordinary `editor.blocks`
 methods and group association-plus-subtree removal with
 `editor.history.batchUpdates`; there are no AI-specific block methods.
 
+<!-- <NO-COMMIT>
+  Удалённый якорь может вернуться с тем же ID после Undo, поэтому его пропажа
+  оставляет данные заметки доступными в снимке. Снятие привязки отдельно также
+  не даёт права удалять произвольное поддерево.
+  </NO-COMMIT> -->
 Snapshots persist both complete root trees in schema-v9 `blocks` and the page
 descriptor and side associations in `pluginData`. Deleting an anchor leaves the
 association and side subtree as a hidden orphan so undo can restore visibility.
 Removing an association alone does not delete its subtree; an owning
 application deletes both in one history batch when that is intended.
 
+<!-- <NO-COMMIT>
+  По одному номеру schema-v9 эти снимки различить нельзя. Если есть
+  additionalBlocks, бывшие дополнительные корни нужно перенести с прежними ID,
+  чтобы ссылки заметок разрешились и после загрузки.
+  </NO-COMMIT> -->
 The former experimental branch's schema-v9 `additionalBlocks` field is not part
 of this contract. Such branch snapshots require an explicit migration that
 preserves block IDs and persists the page descriptor before load or
@@ -86,6 +150,11 @@ additional roots become children of its sibling storage root. Ordinary
 schema-v9 snapshots that never used that field can be loaded and prepared once
 before replication.
 
+<!-- <NO-COMMIT>
+  В браузере важны положение следующего абзаца при росте заметки, ввод в
+  отдельную панель и возврат карточки после прокрутки к виртуализированному
+  якорю. Эти свойства не видны из одного снимка документа.
+  </NO-COMMIT> -->
 1. Keep the persisted record and extension registration contract small: flat
    side content, anchors, rendering, and spacing, with narrow lifecycle and
    consumer interfaces.
@@ -107,6 +176,11 @@ before replication.
 
 ## Implementation
 
+<!-- <NO-COMMIT>
+  Для одновременного создания привязок используются независимые записи, а для
+  ответов ветки — отдельные поля сообщений. На холсте обсуждения показаны в
+  отдельной панели вне преобразования координат Page.
+  </NO-COMMIT> -->
 The optional React side-block extension renders registered components in the
 page editor. Records use independent document plugin namespaces, so concurrently
 created records merge even when no prior side data exists. A record names a
@@ -117,6 +191,11 @@ mounted virtualized anchors.
 The comments extension uses the shared page layout and a separate canvas
 sidebar. Messages use independently collaborative fields within a thread map.
 
+<!-- <NO-COMMIT>
+  Перемещение сохраняет ID якоря и его заметку. Копия получает другой ID.
+  Встраивание показывает прежний блок, но его команды и раскладка там повторно
+  не устанавливаются.
+  </NO-COMMIT> -->
 Moving an anchor preserves its association. Copying a normal block does not copy
 its side records. Deleting an anchor retains the records so an undo can restore
 the association; callers can explicitly remove unwanted orphan records. The

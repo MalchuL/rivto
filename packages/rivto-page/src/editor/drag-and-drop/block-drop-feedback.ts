@@ -6,6 +6,11 @@ export class BlockDropFeedback {
   private target: HTMLElement | undefined;
   private line: HTMLElement | undefined;
 
+  /* <NO-COMMIT>
+   * Запоминаем корень, где начался жест. При выходе из области другой панели
+   * очередная цель может быть без scope: тогда линия снова должна появиться у
+   * исходного редактора.
+   * </NO-COMMIT> */
   /**
    * Borrows the mounted root used to display viewport-positioned feedback.
    *
@@ -16,6 +21,11 @@ export class BlockDropFeedback {
    */
   constructor(private readonly root: HTMLElement) {}
 
+  /* <NO-COMMIT>
+   * Для вставки между строками рисуем линию по прямоугольнику цели. Для
+   * переноса внутрь без явного индикатора отмечаем сам контейнер. При смене
+   * цели прежняя подсветка должна исчезнуть.
+   * </NO-COMMIT> */
   /**
    * Displays geometry already validated and measured by the gesture owner.
    *
@@ -43,6 +53,11 @@ export class BlockDropFeedback {
       this.target?.removeAttribute("data-block-drop-active");
     }
     this.target = element;
+    /* <NO-COMMIT>
+     * Положение и родителя линии берём у текущей цели. При переносе из Page в
+     * заметку координаты остаются координатами индикатора, а рисует его уже
+     * слой принимающей панели.
+     * </NO-COMMIT> */
     this.updateLine(target?.indicator, target?.scope?.root ?? this.root);
     if (target && element) {
       const value = outline ? "true" : "between";
@@ -82,6 +97,10 @@ export class BlockDropFeedback {
     }
   }
 
+  /* <NO-COMMIT>
+   * Один узел служит всему жесту. При временной потере индикатора прячем его до
+   * следующей цели, а при полной очистке обратной связи удаляем из DOM.
+   * </NO-COMMIT> */
   /**
    * Updates one retained line without remeasuring its target.
    *
@@ -93,6 +112,11 @@ export class BlockDropFeedback {
    * @returns A pointer-transparent line is positioned or hidden.
    */
   private updateLine(rect: BlockDropIndicator | undefined, root: HTMLElement): void {
+    /* <NO-COMMIT>
+     * Линия нужна только при первом прямоугольнике вставки. Цель с одной
+     * подсветкой контейнера не создаёт лишний DOM-узел. Для линии выбираем
+     * документ корня, который сейчас её принимает.
+     * </NO-COMMIT> */
     if (rect && !this.line) {
       this.line = root.ownerDocument.createElement("div");
       this.line.className = BLOCK_EDITOR_CLASSES.dropLine;
@@ -103,6 +127,11 @@ export class BlockDropFeedback {
     }
     this.line.hidden = !rect;
     if (rect) {
+      /* <NO-COMMIT>
+       * При переходе между областями append переносит ту же линию, не оставляя
+       * копии в прежней панели. В пределах одной области меняется только её
+       * геометрия: повторный append передвинул бы линию поверх соседнего слоя.
+       * </NO-COMMIT> */
       if (this.line.parentElement !== root) {
         root.append(this.line);
       }

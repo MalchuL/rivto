@@ -1,4 +1,9 @@
 import { Listeners } from "@chulane/rivto-utils";
+/* <NO-COMMIT>
+ * У каждой смонтированной панели есть собственное представление статусов. Его
+ * идентификатор живёт между отрисовками, а срок регистрации в хранилище
+ * ограничен временем работы эффекта.
+ * </NO-COMMIT> */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { FileIngestionStatus } from "./types";
 
@@ -14,6 +19,11 @@ interface FileUploadStatus extends FileIngestionStatus {
 export class FileUploadStatusStore {
   /** Current statuses keyed by their local upload IDs. */
   private readonly uploads = new Map<string, FileUploadStatus>();
+  /* <NO-COMMIT>
+   * Set хранит представления в порядке регистрации. При одном хранилище и
+   * нескольких панелях карточки выводит первый участник, независимо от того,
+   * какая панель сейчас в фокусе.
+   * </NO-COMMIT> */
   /** Mounted views in registration order. Only the first displays cards. */
   private readonly views = new Set<symbol>();
   /** Subscribers notified when statuses change. */
@@ -33,6 +43,11 @@ export class FileUploadStatusStore {
     return this.revision;
   }
 
+  /* <NO-COMMIT>
+   * У первой панели снимок меняется со скрытого на видимый, поэтому после её
+   * регистрации рассылаем уведомление. Присоединение второй панели ничего не
+   * меняет для уже показанной карточки.
+   * </NO-COMMIT> */
   /**
    * Registers a view for this editor's viewport-positioned status cards.
    *
@@ -47,6 +62,11 @@ export class FileUploadStatusStore {
     if (this.views.size === 1) {
       this.emit();
     }
+    /* <NO-COMMIT>
+     * При закрытии первой панели следующая покажет ту же незавершённую загрузку
+     * или ошибку. Запись и обработчик повтора остаются в хранилище. Уход
+     * ожидающей панели не требует перерисовки остальных.
+     * </NO-COMMIT> */
     return () => {
       const wasFirst = this.views.values().next().value === view;
       this.views.delete(view);
@@ -56,6 +76,11 @@ export class FileUploadStatusStore {
     };
   }
 
+  /* <NO-COMMIT>
+   * У владельца версия меняется с каждым обновлением загрузки, у остальных она
+   * равна −1 даже при изменении прогресса. Так React различает скрытую панель и
+   * видимую панель с пустым списком загрузок.
+   * </NO-COMMIT> */
   /**
    * Reads the current status revision for the view that displays the cards.
    *
@@ -144,6 +169,11 @@ export class FileUploadStatusStore {
   }
 }
 
+/* <NO-COMMIT>
+ * Представление может подписаться, прочитать и закрыть карточку ошибки.
+ * Создание записи и публикация прогресса остаются у расширения, которое
+ * выполняет загрузку.
+ * </NO-COMMIT> */
 /** Upload operations needed to render and dismiss status cards. */
 type FileUploadStatusViewStore = Pick<
   FileUploadStatusStore,
@@ -158,6 +188,11 @@ interface FileUploadStatusOverlayProps {
   readonly kind: "file" | "image";
 }
 
+/* <NO-COMMIT>
+ * Очередь принадлежит экземпляру хранилища. У файлов и изображений могут
+ * одновременно идти разные загрузки с одинаковым ID, каждая со своей карточкой
+ * и причиной ошибки.
+ * </NO-COMMIT> */
 /**
  * Renders accessible pending and error cards near the source interaction.
  *
@@ -170,14 +205,28 @@ interface FileUploadStatusOverlayProps {
  * @returns The local-only live status overlay, or null when another view owns it.
  */
 export function FileUploadStatusOverlay({ store, kind }: FileUploadStatusOverlayProps) {
+  /* <NO-COMMIT>
+   * Symbol выделяется при первом рендере компонента. При смене хранилища эффект
+   * снимает регистрацию со старого и регистрирует то же представление в новом.
+   * </NO-COMMIT> */
   const [view] = useState(() => Symbol());
   useEffect(() => store.mountView(view), [store, view]);
   // Subscribe to a stable revision so React refreshes the current status cards.
+  /* <NO-COMMIT>
+   * На сервере эффекты не регистрируют панели, поэтому снимок берётся напрямую
+   * из хранилища. На клиенте выбор владельца действует и для новых панелей,
+   * открытых во время загрузки.
+   * </NO-COMMIT> */
   const revision = useSyncExternalStore(
     (listener) => store.subscribe(listener),
     () => store.getViewRevision(view),
     () => store.getRevision(),
   );
+  /* <NO-COMMIT>
+   * Скрытая панель не создаёт даже aria-live. Ошибка одной загрузки при
+   * нескольких открытых заметках даёт одно оповещение и один набор кнопок Retry
+   * и Dismiss.
+   * </NO-COMMIT> */
   if (revision === -1) {
     return null;
   }

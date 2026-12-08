@@ -1,4 +1,9 @@
 import type { ReactEditorApi } from "../../../../editor/types";
+/* <NO-COMMIT>
+ * Enter приходит как из поля ввода, так и с корня поверхности. Во втором случае
+ * у пустого контейнера может быть только структурное выделение без текстовой
+ * каретки.
+ * </NO-COMMIT> */
 import { isStructuralSelection } from "@chulane/rivto";
 import type { ReactPanelApi } from "../../../../panels/types";
 /**
@@ -17,6 +22,11 @@ import {
   firstKeyboardTarget,
   isEditableKeyboardEvent,
   KEYBOARD_BINDING_IDS,
+  /* <NO-COMMIT>
+   * Команды клавиатуры читают актуальное выделение через панель, которой
+   * принадлежит событие. Это важно, когда один документ открыт в нескольких
+   * редакторах.
+   * </NO-COMMIT> */
   readKeyboardSelection,
   shouldDeleteSelection,
 } from "../../../../managers";
@@ -39,10 +49,20 @@ export function registerBlockCreation(reactEditor: ReactEditorApi): void {
     },
     ({ reactPanel, raw: event, root }) => {
       if (!isEditableKeyboardEvent(event)) {
+        /* <NO-COMMIT>
+         * Когда фокус на самой поверхности, смысл Enter задаёт поведение
+         * выбранного блока. Например, в пустом Bento так можно создать первую
+         * плитку и на странице, и на холсте.
+         * </NO-COMMIT> */
         return splitSelectedBlock(reactPanel, root);
       }
       // Read the key event's native caret synchronously. A newly focused editor
       // can receive Enter before the browser's deferred selectionchange event.
+      /* <NO-COMMIT>
+       * Сразу после перехода в другое поле браузер уже мог сдвинуть каретку,
+       * пока selectionchange ещё не дошёл до панели. Берём диапазон из DOM
+       * сейчас, а при его отсутствии используем сохранённое выделение панели.
+       * </NO-COMMIT> */
       const selection = readKeyboardSelection(reactPanel.selection, reactPanel.blocks);
       const initialTarget = firstKeyboardTarget(selection);
       if (!initialTarget) {
@@ -78,6 +98,11 @@ export function registerBlockCreation(reactEditor: ReactEditorApi): void {
   );
 }
 
+/* <NO-COMMIT>
+ * Фокус должен стоять на самом корне. Enter на кнопке сохраняет её обычное
+ * действие. Группу блоков и смешанное выделение с элементом холста тоже
+ * пропускаем: у них нет единственного адресата для onSplit.
+ * </NO-COMMIT> */
 /**
  * Dispatches Enter to one structurally selected block when its surface owns focus.
  *
@@ -100,12 +125,21 @@ function splitSelectedBlock(reactPanel: ReactPanelApi, root: HTMLElement): boole
   ) {
     return false;
   }
+  /* <NO-COMMIT>
+   * Выбранный блок мог исчезнуть с момента выделения. Если у панели больше нет
+   * цели или контекста для её поведения, оставляем клавишу другим обработчикам.
+   * </NO-COMMIT> */
   const target = firstKeyboardTarget(selection);
   const context = target && createBlockBehaviorContext(reactPanel, target.blockId, root, selection);
   if (!target || !context) {
     return false;
   }
   return reactPanel.batchUpdates(() =>
+    /* <NO-COMMIT>
+     * Передаём onSplit исходное структурное выделение. Пустая доска сохраняется
+     * как родитель, так что её обработчик может вставить ребёнка за один шаг
+     * истории.
+     * </NO-COMMIT> */
     reactPanel.editor.blockBehaviors.dispatch("onSplit", context, target),
   );
 }

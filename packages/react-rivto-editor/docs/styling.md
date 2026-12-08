@@ -126,6 +126,11 @@ container; multi-value padding shorthands are not supported:
 }
 ```
 
+<!-- <NO-COMMIT>
+  Направление Columns зависит от места внутри доски. Даже при неизменной ширине
+  в 500 пикселей увеличение padding может сложить колонки вертикально.
+  Разделитель станет горизонтальным, а перенос пойдёт по вертикальной оси.
+  </NO-COMMIT> -->
 Columns applies it around lanes and their writing lists, Kanban around lanes,
 Bento around tiles, TODO storage around tasks, and Table inside cells
 without separating row/cell borders. Columns writing lists and TODO storage add

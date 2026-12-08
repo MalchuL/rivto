@@ -132,9 +132,17 @@
     0 0 0 3px var(--rivto-accent);
 }
 
+/* <NO-COMMIT>
+ * У боковой заметки собственный корень с атрибутом блочной поверхности. Класс
+ * основной страницы добавил бы ей также размеры и поля документа.
+ * </NO-COMMIT> */
 /* Native pointer ownership is resolved by each block surface within its layout bounds.
  * No viewport-wide pseudo-element participates in hit testing or scroll geometry.
  * Content remains above block-local decoration without changing handle geometry. */
+/* <NO-COMMIT>
+ * Поднимаем только содержимое строки над её декором. Кнопка или ссылка внутри
+ * строки остаётся целью клика, а область захвата ручки сохраняет свои границы.
+ * </NO-COMMIT> */
 :is(.page-surface, [data-rivto-surface="block"], .edgeless-card)
   .rivto-block-row
   > .rivto-block-content {
