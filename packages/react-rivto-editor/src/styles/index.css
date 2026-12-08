@@ -42,23 +42,8 @@
 @import "../extensions/block-drag/block-drag.css" layer(components);
 @import "../extensions/bullet-threading/bullet-threading.css" layer(components);
 @import "../extensions/nesting-lines/nesting-lines.css" layer(components);
-/* <NO-COMMIT>
- * Один импорт стилей редактора задаёт геометрию основной колонки и отдельного
- * слоя боковых карточек. Правила входят в слой components, поэтому хост может
- * переопределить их обычными стилями вне слоя.
- * </NO-COMMIT> */
 @import "../extensions/side-layout/side-layout.css" layer(components);
-/* <NO-COMMIT>
- * Стили ручки и соединителя подключаются вместе: у ручки есть область захвата и
- * контур клавиатурного фокуса, а линия пропускает указатель к содержимому под
- * ней.
- * </NO-COMMIT> */
 @import "../extensions/side-blocks/side-blocks.css" layer(components);
-/* <NO-COMMIT>
- * В общий CSS входят оформление ветки, поля ответа и боковой панели холста. Их
- * можно использовать и при установке расширения обсуждений отдельно от
- * раскладки Page.
- * </NO-COMMIT> */
 @import "../extensions/comments/comments.css" layer(components);
 @import "../extensions/embedding/embedding.css" layer(components);
 

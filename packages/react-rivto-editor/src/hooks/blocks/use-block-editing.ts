@@ -31,11 +31,6 @@ export interface UseBlockEditingResult<
   readonly preventTextEditingAttributes: PreventTextEditingAttributes;
 }
 
-/* <NO-COMMIT>
- * Удалённая правка или Undo меняет текст уже смонтированного поля. Пока
- * пользователь выделяет текст, контроллер сохраняет границы диапазона. Если
- * фокус перешёл на кнопку меню, обновление оставит его там.
- * </NO-COMMIT> */
 /**
  * Connects a text renderer to one block's state, commands, and browser interaction.
  *

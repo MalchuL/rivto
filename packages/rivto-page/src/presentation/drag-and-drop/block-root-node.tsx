@@ -48,11 +48,6 @@ const BlockRootNodeView = memo(function BlockRootNodeView(props: BlockChildPlace
   );
 });
 
-/* <NO-COMMIT>
- * Ребёнок контейнера может быть верхней строкой представления. Чтобы перетащить
- * блок рядом с ним, нужны соседи его настоящего родителя, включая строки,
- * которых в текущем представлении не видно.
- * </NO-COMMIT> */
 /**
  * Observes the actual neighbors of a displayed root without requiring its DOM node.
  *
@@ -74,41 +69,16 @@ export function useBlockRootPlacement(
   const roots = useContext(BlockRootPlacementContext);
   const subscribe = useCallback(
     (listener: () => void) => {
-      /* <NO-COMMIT>
-       * У пустой зоны после списка нет блока и нет соседей. Сохраняем порядок
-       * вызовов хуков, но для такой зоны не открываем подписку на весь список
-       * корней.
-       * </NO-COMMIT> */
       if (blockId === undefined) {
         return () => {};
       }
-      /* <NO-COMMIT>
-       * Используем родителя как адрес общего списка, а ID строки — как адрес её
-       * собственных соседей. После локальной перестановки соседняя строка
-       * обновится, даже если её собственный узел не менялся.
-       * </NO-COMMIT> */
       return roots?.subscribe(parentId, blockId, listener) ?? (() => {});
     },
-    /* <NO-COMMIT>
-     * После переноса из контейнера в корень документа ID строки прежний, но
-     * соседей теперь задаёт другой список. Зависимость от parentId переводит
-     * подписку со старого родителя на корни.
-     * </NO-COMMIT> */
     [parentId, roots, blockId],
   );
-  /* <NO-COMMIT>
-   * Когда React перечитывает строку, нужно одно обращение к карте её родителя.
-   * Отдельный линейный поиск соседей каждой строкой привёл бы к повторным
-   * обходам одного и того же большого списка.
-   * </NO-COMMIT> */
   const read = useCallback(
     () => (blockId === undefined ? undefined : roots?.get(parentId, blockId)),
     [parentId, roots, blockId],
   );
-  /* <NO-COMMIT>
-   * React сравнивает ссылку на размещение. Если порядок изменился далеко от
-   * этой строки и оба её соседа прежние, хранилище вернёт тот же объект и
-   * строке не потребуется обновление.
-   * </NO-COMMIT> */
   return useSyncExternalStore(subscribe, read, read);
 }

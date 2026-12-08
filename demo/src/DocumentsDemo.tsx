@@ -3,11 +3,6 @@ import { ModeManager } from "@chulane/rivto";
 import { BroadcastChannelProvider, WebRTCProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
 import { DocumentStorage, type DocumentModel } from "@chulane/document-model";
 import {
-  /* <NO-COMMIT>
-   * Браузерный пример может создать заметку через редактор открытого документа.
-   * Та же операция создаёт контейнер и привязку, поэтому другие представления
-   * получают согласованные ID.
-   * </NO-COMMIT> */
   createEditableSideBlock,
   createReactEditor,
   edgelessPreset,
@@ -16,35 +11,17 @@ import {
   EditorPanel,
   EMBEDDING_BLOCK_TYPE,
   embeddingExtension,
-  /* <NO-COMMIT>
-   * Для повторно открытого документа читаем сохранённые ID корней. Они
-   * позволяют отличить страницу создателя от новой пары с тем же видимым
-   * текстом.
-   * </NO-COMMIT> */
   getSideBlockPage,
   pageDragExtension,
-  /* <NO-COMMIT>
-   * Подготовка выполняется при создании источника, до открытия панелей.
-   * Встраивания продолжают адресовать исходные блоки по прежним ID.
-   * </NO-COMMIT> */
   prepareSideBlockPage,
   standardPreset,
   type ReactEditorApi,
   type EditorAcquisition,
-  /* <NO-COMMIT>
-   * Достаточно передать в панель pageRootId из полученной пары: второй корень
-   * хранит содержимое заметок и не входит в верхний уровень Page.
-   * </NO-COMMIT> */
   type SideBlockPage,
 } from "@chulane/rivto-react";
 import { useEffect, useState } from "react";
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DemoEditorSurface } from "./editor-surface";
-/* <NO-COMMIT>
- * Для нескольких документов важно разделить настройку линий и ожидание данных.
- * Первую делят панели приложения, второе относится к конкретному документу в
- * комнате.
- * </NO-COMMIT> */
 import {
   DemoSideLayoutConnectorModeControl,
   demoSideBlockExtensions,
@@ -56,10 +33,6 @@ interface Pane {
   id: string;
   instanceId: string;
   readonly reactEditor: ReactEditorApi;
-  /* <NO-COMMIT>
-   * Повторное открытие создаёт новый instanceId панели, но сохраняет pageRootId
-   * документа. Поэтому обе панели редактируют одних и тех же детей.
-   * </NO-COMMIT> */
   readonly pageRootId?: string;
   /**
    * Releases the pane's editor and document resources asynchronously.
@@ -77,10 +50,6 @@ export function DocumentsDemo() {
   const params = new URLSearchParams(window.location.search);
   const room = params.get("room") ?? "embedding-demo";
   const tabs = params.get("tabs") === "1";
-  /* <NO-COMMIT>
-   * Флаг влияет и на создание документа, и на открытие вкладок. При наличии
-   * sideBlocks панель ждёт корни даже на клиенте с join=1.
-   * </NO-COMMIT> */
   const sideBlocks = params.has("sideBlocks");
   const [runtime, setRuntime] = useState<Runtime>();
   const [panes, setPanes] = useState<Pane[]>([]);
@@ -89,11 +58,6 @@ export function DocumentsDemo() {
   const [error, setError] = useState<string>();
   useEffect(() => {
     let active = true;
-    /* <NO-COMMIT>
-     * Сигнал общий для открытий в пределах этого монтирования. Закрытие демо
-     * прерывает в том числе вкладку, которая ещё ждёт первого обновления от
-     * создателя.
-     * </NO-COMMIT> */
     const lifetime = new AbortController();
     const livePanes = new Set<Pane>();
     const channels = new Map<string, number>();
@@ -145,11 +109,6 @@ export function DocumentsDemo() {
             pageDragExtension(),
             ...edgelessPreset(),
             embeddingExtension(),
-            /* <NO-COMMIT>
-             * У каждого редактора документа свой реестр заметок. Значение false
-             * оставляет контекстное меню блока, но пропускает отдельное
-             * расширение обсуждений холста.
-             * </NO-COMMIT> */
             ...(sideBlocks ? demoSideBlockExtensions(false) : []),
           ],
         }),
@@ -174,28 +133,13 @@ export function DocumentsDemo() {
         await acquisition.release();
         return;
       }
-      /* <NO-COMMIT>
-       * Редактор уже получен из кеша, но во второй вкладке могли ещё не
-       * появиться корни создателя. Панель публикуется лишь после чтения
-       * действительной пары из этого документа.
-       * </NO-COMMIT> */
       let page: SideBlockPage | undefined;
       try {
         page = sideBlocks
           ? await waitForSideBlockPage(acquisition.editor.getDocument(), lifetime.signal)
           : undefined;
-        /* <NO-COMMIT>
-         * Пока ожидание завершалось, демо могли закрыть. Проверка перед
-         * добавлением в livePanes исключает публикацию панели после завершения
-         * её владельца.
-         * </NO-COMMIT> */
         lifetime.signal.throwIfAborted();
       } catch (failure) {
-        /* <NO-COMMIT>
-         * При ошибке ожидания панели ещё нет в livePanes. Здесь освобождается
-         * именно полученная ссылка на редактор, которую обычное закрытие панели
-         * уже не заберёт.
-         * </NO-COMMIT> */
         await acquisition.release();
         throw failure;
       }
@@ -203,10 +147,6 @@ export function DocumentsDemo() {
         id,
         instanceId: crypto.randomUUID(),
         reactEditor: acquisition.editor,
-        /* <NO-COMMIT>
-         * Сохраняем ID при открытии. Переключение вкладок меняет активную
-         * панель и не создаёт ещё одну пару служебных корней в общем документе.
-         * </NO-COMMIT> */
         pageRootId: page?.pageRootId,
         mode: new ModeManager(),
         release: acquisition.release,
@@ -222,11 +162,6 @@ export function DocumentsDemo() {
         return;
       }
       prepared.set(id, model);
-      /* <NO-COMMIT>
-       * Ресурсы создателя удерживают редактор до готовности панели. Подготовка
-       * корней здесь использует операцию без истории: Undo сразу после открытия
-       * оставляет исходный текст видимым.
-       * </NO-COMMIT> */
       const seed = await editor.acquireEditor(id);
       try {
         lifetime.signal.throwIfAborted();
@@ -234,10 +169,6 @@ export function DocumentsDemo() {
           prepareSideBlockPage(seed.editor);
         }
         seeded.set(id, seed);
-      /* <NO-COMMIT>
-       * Если подготовка прервана, ссылка ещё не передана в seeded. Освобождаем
-       * её здесь, иначе кеш продолжит держать редактор без открытой панели.
-       * </NO-COMMIT> */
       } catch (failure) {
         await seed.release();
         throw failure;
@@ -304,11 +235,6 @@ export function DocumentsDemo() {
         setError(String(failure));
       }
     });
-    /* <NO-COMMIT>
-     * По livePanes можно сопоставить экземпляры двух панелей с действительными
-     * корнями их документов. Это различает общую страницу и две независимые
-     * страницы с одинаковым текстом.
-     * </NO-COMMIT> */
     const inspection = {
       storage,
       registry,
@@ -323,11 +249,6 @@ export function DocumentsDemo() {
     (window as unknown as { __rivtoDocuments?: typeof inspection }).__rivtoDocuments = inspection;
     return () => {
       active = false;
-      /* <NO-COMMIT>
-       * Сначала отменяем ожидание удалённых корней. Тогда подписка ожидающей
-       * вкладки снимается и полученная ссылка на редактор освобождается при
-       * завершении открытия.
-       * </NO-COMMIT> */
       lifetime.abort();
       unsubscribe();
       delete (window as unknown as { __rivtoDocuments?: unknown }).__rivtoDocuments;
@@ -352,11 +273,6 @@ export function DocumentsDemo() {
         };
       }
     ).__rivtoDocuments;
-    /* <NO-COMMIT>
-     * При закрытии демо отмена открытия ожидаема. Другую причину отказа
-     * показываем в баннере, чтобы отказ синхронизации не выглядел как пустая
-     * панель.
-     * </NO-COMMIT> */
     void inspection?.open(id).catch((failure) => {
       if (!(failure instanceof DOMException && failure.name === "AbortError")) {
         setError(String(failure));
@@ -386,11 +302,6 @@ export function DocumentsDemo() {
       <div>
         <header className="sync-editor-banner">
           <span>Document views · room={room}</span>
-          {/* <NO-COMMIT>
-           * Один селектор над вкладками меняет представление линий для всех
-           * панелей этой страницы браузера. Выбор действует и при переключении
-           * активного документа.
-           * </NO-COMMIT> */}
           {sideBlocks && <DemoSideLayoutConnectorModeControl />}
           {ids.map((id) => (
             <button type="button" key={id} onClick={() => open(id)}>
@@ -436,11 +347,6 @@ export function DocumentsDemo() {
                 <EditorPanel
                   mode={pane.mode}
                   editor={pane.reactEditor}
-                  /* <NO-COMMIT>
-                   * Для Page и Edgeless используется один корень документа.
-                   * Неактивную вкладку можно сохранить смонтированной и позже
-                   * вернуть к тому же поддереву.
-                   * </NO-COMMIT> */
                   rootBlockId={pane.pageRootId}
                   active={!tabs || activeTab === pane.instanceId}
                   onReady={() => {

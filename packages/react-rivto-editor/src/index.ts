@@ -59,50 +59,25 @@ export {
 } from "./extensions/built-ins/separator/separator-block";
 export { bulletThreadingExtension } from "./extensions/bullet-threading/bullet-threading";
 export { nestingLinesExtension } from "./extensions/nesting-lines/nesting-lines";
-/* <NO-COMMIT>
- * Приложение передаёт общий реестр расширениям, которые рисуют карточки на
- * Page. Режим соединительных линий можно сменить через React-контекст для
- * текущего поддерева, сохранив записи документа.
- * </NO-COMMIT> */
 export {
   SideLayoutConnectorModeContext,
   SideLayoutRegistry,
   sideLayoutExtension,
 } from "./extensions/side-layout/side-layout";
-/* <NO-COMMIT>
- * SideBlockEditor ограничивает панель детьми заданного корня, SideBlockContent
- * показывает их средствами Page, а SideBlockCard привязывает меню к ID блока.
- * Приложение может задать собственную оболочку заметки.
- * </NO-COMMIT> */
 export { SideBlockCard } from "./extensions/side-blocks/side-block-card";
 export { SideBlockContent } from "./extensions/side-blocks/side-block-content";
 export { SideBlockEditor } from "./extensions/side-blocks/side-block-editor";
-/* <NO-COMMIT>
- * createCommentThread принимает ID и вид привязки, поэтому одну ветку можно
- * создать как для блока, так и для элемента. Тип comment связывает её с
- * зарегистрированным представлением.
- * </NO-COMMIT> */
 export {
   COMMENT_SIDE_BLOCK_TYPE,
   commentsExtension,
   createCommentSideBlockRenderer,
   createCommentThread,
 } from "./extensions/comments/comments";
-/* <NO-COMMIT>
- * Настройки позволяют передать автора новых сообщений или заменить компонент
- * ветки. В сообщении сохраняются собственные ID и время создания, поэтому
- * представление может различить отдельные ответы.
- * </NO-COMMIT> */
 export type {
   CommentAuthor,
   CommentMessage,
   CommentsOptions,
 } from "./extensions/comments/comments";
-/* <NO-COMMIT>
- * Регистрация связывает сохранённый тип карточки с компонентом и настройками
- * его размещения. Компонент получает снимок одной записи и операции обновления
- * и удаления именно этой записи.
- * </NO-COMMIT> */
 export type {
   SideLayoutColumnOptions,
   SideLayoutConnectorMode,
@@ -111,11 +86,6 @@ export type {
   SideBlockRendererProps,
   SideLayoutExtensionOptions,
 } from "./extensions/side-layout/side-layout";
-/* <NO-COMMIT>
- * Для доступа к одной карточке достаточно её ID. getSideBlock объединяет запись
- * с сохранённой шириной, поэтому для изменения ширины приложению не нужно
- * пересылать содержимое карточки.
- * </NO-COMMIT> */
 export {
   createSideBlock,
   deleteSideBlock,
@@ -124,11 +94,6 @@ export {
   updateSideBlockData,
   updateSideBlockWidth,
 } from "./extensions/side-blocks/side-blocks-store";
-/* <NO-COMMIT>
- * prepareSideBlockPage возвращает существующую пару корней при повторном
- * открытии. После подготовки createEditableSideBlock создаёт контейнер заметки
- * в этом же документе.
- * </NO-COMMIT> */
 export {
   createEditableSideBlock,
   getSideBlockPage,
@@ -136,22 +101,12 @@ export {
   SIDE_BLOCK_PAGE_TYPE,
   SIDE_BLOCK_STORAGE_TYPE,
 } from "./extensions/side-blocks/side-block-page";
-/* <NO-COMMIT>
- * placement задаёт сторону или всю ширину. Независимо от этого spacing
- * определяет, нужно ли зарезервировать место в потоке страницы, когда карточка
- * выше строки привязки.
- * </NO-COMMIT> */
 export type {
   CreateSideBlockInput,
   SideBlock,
   SideBlockPlacement,
   SideBlockSpacing,
 } from "./extensions/side-blocks/side-blocks-store";
-/* <NO-COMMIT>
- * SideBlockPage хранит ID основной страницы и хранилища. У созданной заметки
- * есть ещё один ID в data.rootBlockId: его дети образуют редактируемое
- * содержимое конкретной карточки.
- * </NO-COMMIT> */
 export type {
   CreateEditableSideBlockInput,
   EditableSideBlock,
@@ -330,11 +285,6 @@ export {
 
 export { EdgelessSurface } from "./surfaces/edgeless/edgeless-surface";
 export { PageSurface } from "./surfaces/page/page-surface";
-/* <NO-COMMIT>
- * Кнопку можно поместить в пустую область вложенной панели. Та же операция
- * вставки по Enter создаст пишущий блок в пределах этой панели и передаст ему
- * каретку.
- * </NO-COMMIT> */
 export {
   PageAddBlockButton,
   type PageAddBlockButtonProps,

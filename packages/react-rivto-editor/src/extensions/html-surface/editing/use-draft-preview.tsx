@@ -1,7 +1,3 @@
-/* <NO-COMMIT>
- * Для задержки важен переход из закрытого предпросмотра в открытый. Ref помнит
- * его между правками, даже если на момент открытия показать было нечего.
- * </NO-COMMIT> */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HtmlFrame } from "../frame/html-frame";
 import type { UseHtmlFrameOptions } from "../frame/use-html-frame";
@@ -13,11 +9,6 @@ import type { HtmlSourceEditorProps } from "./html-source-editor";
 type AcceptedDraft = { html: string; props: Record<string, unknown> };
 type DraftText = { html: string; propsText: string };
 
-/* <NO-COMMIT>
- * HTML и свойства попадают в iframe только вместе. При ошибке в Props
- * пользователь сразу видит предупреждение, а уже открытый кадр продолжает
- * показывать последнюю принятую пару.
- * </NO-COMMIT> */
 /**
  * Accepts one pair of HTML and parsed properties when Preview opens.
  *
@@ -34,11 +25,6 @@ type DraftText = { html: string; propsText: string };
 function useAcceptedDraft(enabled: boolean, { html, propsText }: DraftText, delay: number) {
   const [accepted, setAccepted] = useState<AcceptedDraft>();
   const opened = useRef(false);
-  /* <NO-COMMIT>
-   * Пустое поле Props означает пустой объект. Неверный JSON или значение вроде
-   * массива не подходит. При изменении только HTML используем уже разобранные
-   * свойства.
-   * </NO-COMMIT> */
   const props = useMemo(() => {
     if (!enabled) {
       return undefined;
@@ -51,46 +37,23 @@ function useAcceptedDraft(enabled: boolean, { html, propsText }: DraftText, dela
   }, [enabled, propsText]);
   useEffect(() => {
     if (!enabled) {
-      /* <NO-COMMIT>
-       * Закрытие освобождает принятую пару. Если пользователь поменяет исходник
-       * при выключенном предпросмотре, при новом открытии покажем текущий текст
-       * без ожидания старого таймера.
-       * </NO-COMMIT> */
       opened.current = false;
       setAccepted(undefined);
       return;
     }
-    /* <NO-COMMIT>
-     * Открытие с ошибочными Props тоже начинает сеанс. Пока нет допустимой
-     * пары, iframe не появляется. Первое исправление JSON в уже открытой панели
-     * проходит обычную задержку.
-     * </NO-COMMIT> */
     const opening = !opened.current;
     opened.current = true;
     if (!props) {
       return;
     }
     const draft = { html, props };
-    /* <NO-COMMIT>
-     * Если Props допустимы в момент открытия, запускаем первый кадр сразу.
-     * Задержка нужна при вводе в уже работающем предпросмотре.
-     * </NO-COMMIT> */
     if (opening) {
       setAccepted(draft);
       return;
     }
-    /* <NO-COMMIT>
-     * Каждая правка начинает отсчёт заново. По умолчанию в iframe попадёт лишь
-     * последняя пара после 400 мс тишины. Закрытие или ошибка Props также
-     * отменяют ожидающее обновление.
-     * </NO-COMMIT> */
     const timer = window.setTimeout(() => setAccepted(draft), delay);
     return () => window.clearTimeout(timer);
   }, [enabled, html, props, delay]);
-  /* <NO-COMMIT>
-   * Предупреждение зависит от текущего ввода и исчезает сразу после исправления
-   * Props, даже если таймер ещё не передал исправленный черновик в iframe.
-   * </NO-COMMIT> */
   return { accepted, error: enabled && props === undefined };
 }
 

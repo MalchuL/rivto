@@ -756,11 +756,6 @@ class BlockDragController {
     }
   }
 
-  /* <NO-COMMIT>
-   * При переносе из Page в боковую заметку изображение захваченных строк должно
-   * быть видно и поверх принимающей панели. Обычный z-index внутри исходной
-   * панели ограничен её контекстом наложения.
-   * </NO-COMMIT> */
   /**
    * Creates non-interactive text feedback once, after target geometry has been read.
    *
@@ -790,11 +785,6 @@ class BlockDragController {
       preview.append(content);
     }
     gesture.root.append(preview);
-    /* <NO-COMMIT>
-     * Сначала добавляем превью в корень источника, чтобы оно унаследовало тему.
-     * При наличии Popover API тот же узел поднимаем в верхний слой в режиме
-     * manual. Без этого API он останется обычным потомком корня.
-     * </NO-COMMIT> */
     if (typeof preview.showPopover === "function") {
       preview.popover = "manual";
       preview.showPopover();

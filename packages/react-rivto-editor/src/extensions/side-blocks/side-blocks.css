@@ -1,27 +1,13 @@
-/* <NO-COMMIT>
- * Пустой якорь выделения без собственного контента мог бы сжаться до нулевой
- * высоты. Высота строки оставляет место для выбора блока, сохраняя настройку
- * высоты обычной строки у хоста.
- * </NO-COMMIT> */
 .rivto-side-block-content [data-block-selection-anchor]:empty:not([data-block-content]) {
   min-height: var(--rivto-default-block-height, 24px);
 }
 
-/* <NO-COMMIT>
- * Пустой якорь не даёт мишени размером с текст. Разрешаем события его строке,
- * чтобы щелчок по открытому полю всё равно дошёл до блока заметки.
- * </NO-COMMIT> */
 .rivto-side-block-content
   .rivto-block-row:has(> .rivto-block-content > [data-block-selection-anchor]:empty) {
   position: relative;
   pointer-events: auto;
 }
 
-/* <NO-COMMIT>
- * Ручка занимает узкую полосу поверх рамки и не раздвигает текст. Отступы
- * сверху и снизу оставляют углы свободными, а touch-action не даёт браузеру
- * принять жест изменения ширины за прокрутку.
- * </NO-COMMIT> */
 .rivto-side-block-resize {
   position: absolute;
   z-index: 4;
@@ -35,45 +21,24 @@
   outline: none;
 }
 
-/* <NO-COMMIT>
- * Слева ручка шириной восемь пикселей сдвинута наружу на четыре. Её середина
- * совпадает с движущейся кромкой, а ближайшая к странице кромка остаётся
- * закреплённой.
- * </NO-COMMIT> */
 .rivto-side-block-resize[data-side-block-resize="left"] {
   left: -4px;
 }
 
-/* <NO-COMMIT>
- * У правой заметки наружный край справа, в том числе при направлении текста
- * справа налево. Половина ручки выступает за карточку и здесь.
- * </NO-COMMIT> */
 .rivto-side-block-resize[data-side-block-resize="right"] {
   right: -4px;
 }
 
-/* <NO-COMMIT>
- * Курсор может уйти за кромку при активном захвате. Признак жеста сохраняет
- * подсветку и после потери hover, вплоть до отпускания или отмены.
- * </NO-COMMIT> */
 .rivto-side-block-resize:hover,
 .rivto-side-block-resize[data-resizing="true"] {
   background: color-mix(in srgb, var(--rivto-block-selection, #4868d8) 35%, transparent);
 }
 
-/* <NO-COMMIT>
- * При переходе клавишей Tab тонкая прозрачная ручка становится различимой.
- * Внутренний контур помещается в область захвата даже у края окна.
- * </NO-COMMIT> */
 .rivto-side-block-resize:focus-visible {
   outline: 2px solid var(--rivto-block-selection, #4868d8);
   outline-offset: -2px;
 }
 
-/* <NO-COMMIT>
- * Линия к якорю может выходить за прямоугольник SVG. Она видна поверх
- * промежутка, но пропускает указатель к тексту и целям перетаскивания под ним.
- * </NO-COMMIT> */
 .rivto-side-block-connector {
   position: absolute;
   inset: 0;

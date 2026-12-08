@@ -17,18 +17,8 @@
   opacity: 0.45;
 }
 .rivto-block-drag-preview {
-  /* <NO-COMMIT>
-   * Popover по умолчанию центрирует окно, а drag-превью должно следовать за
-   * указателем в координатах окна. Закрепляем начало сверху слева. Сквозные
-   * события указателя сохраняют доступ к цели прямо под текстом превью.
-   * </NO-COMMIT> */
   @apply page:fixed page:pointer-events-none page:rounded-md page:border page:border-border page:bg-background page:text-foreground page:shadow-lg;
   inset: 0 auto auto 0;
-  /* <NO-COMMIT>
-   * Сбрасываем браузерные поля popover вместе с его центрированием. Иначе при
-   * том же transform подпись оказалась бы смещена относительно точки жеста
-   * после перехода в верхний слой.
-   * </NO-COMMIT> */
   margin: 0;
   z-index: 2147483647;
   box-sizing: border-box;

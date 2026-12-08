@@ -1,8 +1,3 @@
-/* <NO-COMMIT>
- * У холста и списка разные ячейки сетки. Список получает ширину карточки из
- * темы и остаётся у края редактора при панорамировании и масштабировании
- * холста.
- * </NO-COMMIT> */
 .rivto-canvas-comments {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--rivto-side-block-width, min(280px, 35vw));
@@ -11,20 +6,11 @@
   min-width: 0;
 }
 
-/* <NO-COMMIT>
- * Содержимое холста может быть шире видимой области. Нулевые минимумы позволяют
- * его ячейке сжаться в пределах родителя и оставить место для обсуждений.
- * </NO-COMMIT> */
 .rivto-canvas-comments-content {
   min-width: 0;
   min-height: 0;
 }
 
-/* <NO-COMMIT>
- * Собственная прокрутка даёт добраться до последних ответов, сохранив размеры
- * соседнего холста. Границу между областями рисует край списка со стороны
- * начала строки.
- * </NO-COMMIT> */
 .rivto-canvas-comments-sidebar {
   display: flex;
   flex-direction: column;
@@ -35,11 +21,6 @@
   border-inline-start: 1px solid var(--rivto-border);
 }
 
-/* <NO-COMMIT>
- * В стандартном компоненте ответы и форма образуют одну измеряемую ветку. Новая
- * строка внутри сетки увеличивает её высоту и участвует в расчёте места у якоря
- * Page.
- * </NO-COMMIT> */
 .rivto-comment {
   display: grid;
   gap: 12px;
@@ -54,19 +35,11 @@
   line-height: 1.45;
 }
 
-/* <NO-COMMIT>
- * У пустой ветки ещё нет строк сообщений. Нижняя граница заголовка всё равно
- * отделяет действия над всей веткой от формы первого сообщения.
- * </NO-COMMIT> */
 .rivto-comment > header {
   padding-bottom: 10px;
   border-bottom: 1px solid var(--rivto-border);
 }
 
-/* <NO-COMMIT>
- * Заголовок занимает свободное место перед кнопками. Иконка с текстом остаются
- * вместе, когда подпись состояния меняется на Resolved.
- * </NO-COMMIT> */
 .rivto-comment > header strong {
   display: flex;
   flex: 1;
@@ -76,10 +49,6 @@
   font-size: 13px;
 }
 
-/* <NO-COMMIT>
- * При сужении боковой карточки действия могут перейти на следующую строку.
- * Высота ветки тогда меняется и без добавления ответа.
- * </NO-COMMIT> */
 .rivto-comment-actions {
   display: flex;
   flex-wrap: wrap;
@@ -87,63 +56,35 @@
   align-items: center;
 }
 
-/* <NO-COMMIT>
- * Пользовательские переносы строк видны после отправки. Длинный URL без
- * пробелов может перенестись внутри слова и не растянет боковую карточку за её
- * ширину.
- * </NO-COMMIT> */
 .rivto-comment-message p {
   margin: 4px 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-/* <NO-COMMIT>
- * Каждое сообщение ограничивает собственную ширину и отделено снизу. Даже у
- * ответа без подписи остаётся видимая граница со следующим текстом.
- * </NO-COMMIT> */
 .rivto-comment-message {
   min-width: 0;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--rivto-border);
 }
 
-/* <NO-COMMIT>
- * Строка подписи появляется только у сообщения с автором. Уменьшенный шрифт и
- * цвет темы отличают имя от текста, не добавляя пустого места анонимным
- * ответам.
- * </NO-COMMIT> */
 .rivto-comment-message strong {
   color: var(--rivto-muted-foreground);
   font-size: 12px;
 }
 
-/* <NO-COMMIT>
- * Редактирование и удаление относятся к одной строке сообщения. Выравнивание у
- * её конца удерживает оставшуюся кнопку на месте, когда в закрытой ветке
- * исчезает Edit.
- * </NO-COMMIT> */
 .rivto-comment-message-actions {
   display: flex;
   justify-content: flex-end;
   gap: 2px;
 }
 
-/* <NO-COMMIT>
- * В форме нового сообщения поле занимает ширину карточки, а короткая кнопка
- * отправки остаётся у конца строки даже при переходе от первого сообщения к
- * ответам.
- * </NO-COMMIT> */
 .rivto-comment form {
   display: grid;
   justify-items: end;
   gap: 8px;
 }
 
-/* <NO-COMMIT>
- * Вертикальное растягивание даёт место длинному черновику, сохраняя ширину
- * обсуждения. Внешняя высота карточки при этом меняется ещё до отправки текста.
- * </NO-COMMIT> */
 .rivto-comment textarea {
   display: block;
   width: 100%;
@@ -158,10 +99,6 @@
   font: inherit;
 }
 
-/* <NO-COMMIT>
- * Отдельный селектор включает кнопку создания ветки на холсте: она находится в
- * панели над списком, за пределами любой карточки обсуждения.
- * </NO-COMMIT> */
 .rivto-comment button,
 .rivto-canvas-comments-sidebar > .rivto-comment-actions button {
   padding: 5px 8px;
@@ -175,20 +112,12 @@
   cursor: pointer;
 }
 
-/* <NO-COMMIT>
- * Смена фона и цвета текста при наведении применяется и к кнопкам внутри ветки,
- * и к кнопке создания на холсте. Для неё требуется отдельный селектор.
- * </NO-COMMIT> */
 .rivto-comment button:hover,
 .rivto-canvas-comments-sidebar > .rivto-comment-actions button:hover {
   background: var(--rivto-muted);
   color: var(--rivto-foreground);
 }
 
-/* <NO-COMMIT>
- * При переходе клавиатурой контур виден и вокруг поля ввода, и вокруг кнопок
- * обеих областей. Отступ выносит контур за собственную границу элемента.
- * </NO-COMMIT> */
 .rivto-comment button:focus-visible,
 .rivto-comment textarea:focus-visible,
 .rivto-canvas-comments-sidebar > .rivto-comment-actions button:focus-visible {
@@ -196,20 +125,11 @@
   outline-offset: 2px;
 }
 
-/* <NO-COMMIT>
- * Акцент выделяет отправку формы первого сообщения и ответов. Кнопки правки уже
- * опубликованного текста сохраняют оформление обычных действий.
- * </NO-COMMIT> */
 .rivto-comment button[type="submit"] {
   background: var(--rivto-accent);
   color: var(--rivto-primary-foreground);
 }
 
-/* <NO-COMMIT>
- * Пустой или пробельный черновик делает кнопку отправки недоступной.
- * Прозрачность и обычный курсор отражают состояние disabled, которое задаёт
- * сама форма.
- * </NO-COMMIT> */
 .rivto-comment button:disabled {
   opacity: 0.5;
   cursor: default;

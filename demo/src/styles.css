@@ -167,21 +167,11 @@ body {
   background: var(--rivto-background);
 }
 
-/* <NO-COMMIT>
- * Карточки flow рисуются за краями листа. Разрешаем переполнение только журналу
- * с боковой раскладкой, чтобы были видны обе стороны без сужения авторской
- * колонки.
- * </NO-COMMIT> */
 /* Flow notes sit outside the paper without changing its width or block spacing. */
 .journal-stack:has(.rivto-side-layout) {
   overflow: visible;
 }
 
-/* <NO-COMMIT>
- * Оболочка задаёт начало координат для кнопок и SVG. Цвет фона берётся у
- * заметки, поэтому абзац с прозрачным фоном показывает заливку, а блок с
- * собственным цветом сохраняет его.
- * </NO-COMMIT> */
 .demo-side-note {
   position: relative;
   display: grid;
@@ -192,59 +182,30 @@ body {
   box-shadow: 0 4px 16px rgb(20 25 40 / 8%);
 }
 
-/* <NO-COMMIT>
- * Отступ в 12 пикселей принадлежит принимающей поверхности Page. Тогда
- * свободное место между текстом и краем карточки тоже доступно для броска блока
- * или файла.
- * </NO-COMMIT> */
 .demo-side-note > .rivto-side-block-content {
   padding: 12px;
 }
 
-/* <NO-COMMIT>
- * Когда детей нет, пустое дерево всё ещё соседствует с кнопкой в flex-колонке.
- * Убираем промежуток, чтобы даже при минимальной ширине четыре поля вокруг
- * кнопки были одинаковыми.
- * </NO-COMMIT> */
 .demo-side-note > .rivto-side-block-content[data-empty="true"] {
   /* The empty block tree and the add button share a flex column. */
   row-gap: 0;
 }
 
-/* <NO-COMMIT>
- * Сверху и снизу непустой заметки оставляем высоту строки с двумя промежутками.
- * Там можно бросить блок перед первым или после последнего ребёнка, не целясь в
- * текст.
- * </NO-COMMIT> */
 /* Leave room for the floating controls inside the same surface that receives drops. */
 .demo-side-note > .rivto-side-block-content:not([data-empty="true"]) {
   padding-block: calc(var(--rivto-default-block-height, 24px) + 2 * var(--rivto-block-gap));
 }
 
-/* <NO-COMMIT>
- * Прозрачная рамка сохраняет толщину при переходе из card в editor, поэтому
- * текст не скачет. При возврате в card снова видны сохранённые заливка и
- * контур.
- * </NO-COMMIT> */
 .demo-side-note[data-appearance="editor"] {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
 }
 
-/* <NO-COMMIT>
- * Под промежутками SVG-пунктира должен просвечивать фон. Обесцвечиваем исходную
- * сплошную рамку, сохраняя её толщину в размерах карточки.
- * </NO-COMMIT> */
 .demo-side-note[data-border-style="dashed"] {
   border-color: transparent;
 }
 
-/* <NO-COMMIT>
- * SVG занимает прямоугольник заметки, но не перехватывает нажатия. Поэтому
- * иконка настроек и содержимое у края остаются доступны даже при движущемся
- * пунктире.
- * </NO-COMMIT> */
 .demo-side-note-border {
   position: absolute;
   inset: 0;
@@ -257,38 +218,22 @@ body {
   stroke-dasharray: 6 4;
 }
 
-/* <NO-COMMIT>
- * Флаг запускает движение только у rect уже нарисованного контура. Положение
- * текста, кнопок и самой карточки при анимации не меняется.
- * </NO-COMMIT> */
 .demo-side-note[data-border-animated="true"] .demo-side-note-border rect {
   animation: demo-side-note-dashes 1s linear infinite;
 }
 
-/* <NO-COMMIT>
- * Штрих длиной 6 и промежуток длиной 4 дают период 10. Через секунду узор
- * смещён ровно на период, поэтому стык циклов незаметен.
- * </NO-COMMIT> */
 @keyframes demo-side-note-dashes {
   to {
     stroke-dashoffset: -10;
   }
 }
 
-/* <NO-COMMIT>
- * При сокращённом движении системное правило переопределяет даже включённую
- * анимацию. Стиль остаётся пунктирным, флажок в документе не сбрасывается.
- * </NO-COMMIT> */
 @media (prefers-reduced-motion: reduce) {
   .demo-side-note[data-border-animated="true"] .demo-side-note-border rect {
     animation: none;
   }
 }
 
-/* <NO-COMMIT>
- * Кнопки вынесены из потока в правый верхний угол. Появление при наведении не
- * меняет ни высоту заметки, ни расстояние между строками редактора.
- * </NO-COMMIT> */
 .demo-side-note-controls {
   position: absolute;
   top: 6px;
@@ -298,32 +243,17 @@ body {
   z-index: 2;
 }
 
-/* <NO-COMMIT>
- * У пустой заметки сосед кнопок — область первого блока. Смещение на половину
- * высоты группы оставляет пунктирную зону добавления открытой для броска и
- * щелчка.
- * </NO-COMMIT> */
 .demo-side-note-controls:has(+ [data-empty="true"]) {
   /* Center the icons in the empty note's top inset, clear of the drop hint. */
   transform: translateY(-50%);
 }
 
-/* <NO-COMMIT>
- * Скрываем группу только при доступном наведении и одновременно отключаем
- * попадание указателя. На устройстве без hover для первого касания кнопки уже
- * видны.
- * </NO-COMMIT> */
 @media (hover: hover) {
   .demo-side-note-controls {
     opacity: 0;
     pointer-events: none;
   }
 
-  /* <NO-COMMIT>
-   * После перехода фокуса в текст кнопки появляются и без мыши. Раскрытый
-   * триггер удерживает их видимыми, даже когда указатель ушёл в вынесенное
-   * меню.
-   * </NO-COMMIT> */
   .demo-side-note:hover .demo-side-note-controls,
   .demo-side-note:focus-within .demo-side-note-controls,
   .demo-side-note-controls:has([aria-expanded="true"]) {
@@ -332,10 +262,6 @@ body {
   }
 }
 
-/* <NO-COMMIT>
- * Каждая подпись находится над своей палитрой. Поэтому при переносе образцов на
- * две строки остаётся ясно, к заливке или границе относится выбор.
- * </NO-COMMIT> */
 .demo-side-note-color-field {
   display: grid;
   gap: 6px;
@@ -343,39 +269,23 @@ body {
   font-size: 12px;
   font-weight: 500;
 }
-/* <NO-COMMIT>
- * Переносим кнопки внутри доступной ширины меню. Сохраняются порядок цветов и
- * размер образцов, даже когда весь ряд не помещается.
- * </NO-COMMIT> */
 .demo-side-note-color-field .block-color-swatches {
   flex-wrap: wrap;
   padding: 3px 0;
 }
 
-/* <NO-COMMIT>
- * Группы настроек идут одной колонкой с интервалом 14 пикселей. Строки внутри
- * группы используют собственные, меньшие интервалы.
- * </NO-COMMIT> */
 .demo-side-note-settings {
   display: grid;
   gap: 14px;
   color: var(--rivto-foreground);
   font-size: 13px;
 }
-/* <NO-COMMIT>
- * Под заголовком оставляем 10 пикселей до разделителя. Цвет линии берётся из
- * темы самого редактора и не зависит от рамки выбранной заметки.
- * </NO-COMMIT> */
 .demo-side-note-settings-heading {
   display: grid;
   gap: 3px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--rivto-border);
 }
-/* <NO-COMMIT>
- * Короткая подпись Side note задаёт контекст всему меню. Верхний регистр и
- * разрядка применяются только к ней и не меняют названия полей.
- * </NO-COMMIT> */
 .demo-side-note-settings-heading span {
   color: var(--rivto-muted-foreground);
   font-size: 10px;
@@ -383,19 +293,10 @@ body {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-/* <NO-COMMIT>
- * Заголовок Appearance крупнее подписи Side note. Собственная высота строки
- * оставляет между ними интервал, заданный сеткой заголовка.
- * </NO-COMMIT> */
 .demo-side-note-settings-heading strong {
   font-size: 15px;
   line-height: 1.3;
 }
-/* <NO-COMMIT>
- * У списков подпись и элемент выбора располагаются друг под другом. Стиль
- * применяется только внутри настроек заметки, отдельно от полей редактирования
- * её блоков.
- * </NO-COMMIT> */
 .demo-side-note-settings label {
   display: grid;
   gap: 6px;
@@ -403,10 +304,6 @@ body {
   font-size: 12px;
   font-weight: 500;
 }
-/* <NO-COMMIT>
- * Списки занимают всю доступную строку при высоте не меньше 36 пикселей. Их фон
- * и граница принадлежат теме меню даже у прозрачной заметки.
- * </NO-COMMIT> */
 .demo-side-note-settings select {
   width: 100%;
   min-height: 36px;
@@ -416,18 +313,10 @@ body {
   background: var(--rivto-background);
   color: var(--rivto-foreground);
 }
-/* <NO-COMMIT>
- * Видимый клавиатурный фокус рисуем снаружи списка. Обводка не занимает места,
- * поэтому переход Tab не сдвигает соседние поля.
- * </NO-COMMIT> */
 .demo-side-note-settings select:focus-visible {
   outline: 2px solid var(--rivto-accent);
   outline-offset: 2px;
 }
-/* <NO-COMMIT>
- * Для Animate dashes меняем сетку обычной подписи на строку. Флажок оказывается
- * рядом с текстом под разделителем, а не в отдельном ряду.
- * </NO-COMMIT> */
 .demo-side-note-settings .demo-side-note-toggle {
   display: flex;
   align-items: center;
@@ -436,20 +325,11 @@ body {
   border-top: 1px solid var(--rivto-border);
   color: var(--rivto-foreground);
 }
-/* <NO-COMMIT>
- * Флажок использует акцент интерфейса и остаётся размером 16 пикселей. Цвет
- * пунктирной линии выбирается в другой группе и на отметку не влияет.
- * </NO-COMMIT> */
 .demo-side-note-settings input[type="checkbox"] {
   width: 16px;
   height: 16px;
   accent-color: var(--rivto-accent);
 }
-/* <NO-COMMIT>
- * Отводим у корней 16 пикселей для ручки блока. У левой заметки эта ручка и
- * ручка изменения ширины должны принимать разные жесты даже у одной внешней
- * кромки.
- * </NO-COMMIT> */
 .rivto-side-block-card {
   /* Reserve the root handle gutter without narrowing direct container bodies. */
   --demo-side-note-root-gutter: 16px;
@@ -458,20 +338,12 @@ body {
   gap: 4px;
 }
 
-/* <NO-COMMIT>
- * Отступ даём только непосредственному корню карточки. min-width: 0 позволяет
- * блоку сжиматься в узкой заметке, не выталкивая соседнюю ручку наружу.
- * </NO-COMMIT> */
 .rivto-side-block-card > .rivto-block {
   flex: 1;
   min-width: 0;
   margin-inline-start: var(--demo-side-note-root-gutter);
 }
 
-/* <NO-COMMIT>
- * Возвращаем телу контейнера ширину, занятую ручкой заголовка. У вложенного
- * списка с outline отступ сохраняется: иначе пропадёт видимая ступень вложения.
- * </NO-COMMIT> */
 .rivto-side-block-card
   > .rivto-block
   > :is(
@@ -481,11 +353,6 @@ body {
   margin-inline-start: calc(-1 * var(--demo-side-note-root-gutter));
 }
 
-/* <NO-COMMIT>
- * Прозрачная кнопка оставляет видимым фон заметки. Внутренние 4 пикселя дают
- * область нажатия вокруг маленькой иконки без дополнительной строки над
- * текстом.
- * </NO-COMMIT> */
 .demo-side-note-controls > button {
   display: inline-flex;
   align-items: center;
@@ -498,31 +365,17 @@ body {
   cursor: pointer;
 }
 
-/* <NO-COMMIT>
- * И при наведении, и при переходе Tab подсвечиваем ту кнопку, которую можно
- * нажать. Цвета берутся у элементов управления, а не у редактируемой рамки.
- * </NO-COMMIT> */
 .demo-side-note-controls > button:hover,
 .demo-side-note-controls > button:focus-visible {
   background: var(--demo-chrome-hover);
   color: var(--demo-chrome-ink);
 }
 
-/* <NO-COMMIT>
- * Обводка вокруг всей заметки показывает, в какой панели сейчас ввод. Она
- * остаётся видимой при переходе между дочерними блоками и не меняет занимаемого
- * места.
- * </NO-COMMIT> */
 .demo-side-note:focus-within {
   outline: 2px solid var(--rivto-accent);
   outline-offset: 2px;
 }
 
-/* <NO-COMMIT>
- * При ширине окна до 1000 пикселей для боковых полей мало места. Две заметки
- * flow журнала идут после Page отдельными строками, доступными без
- * горизонтального скролла.
- * </NO-COMMIT> */
 /* On narrow screens the flow notes follow the page instead of covering it. */
 @media (max-width: 1000px) {
   .journal-stack .rivto-side-layout-layer {
@@ -530,32 +383,18 @@ body {
     gap: 8px;
   }
 
-  /* <NO-COMMIT>
-   * У заметки, перешедшей под страницу, прежняя линия указывала бы в боковое
-   * поле. Скрываем её только для flow-записей с рендерером заметки.
-   * </NO-COMMIT> */
   .journal-stack
     .rivto-side-block[data-side-block-spacing="flow"]:has([data-side-note])
     .rivto-side-block-connector {
     display: none;
   }
 
-  /* <NO-COMMIT>
-   * Статическая позиция возвращает карточку в порядок сетки. Даже сохранённая
-   * боковая ширина уступает ширине строки, поэтому заметки не закрывают текст и
-   * друг друга.
-   * </NO-COMMIT> */
   .journal-stack .rivto-side-block[data-side-block-spacing="flow"]:has([data-side-note]) {
     position: static;
     width: 100%;
     max-width: none;
   }
 
-  /* <NO-COMMIT>
-   * У полноширинной строки на узком экране размер задаёт журнал. Скрываем
-   * ручку, чтобы не предлагать изменение ширины, которого пользователь здесь не
-   * увидит.
-   * </NO-COMMIT> */
   .journal-stack
     .rivto-side-block[data-side-block-spacing="flow"]:has([data-side-note])
     .rivto-side-block-resize {
@@ -601,11 +440,6 @@ body {
   box-shadow: none;
 }
 
-/* <NO-COMMIT>
- * Лист журнала сохраняет минимум 160 пикселей и после добавления обёртки
- * раскладки. Встроенный фрагмент и Page внутри заметки остаются высотой по
- * содержимому.
- * </NO-COMMIT> */
 /* Full document pages keep writing space; embedded subtrees fit their content. */
 .journal-document > .page-surface,
 .journal-document > .rivto-side-layout > .rivto-side-layout-content > .page-surface {

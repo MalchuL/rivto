@@ -7,11 +7,6 @@
  * current canonical destination; the host contributes theme values shared
  * by writing pages and block cards inside the canvas.
  */
-/* <NO-COMMIT>
- * Заметке нужны те же отступы вложенности, зазоры и смещение линии вставки, что
- * и основной Page. Атрибут общей поверхности даёт ей эти переменные без ширины,
- * полей и рамки основного документа.
- * </NO-COMMIT> */
 .page-surface,
 [data-rivto-surface="block"],
 .edgeless-viewport {
@@ -39,31 +34,16 @@
   --rivto-drop-target-size: 9px;
 }
 
-/* <NO-COMMIT>
- * После удаления последнего блока остаётся место для броска даже без кнопки
- * добавления. Высота по умолчанию равна высоте строки, а нулевая специфичность
- * :where позволяет теме задать свой минимум.
- * </NO-COMMIT> */
 /* Keep an empty Page reachable for drops, even without host controls or padding.
    The host's own minimum height takes precedence. */
 :where([data-rivto-surface="block"][data-empty="true"]) {
   min-block-size: var(--rivto-default-block-height, 24px);
 }
 
-/* <NO-COMMIT>
- * В пустом состоянии пунктир обозначает всю кнопку как место для переноса блока
- * или файла. Если Undo снова опустошит заметку, кнопка вернётся с той же
- * рамкой.
- * </NO-COMMIT> */
 [data-page-add-drop-zone] {
   border: 1px dashed color-mix(in srgb, var(--rivto-accent) 45%, var(--rivto-border));
 }
 
-/* <NO-COMMIT>
- * Сплошной контур появляется у непосредственной дочерней кнопки выбранной
- * поверхности. Поэтому наведение на пустую заметку не подсвечивает такие же
- * кнопки соседних панелей.
- * </NO-COMMIT> */
 [data-rivto-surface="block"][data-block-drop-active="true"] > [data-page-add-drop-zone] {
   border-style: solid;
   border-color: var(--rivto-accent);
@@ -81,11 +61,6 @@
   overflow-x: clip;
 }
 
-/* <NO-COMMIT>
- * При выделении целого блока в заметке его оболочка получает тот же цвет
- * контура, скругление и толщину, что на основной Page. Эти правила не требуют,
- * чтобы заметка была внутри основной колонки.
- * </NO-COMMIT> */
 /* Block surfaces own their subtree shells; the host supplies established selection colors. */
 :is(.page-surface, [data-rivto-surface="block"], .edgeless-viewport)
   .rivto-block[data-block-selected="true"] {

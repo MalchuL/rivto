@@ -15,17 +15,7 @@ export type { DefaultWritingBlockOptions } from "./extensions/built-ins/page/def
 export * from "./extensions/built-ins/separator/separator-block";
 export * from "./extensions/bullet-threading/bullet-threading";
 export * from "./extensions/nesting-lines/nesting-lines";
-/* <NO-COMMIT>
- * Приложение может передать раскладке тот же реестр, в который его расширения
- * добавляют типы карточек. Одного импорта фабрики для установки раскладки
- * недостаточно.
- * </NO-COMMIT> */
 export * from "./extensions/side-layout/side-layout";
-/* <NO-COMMIT>
- * Операции с записями доступны и без смонтированной Page. Например, изменение
- * ширины адресуется по ID карточки и сохраняется отдельно от данных её
- * рендерера.
- * </NO-COMMIT> */
 export {
   createSideBlock,
   deleteSideBlock,
@@ -38,17 +28,7 @@ export {
   type SideBlockPlacement,
   type SideBlockSpacing,
 } from "./extensions/side-blocks/side-blocks-store";
-/* <NO-COMMIT>
- * Для редактируемых заметок приложение готовит в документе два соседних корня.
- * При повторном открытии может прочитать их прежние ID и привязать панели к тем
- * же поддеревьям.
- * </NO-COMMIT> */
 export * from "./extensions/side-blocks/side-block-page";
-/* <NO-COMMIT>
- * Расширение обсуждений добавляет команду создания ветки и панель холста. Для
- * показа ветки на Page приложение может отдельно зарегистрировать её компонент
- * в реестре раскладки.
- * </NO-COMMIT> */
 export * from "./extensions/comments/comments";
 export * from "./extensions/edgeless";
 export * from "./extensions/todo-item/todo-item";

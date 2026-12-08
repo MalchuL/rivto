@@ -35,11 +35,6 @@
   min-width: 0;
   max-width: 100%;
 }
-/* <NO-COMMIT>
- * После смены оси flex распределял бы уже высоту. Отключаем растяжение и сжатие
- * отдельных колонок, чтобы короткая колонка не занимала столько же места по
- * вертикали, сколько длинная.
- * </NO-COMMIT> */
 .rivto-columns-children[data-block-drop-axis="vertical"] {
   flex-direction: column;
 }
@@ -60,11 +55,6 @@
   background: var(--rivto-border);
   pointer-events: none;
 }
-/* <NO-COMMIT>
- * У каждой колонки, кроме первой, уже есть разделитель. В стопке кладём его
- * поперёк зазора над колонкой. Псевдоэлемент пропускает указатель к тем же
- * зонам вставки, что и при выключенных разделителях.
- * </NO-COMMIT> */
 .rivto-columns-children[data-block-drop-axis="vertical"][data-show-dividers="true"]
   > .rivto-block-item
   + .rivto-block-item::after {
