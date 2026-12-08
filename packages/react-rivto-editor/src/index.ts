@@ -60,40 +60,24 @@ export {
 export { bulletThreadingExtension } from "./extensions/bullet-threading/bullet-threading";
 export { nestingLinesExtension } from "./extensions/nesting-lines/nesting-lines";
 export {
-  SideLayoutConnectorModeContext,
-  SideLayoutRegistry,
-  sideLayoutExtension,
-} from "./extensions/side-layout/side-layout";
+  editorSidesExtension,
+  type EditorSidesExtensionOptions,
+} from "./extensions/editor-sides/editor-sides-extension";
+export {
+  createEditorSide,
+  deleteEditorSide,
+  getEditorSide,
+  getEditorSides,
+  updateEditorSideData,
+  updateEditorSideWidth,
+  type CreateEditorSideInput,
+} from "./extensions/editor-sides/store/editor-sides-store";
+export { useEditorSides } from "./extensions/editor-sides/store/use-editor-sides";
+export { useEdgelessSelection } from "./extensions/built-ins/selection/edgeless-runtime";
+export { sideBlocksExtension } from "./extensions/side-blocks/side-blocks-extension";
 export { SideBlockCard } from "./extensions/side-blocks/side-block-card";
 export { SideBlockContent } from "./extensions/side-blocks/side-block-content";
 export { SideBlockEditor } from "./extensions/side-blocks/side-block-editor";
-export {
-  COMMENT_SIDE_BLOCK_TYPE,
-  commentsExtension,
-  createCommentSideBlockRenderer,
-  createCommentThread,
-} from "./extensions/comments/comments";
-export type {
-  CommentAuthor,
-  CommentMessage,
-  CommentsOptions,
-} from "./extensions/comments/comments";
-export type {
-  SideLayoutColumnOptions,
-  SideLayoutConnectorMode,
-  SideLayoutOptions,
-  SideBlockRegistration,
-  SideBlockRendererProps,
-  SideLayoutExtensionOptions,
-} from "./extensions/side-layout/side-layout";
-export {
-  createSideBlock,
-  deleteSideBlock,
-  getSideBlock,
-  getSideBlocks,
-  updateSideBlockData,
-  updateSideBlockWidth,
-} from "./extensions/side-blocks/side-blocks-store";
 export {
   createEditableSideBlock,
   getSideBlockPage,
@@ -101,12 +85,6 @@ export {
   SIDE_BLOCK_PAGE_TYPE,
   SIDE_BLOCK_STORAGE_TYPE,
 } from "./extensions/side-blocks/side-block-page";
-export type {
-  CreateSideBlockInput,
-  SideBlock,
-  SideBlockPlacement,
-  SideBlockSpacing,
-} from "./extensions/side-blocks/side-blocks-store";
 export type {
   CreateEditableSideBlockInput,
   EditableSideBlock,

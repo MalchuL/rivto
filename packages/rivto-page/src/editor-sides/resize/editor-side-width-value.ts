@@ -1,8 +1,8 @@
 /** Minimum preferred side-column width accepted from records and extension options. */
-export const MIN_SIDE_BLOCK_WIDTH = 120;
+export const MIN_EDITOR_SIDE_WIDTH = 120;
 
 /** Maximum preferred side-column width accepted from records and extension options. */
-export const MAX_SIDE_BLOCK_WIDTH = 960;
+export const MAX_EDITOR_SIDE_WIDTH = 960;
 
 /**
  * Reports whether an untrusted value is a supported side-column width.
@@ -10,12 +10,12 @@ export const MAX_SIDE_BLOCK_WIDTH = 960;
  * @param value - Persisted or configured value to inspect.
  * @returns Whether value is a finite number within the CSS-pixel width range.
  */
-export function isSideBlockWidth(value: unknown): value is number {
+export function isEditorSideWidth(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isFinite(value) &&
-    value >= MIN_SIDE_BLOCK_WIDTH &&
-    value <= MAX_SIDE_BLOCK_WIDTH
+    value >= MIN_EDITOR_SIDE_WIDTH &&
+    value <= MAX_EDITOR_SIDE_WIDTH
   );
 }
 
@@ -27,8 +27,10 @@ export function isSideBlockWidth(value: unknown): value is number {
  * @returns Confirms the width can be rendered and persisted unchanged.
  * @throws If value is not a finite number from 120 through 960.
  */
-export function assertSideBlockWidth(value: unknown, label: string): asserts value is number {
-  if (!isSideBlockWidth(value)) {
-    throw new RangeError(`${label} must be between 120 and 960 CSS pixels`);
+export function assertEditorSideWidth(value: unknown, label: string): asserts value is number {
+  if (!isEditorSideWidth(value)) {
+    throw new RangeError(
+      `${label} must be between ${MIN_EDITOR_SIDE_WIDTH} and ${MAX_EDITOR_SIDE_WIDTH} CSS pixels`,
+    );
   }
 }

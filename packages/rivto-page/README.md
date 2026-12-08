@@ -131,6 +131,41 @@ container also works. Supply CSS lengths with units or CSS expressions. CSS cust
 properties are presentation details, not persisted block data. The provider does not
 bridge variables into detached portals.
 
+## Cards beside Page rows
+
+`EditorSides` can display a host-provided React component beside a block in a
+standalone `BlockEditor`. Create one `EditorSideRegistry` outside render and
+register each card type with its renderer. Pass the current records and the
+element exposed by the editor ref to the layout.
+
+```tsx
+const [root, setRoot] = useState<HTMLElement | null>(null);
+
+return (
+  <EditorSides
+    root={root}
+    sides={sides}
+    registry={registry}
+    onUpdateData={updateData}
+    onUpdateWidth={updateWidth}
+    onRemove={remove}
+  >
+    <BlockEditor editor={editor} ref={setRoot} />
+  </EditorSides>
+);
+```
+
+Each callback receives the card ID and returns whether the host applied the
+change. A pointer drag previews width locally and calls `onUpdateWidth` on
+release. A horizontal arrow key commits one adjustment. The host supplies the
+updated records to reflect a committed change. Release the disposer returned by
+`registry.register` when its renderer is removed. Cards whose anchors are
+unmounted by virtualization become visible again when their own row returns.
+The package stylesheet includes the layout, connectors and resize controls.
+
+Document-backed hosts can install an extension that supplies these props for
+each eligible Page. [Document integration and editable notes](../react-rivto-editor/docs/side-blocks.md)
+
 ## Tailwind CSS and shadcn/ui
 
 Structural classes use Tailwind CSS v4 through `@apply`, preserving the public names

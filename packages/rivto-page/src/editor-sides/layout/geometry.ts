@@ -1,29 +1,29 @@
-import type { SideBlockPlacement } from "../side-blocks/side-blocks-store";
-import { getLayeredSideBlockTops, type LayeredSideBlock } from "./layers";
+import type { EditorSidePlacement } from "../types";
+import { getLayeredEditorSideTops, type LayeredEditorSide } from "./layers";
 
-const SIDE_BLOCK_GAP = 8;
+const EDITOR_SIDE_GAP = 8;
 
 /** Connector presentation shared by every non-full-width side item. */
-export type SideLayoutConnectorMode = "all" | "none" | "first" | "center";
+export type EditorSideConnectorMode = "all" | "none" | "first" | "center";
 
-/** Layout policies for one independent side-block column. */
-export interface SideLayoutColumnOptions {
+/** Layout policies for one independent editor side column. */
+export interface EditorSideColumnOptions {
   /** Alignment of an isolated item to its anchor row. */
   readonly alignment?: "center" | "top";
-  /** Signed CSS pixel distance from the editor edge to the nearest side-block edge. */
+  /** Signed CSS pixel distance from the editor edge to the nearest editor side edge. */
   readonly offset?: number;
   /** Direction in which overlapping items are displaced. */
   readonly overlap?: "down" | "uniform";
 }
 
-/** Optional policies for side-block columns and individual renderer types. */
-export type SideLayoutOptions = {
+/** Optional policies for editor side columns and individual renderer types. */
+export type EditorSideLayoutOptions = {
   /** Connector layout for side items; defaults to the first mounted card. */
-  readonly connectors?: SideLayoutConnectorMode;
+  readonly connectors?: EditorSideConnectorMode;
   /** Policies for left-side items. */
-  readonly left?: SideLayoutColumnOptions;
+  readonly left?: EditorSideColumnOptions;
   /** Policies for right-side items. */
-  readonly right?: SideLayoutColumnOptions;
+  readonly right?: EditorSideColumnOptions;
 };
 
 /**
@@ -33,7 +33,7 @@ export type SideLayoutOptions = {
  * @returns Completes validation without changing the configuration.
  * @throws If a side offset is not finite.
  */
-export function assertSideLayoutOptions(options: SideLayoutOptions = {}): void {
+export function assertEditorSideLayoutOptions(options: EditorSideLayoutOptions = {}): void {
   for (const placement of ["left", "right"] as const) {
     const column = options[placement];
     if (column?.offset !== undefined && !Number.isFinite(column.offset)) {
@@ -53,10 +53,10 @@ export function assertSideLayoutOptions(options: SideLayoutOptions = {}): void {
  * @returns Signed distance in CSS pixels, or undefined for full-width items
  * and unconfigured distances that use the CSS default.
  */
-export function getSideBlockOffset(
-  placement: SideBlockPlacement,
+export function getEditorSideOffset(
+  placement: EditorSidePlacement,
   offset: number | undefined,
-  options?: SideLayoutOptions,
+  options?: EditorSideLayoutOptions,
 ): number | undefined {
   if (placement === "full") {
     return undefined;
@@ -65,20 +65,20 @@ export function getSideBlockOffset(
 }
 
 /** Viewport coordinates needed to calculate connector endpoints. */
-type SideBlockConnectorBounds = Pick<DOMRectReadOnly, "bottom" | "left" | "right" | "top">;
+type EditorSideConnectorBounds = Pick<DOMRectReadOnly, "bottom" | "left" | "right" | "top">;
 
 /** Inputs for one side item's connector path. */
-interface SideBlockConnectorPathInput {
+interface EditorSideConnectorPathInput {
   /** Anchor row bounds from the current layout pass. */
-  readonly anchor: SideBlockConnectorBounds;
+  readonly anchor: EditorSideConnectorBounds;
   /** Measured card bounds in rendered order. */
-  readonly cards: readonly SideBlockConnectorBounds[];
+  readonly cards: readonly EditorSideConnectorBounds[];
   /** Side item bounds from the current layout pass. */
-  readonly item: SideBlockConnectorBounds;
+  readonly item: EditorSideConnectorBounds;
   /** Anchor row center in item-local coordinates. */
   readonly anchorY: number;
   /** Selected connector layout. */
-  readonly mode: SideLayoutConnectorMode;
+  readonly mode: EditorSideConnectorMode;
   /** Physical side occupied by the item. */
   readonly placement: "left" | "right";
 }
@@ -99,14 +99,14 @@ interface SideBlockConnectorPathInput {
  * @param input.placement - Physical side occupied by the item.
  * @returns One SVG path containing the selected curves, or undefined when disabled.
  */
-export function getSideBlockConnectorPath({
+export function getEditorSideConnectorPath({
   anchor,
   anchorY,
   cards,
   item,
   mode,
   placement,
-}: SideBlockConnectorPathInput): string | undefined {
+}: EditorSideConnectorPathInput): string | undefined {
   if (mode === "none") {
     return undefined;
   }
@@ -134,7 +134,7 @@ export function getSideBlockConnectorPath({
  * @param bounds - Non-empty card or item bounds.
  * @returns The smallest axis-aligned rectangle containing every input.
  */
-function getBoundsUnion(bounds: readonly SideBlockConnectorBounds[]): SideBlockConnectorBounds {
+function getBoundsUnion(bounds: readonly EditorSideConnectorBounds[]): EditorSideConnectorBounds {
   let { bottom, left, right, top } = bounds[0]!;
   for (let index = 1; index < bounds.length; index += 1) {
     const current = bounds[index]!;
@@ -147,9 +147,9 @@ function getBoundsUnion(bounds: readonly SideBlockConnectorBounds[]): SideBlockC
 }
 
 /** Geometry needed to place one item relative to its anchor row. */
-interface SideBlockLayoutItem extends LayeredSideBlock {
+interface EditorSideLayoutItem extends LayeredEditorSide {
   /** Optional alignment overriding the column default. */
-  readonly alignment?: SideLayoutColumnOptions["alignment"];
+  readonly alignment?: EditorSideColumnOptions["alignment"];
   /** Anchor row's top offset. */
   readonly top: number;
   /** Anchor row's bottom offset. */
@@ -182,13 +182,13 @@ interface UniformGroup {
  * @param layout - Per-column alignment and collision policies.
  * @returns Top offsets keyed by stable item identity.
  */
-export function getSideBlockTops(
-  items: readonly SideBlockLayoutItem[],
-  layout: SideLayoutOptions = {},
+export function getEditorSideTops(
+  items: readonly EditorSideLayoutItem[],
+  layout: EditorSideLayoutOptions = {},
 ): Map<string, number> {
   const uniform = layout.left?.overlap === "uniform" || layout.right?.overlap === "uniform";
   if (!uniform || items.some((item) => item.layers !== undefined)) {
-    return getLayeredSideBlockTops(
+    return getLayeredEditorSideTops(
       items,
       (item) => {
         if (item.placement === "full") {
@@ -196,11 +196,11 @@ export function getSideBlockTops(
         }
         return getIdealTop(item, layout[item.placement]?.alignment === "top");
       },
-      SIDE_BLOCK_GAP,
+      EDITOR_SIDE_GAP,
     );
   }
   const tops = new Map<string, number>();
-  let segment: SideBlockLayoutItem[] = [];
+  let segment: EditorSideLayoutItem[] = [];
   let barrierBottom: number | undefined;
   for (const item of items) {
     if (item.placement !== "full") {
@@ -208,7 +208,7 @@ export function getSideBlockTops(
       continue;
     }
     barrierBottom = placeSegment(segment, layout.left, layout.right, barrierBottom, tops);
-    const afterPrior = barrierBottom === undefined ? -Infinity : barrierBottom + SIDE_BLOCK_GAP;
+    const afterPrior = barrierBottom === undefined ? -Infinity : barrierBottom + EDITOR_SIDE_GAP;
     const top = Math.max(item.bottom, afterPrior);
     tops.set(item.id, top);
     barrierBottom = top + item.height;
@@ -229,13 +229,13 @@ export function getSideBlockTops(
  * @returns Greatest occupied bottom, or the prior barrier when the segment is empty.
  */
 function placeSegment(
-  items: readonly SideBlockLayoutItem[],
-  leftOptions: SideLayoutColumnOptions | undefined,
-  rightOptions: SideLayoutColumnOptions | undefined,
+  items: readonly EditorSideLayoutItem[],
+  leftOptions: EditorSideColumnOptions | undefined,
+  rightOptions: EditorSideColumnOptions | undefined,
   barrierBottom: number | undefined,
   tops: Map<string, number>,
 ): number | undefined {
-  const minimumTop = barrierBottom === undefined ? undefined : barrierBottom + SIDE_BLOCK_GAP;
+  const minimumTop = barrierBottom === undefined ? undefined : barrierBottom + EDITOR_SIDE_GAP;
   const leftBottom = placeColumn(
     items.filter((item) => item.placement === "left"),
     leftOptions,
@@ -264,8 +264,8 @@ function placeSegment(
  * @returns Bottom of the last item, or undefined for an empty column.
  */
 function placeColumn(
-  items: readonly SideBlockLayoutItem[],
-  options: SideLayoutColumnOptions | undefined,
+  items: readonly EditorSideLayoutItem[],
+  options: EditorSideColumnOptions | undefined,
   minimumTop: number | undefined,
   tops: Map<string, number>,
 ): number | undefined {
@@ -277,7 +277,7 @@ function placeColumn(
   }
   let bottom: number | undefined;
   for (const item of items) {
-    const afterPrior = bottom === undefined ? -Infinity : bottom + SIDE_BLOCK_GAP;
+    const afterPrior = bottom === undefined ? -Infinity : bottom + EDITOR_SIDE_GAP;
     const top = Math.max(
       getIdealTop(item, options?.alignment === "top"),
       minimumTop ?? -Infinity,
@@ -302,7 +302,7 @@ function placeColumn(
  * @returns Bottom of the final item.
  */
 function placeUniformColumn(
-  items: readonly SideBlockLayoutItem[],
+  items: readonly EditorSideLayoutItem[],
   alignToTop: boolean,
   minimumTop: number | undefined,
   tops: Map<string, number>,
@@ -326,7 +326,7 @@ function placeUniformColumn(
         ),
       );
     }
-    prefix += items[index]!.height + SIDE_BLOCK_GAP;
+    prefix += items[index]!.height + EDITOR_SIDE_GAP;
   }
   for (const group of groups) {
     for (let index = group.start; index < group.end; index += 1) {
@@ -366,7 +366,7 @@ function createUniformGroup(
  * @param alignToTop - Whether to use row-top alignment when the item has no override.
  * @returns Ideal top before collision resolution.
  */
-function getIdealTop(item: SideBlockLayoutItem, alignToTop: boolean): number {
+function getIdealTop(item: EditorSideLayoutItem, alignToTop: boolean): number {
   if ((item.alignment ?? (alignToTop ? "top" : "center")) === "top") {
     return item.top;
   }

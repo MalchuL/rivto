@@ -1,11 +1,13 @@
+/** React subscription to document-owned editor sides. */
+import type { EditorSide } from "@chulane/rivto-page";
 import type { DocumentModel } from "@chulane/document-model";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { getSideBlocks, type SideBlock, type SideBlockReader } from "./side-blocks-store";
+import { getEditorSides, type EditorSideReader } from "./editor-sides-store";
 
 /** Change subscription and namespace reads borrowed from a document. */
-interface ObservableSideBlockReader extends SideBlockReader {
+interface ObservableEditorSideReader extends EditorSideReader {
   /**
-   * Observes changes to the document containing the side blocks.
+   * Observes changes to the document containing the editor sides.
    *
    * @param listener - Callback invoked when document data changes.
    * @returns Disposer removing this listener.
@@ -14,16 +16,16 @@ interface ObservableSideBlockReader extends SideBlockReader {
 }
 
 /**
- * Subscribes to detached side-block records for one borrowed document.
+ * Subscribes to detached editor sides for one borrowed document.
  *
  * The serialized snapshot remains stable across unrelated document changes.
  *
  * @param document - Document supplying plugin data and change notifications.
- * @returns Current valid side-block records in their persisted display order.
+ * @returns Current valid editor sides in their persisted display order.
  */
-export function useSideBlocks(document: ObservableSideBlockReader): readonly SideBlock[] {
+export function useEditorSides(document: ObservableEditorSideReader): readonly EditorSide[] {
   const subscribe = useCallback((listener: () => void) => document.subscribe(listener), [document]);
-  const getSnapshot = useCallback(() => JSON.stringify(getSideBlocks(document)), [document]);
+  const getSnapshot = useCallback(() => JSON.stringify(getEditorSides(document)), [document]);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  return useMemo(() => JSON.parse(snapshot) as SideBlock[], [snapshot]);
+  return useMemo(() => JSON.parse(snapshot) as EditorSide[], [snapshot]);
 }

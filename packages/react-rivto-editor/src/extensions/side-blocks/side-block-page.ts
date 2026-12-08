@@ -1,12 +1,12 @@
 import type { BlockInput, DocumentModel } from "@chulane/document-model";
 import type { ReactEditorApi } from "../../editor/types";
 import {
-  createSideBlock,
-  type SideBlock,
-  type SideBlockPlacement,
-  type SideBlockSpacing,
-} from "./side-blocks-store";
-import { isSideBlockWidth } from "./side-block-width-value";
+  isEditorSideWidth,
+  type EditorSide,
+  type EditorSidePlacement,
+  type EditorSideSpacing,
+} from "@chulane/rivto-page";
+import { createEditorSide, type PageRootReader } from "../editor-sides/store/editor-sides-store";
 
 /** Native container whose children are the authored page roots. */
 export const SIDE_BLOCK_PAGE_TYPE = "rivto.side-block-page";
@@ -59,9 +59,9 @@ export interface CreateEditableSideBlockInput {
   /** Registered side-block renderer type. */
   readonly type: string;
   /** Vertical spacing policy; defaults to reserve. */
-  readonly spacing?: SideBlockSpacing;
+  readonly spacing?: EditorSideSpacing;
   /** Layout placement; defaults to right. */
-  readonly placement?: SideBlockPlacement;
+  readonly placement?: EditorSidePlacement;
   /** Preferred side-column width in CSS pixels. */
   readonly width?: number;
   /** Ordinary block subtree inserted as one child of the storage root. */
@@ -69,30 +69,22 @@ export interface CreateEditableSideBlockInput {
 }
 
 /** Side-block record whose data points to its document-owned container. */
-export interface EditableSideBlock extends SideBlock {
+export interface EditableSideBlock extends EditorSide {
   /** Stable document container rendered by the side panel. */
   readonly data: { readonly rootBlockId: string };
 }
 
-/** Document reads required to validate the persisted topology pointer. */
-interface SideBlockPageDocument {
-  /** Reads referenced topology blocks and their current parents. */
-  readonly blocks: Pick<DocumentModel["blocks"], "getBlockNode" | "getParentId">;
-  /** Reads the extension-owned topology namespace. */
-  readonly pluginData: Pick<DocumentModel["pluginData"], "get">;
-}
-
 /** Additional writes used only while initializing the topology. */
-interface SideBlockPagePreparationDocument extends SideBlockPageDocument {
+interface SideBlockPagePreparationDocument extends PageRootReader {
   /** Moves authored roots and verifies their resulting page order. */
-  readonly blocks: SideBlockPageDocument["blocks"] &
+  readonly blocks: PageRootReader["blocks"] &
     Pick<DocumentModel["blocks"], "moveBlocks" | "getChildIds">;
   /** Reads and publishes the topology namespace after hierarchy initialization. */
   readonly pluginData: Pick<DocumentModel["pluginData"], "get" | "set">;
 }
 
 /** Topology reads combined with the exact capabilities delegated to side-block creation. */
-type EditableSideBlockDocument = SideBlockPageDocument & Parameters<typeof createSideBlock>[0];
+type EditableSideBlockDocument = PageRootReader & Parameters<typeof createEditorSide>[0];
 
 /**
  * Reads a valid extension-owned page and storage topology.
@@ -104,7 +96,7 @@ type EditableSideBlockDocument = SideBlockPageDocument & Parameters<typeof creat
  * @param document - Document containing the topology metadata and blocks.
  * @returns Validated page and storage root IDs, or undefined when unavailable.
  */
-export function getSideBlockPage(document: SideBlockPageDocument): SideBlockPage | undefined {
+export function getSideBlockPage(document: PageRootReader): SideBlockPage | undefined {
   const value = document.pluginData.get<unknown>(SIDE_BLOCK_PAGE_PLUGIN_ID);
   if (!isSideBlockPage(value)) {
     return undefined;
@@ -204,7 +196,7 @@ export function createEditableSideBlock(
 
   return editor.history.batchUpdates(() => {
     const root = editor.blocks.insertBlock(input.container, { parentId: topology.storageRootId });
-    const sideBlock = createSideBlock(document, {
+    const sideBlock = createEditorSide(document, {
       anchorId: input.anchorId,
       type: input.type,
       spacing: input.spacing,
@@ -242,7 +234,7 @@ function isAuthoredPageDescendant(
 }
 
 /**
- * Validates layout fields that createSideBlock would otherwise reject after insertion.
+ * Validates layout fields that createEditorSide would otherwise reject after insertion.
  *
  * @param input - Candidate renderer and optional layout fields.
  * @returns The input is safe to combine with a newly inserted container.
@@ -256,7 +248,7 @@ function assertSideBlockLayout(input: CreateEditableSideBlockInput): void {
       input.placement !== "left" &&
       input.placement !== "right" &&
       input.placement !== "full") ||
-    (input.width !== undefined && !isSideBlockWidth(input.width))
+    (input.width !== undefined && !isEditorSideWidth(input.width))
   ) {
     throw new Error("Invalid editable side-block layout");
   }

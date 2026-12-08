@@ -1,4 +1,4 @@
-import { getSideBlockConnectorPath, getSideBlockTops } from "../geometry";
+import { getEditorSideConnectorPath, getEditorSideTops } from "../geometry";
 
 const connectorGeometry = {
   anchor: { left: 200, right: 500, top: 50, bottom: 70 },
@@ -12,31 +12,31 @@ const connectorGeometry = {
 
 test("connects the first card by default geometry on both physical sides", () => {
   expect(
-    getSideBlockConnectorPath({ ...connectorGeometry, mode: "first", placement: "left" }),
+    getEditorSideConnectorPath({ ...connectorGeometry, mode: "first", placement: "left" }),
   ).toBe("M 90 30 C 140 30, 140 40, 190 40");
   expect(
-    getSideBlockConnectorPath({ ...connectorGeometry, mode: "first", placement: "right" }),
+    getEditorSideConnectorPath({ ...connectorGeometry, mode: "first", placement: "right" }),
   ).toBe("M 10 30 C 250 30, 250 40, 490 40");
 });
 
 test("connects every card independently", () => {
-  expect(getSideBlockConnectorPath({ ...connectorGeometry, mode: "all", placement: "left" })).toBe(
+  expect(getEditorSideConnectorPath({ ...connectorGeometry, mode: "all", placement: "left" })).toBe(
     "M 90 30 C 140 30, 140 40, 190 40 M 80 120 C 135 120, 135 40, 190 40",
   );
 });
 
 test("connects the page-facing center of unequal card union bounds", () => {
   expect(
-    getSideBlockConnectorPath({ ...connectorGeometry, mode: "center", placement: "left" }),
+    getEditorSideConnectorPath({ ...connectorGeometry, mode: "center", placement: "left" }),
   ).toBe("M 90 85 C 140 85, 140 40, 190 40");
   expect(
-    getSideBlockConnectorPath({ ...connectorGeometry, mode: "center", placement: "right" }),
+    getEditorSideConnectorPath({ ...connectorGeometry, mode: "center", placement: "right" }),
   ).toBe("M 10 85 C 250 85, 250 40, 490 40");
 });
 
 test("uses the item as the non-none empty-card fallback", () => {
   expect(
-    getSideBlockConnectorPath({
+    getEditorSideConnectorPath({
       ...connectorGeometry,
       cards: [],
       mode: "first",
@@ -44,7 +44,7 @@ test("uses the item as the non-none empty-card fallback", () => {
     }),
   ).toBe("M 100 100 C 145 100, 145 40, 190 40");
   expect(
-    getSideBlockConnectorPath({
+    getEditorSideConnectorPath({
       ...connectorGeometry,
       cards: [],
       mode: "center",
@@ -55,12 +55,12 @@ test("uses the item as the non-none empty-card fallback", () => {
 
 test("omits connector geometry in none mode", () => {
   expect(
-    getSideBlockConnectorPath({ ...connectorGeometry, mode: "none", placement: "left" }),
+    getEditorSideConnectorPath({ ...connectorGeometry, mode: "none", placement: "left" }),
   ).toBeUndefined();
 });
 
 test("uses centered downward layout by default without coupling side columns", () => {
-  const tops = getSideBlockTops([
+  const tops = getEditorSideTops([
     { id: "tall", placement: "left", top: 0, bottom: 20, height: 60 },
     { id: "right", placement: "right", top: 0, bottom: 20, height: 20 },
     { id: "later", placement: "left", top: 20, bottom: 40, height: 20 },
@@ -73,7 +73,7 @@ test("uses centered downward layout by default without coupling side columns", (
 
 test("shares one downward position across every layer of an item", () => {
   const anchor = { placement: "right", top: 0, bottom: 20, height: 20 } as const;
-  const tops = getSideBlockTops([
+  const tops = getEditorSideTops([
     { ...anchor, id: "first", layers: ["discussion"], height: 60 },
     { ...anchor, id: "independent", layers: ["notes"] },
     { ...anchor, id: "shared", layers: ["notes", "discussion"] },
@@ -91,7 +91,7 @@ test("shares one downward position across every layer of an item", () => {
 
 test("full-width items avoid both sides only in their shared layers", () => {
   const anchor = { top: 0, bottom: 20, height: 20 };
-  const tops = getSideBlockTops([
+  const tops = getEditorSideTops([
     { ...anchor, placement: "left", id: "left", layers: ["shared"], height: 60 },
     { ...anchor, placement: "right", id: "right", layers: ["shared"] },
     { ...anchor, placement: "full", id: "full", layers: ["shared"] },
@@ -109,7 +109,7 @@ test("full-width items avoid both sides only in their shared layers", () => {
 
 test("uses downward placement when visible registrations assign layers", () => {
   const anchor = { placement: "right", top: 0, bottom: 20, height: 20 } as const;
-  const tops = getSideBlockTops(
+  const tops = getEditorSideTops(
     [
       { ...anchor, id: "first", layers: ["notes"] },
       { ...anchor, id: "second", layers: ["notes"] },
@@ -120,7 +120,7 @@ test("uses downward placement when visible registrations assign layers", () => {
 });
 
 test("applies alignment and overlap independently to each side", () => {
-  const tops = getSideBlockTops(
+  const tops = getEditorSideTops(
     [
       { id: "left-first", placement: "left", top: 10, bottom: 30, height: 20 },
       { id: "right-first", placement: "right", top: 10, bottom: 30, height: 20 },
@@ -140,7 +140,7 @@ test("applies alignment and overlap independently to each side", () => {
 });
 
 test("uniform layout shares displacement across unequal cards and leaves other groups put", () => {
-  const tops = getSideBlockTops(
+  const tops = getEditorSideTops(
     [
       { id: "first", placement: "left", top: 0, bottom: 20, height: 20 },
       { id: "second", placement: "left", top: 10, bottom: 30, height: 10 },
@@ -155,7 +155,7 @@ test("uniform layout shares displacement across unequal cards and leaves other g
 });
 
 test("uniform layout merges a later conflicting group into the preceding group", () => {
-  const tops = getSideBlockTops(
+  const tops = getEditorSideTops(
     [
       { id: "first", placement: "left", top: 0, bottom: 10, height: 10 },
       { id: "second", placement: "left", top: 15, bottom: 25, height: 10 },
@@ -170,7 +170,7 @@ test("uniform layout merges a later conflicting group into the preceding group",
 });
 
 test("full-width items follow prior cards and bound later groups in both columns", () => {
-  const tops = getSideBlockTops(
+  const tops = getEditorSideTops(
     [
       { id: "prior", placement: "left", top: 0, bottom: 20, height: 60 },
       { id: "full", placement: "full", top: 30, bottom: 40, height: 15 },
@@ -195,7 +195,7 @@ test("handles long conflict groups without recursive layout", () => {
     height: 10,
   }));
 
-  const tops = getSideBlockTops(items, { left: { overlap: "uniform" } });
+  const tops = getEditorSideTops(items, { left: { overlap: "uniform" } });
 
   expect(tops.size).toBe(items.length);
   expect(tops.get("0")).toBe(-44_991);

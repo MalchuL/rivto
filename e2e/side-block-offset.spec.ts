@@ -1,17 +1,14 @@
+import type { EditorSideRegistry } from "@chulane/rivto-page";
 import { expect, test, type Locator } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type {
-  createEditableSideBlock,
-  getSideBlockPage,
-  SideLayoutRegistry,
-} from "@chulane/rivto-react";
+import type { createEditableSideBlock, getSideBlockPage } from "@chulane/rivto-react";
 
 /** Demo capabilities used to create cards with test-specific offsets. */
 interface SideLayoutOffsetFixture {
   /** Document editor owning the anchor and cards. */
   readonly editor: DocumentEditorAPI;
   /** Registry shared with the mounted layout. */
-  readonly sideLayoutRegistry: SideLayoutRegistry;
+  readonly editorSideRegistry: Pick<EditorSideRegistry, "register">;
   /** Creates a card and its editable content root. */
   readonly createEditableSideBlock: typeof createEditableSideBlock;
   /** Finds the page root used by the layout. */
@@ -52,14 +49,14 @@ for (const repeat of [1, 200]) {
     const editor = page.locator('[data-journal-document="today"] [data-side-layout]');
     await expect(editor).toBeVisible();
     const [leftId, rightId] = await page.evaluate(() => {
-      const { editor, sideLayoutRegistry, createEditableSideBlock, getSideBlockPage } = (
+      const { editor, editorSideRegistry, createEditableSideBlock, getSideBlockPage } = (
         window as Window & { __rivtoDemo?: SideLayoutOffsetFixture }
       ).__rivtoDemo!;
       const pageRoot = getSideBlockPage(editor.getDocument())!.pageRootId;
       const anchorId = editor.blocks.getChildIds(pageRoot)[0]!;
       return (["left", "right"] as const).map((placement) => {
         const type = `test.offset-${placement}`;
-        sideLayoutRegistry.register({
+        editorSideRegistry.register({
           type,
           render: () => "Offset fixture",
           layout: placement === "right" ? { offset: 24 } : undefined,

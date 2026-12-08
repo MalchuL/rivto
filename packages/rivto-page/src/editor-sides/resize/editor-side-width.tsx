@@ -1,12 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
-import { editorControlProps } from "../../constants";
-import type { SideBlockPlacement } from "./side-blocks-store";
-import { MIN_SIDE_BLOCK_WIDTH } from "./side-block-width-value";
+import type { EditorSidePlacement } from "../types";
+import { MIN_EDITOR_SIDE_WIDTH } from "./editor-side-width-value";
 
 const KEYBOARD_RESIZE_STEP = 10;
 
 /** Active pointer resize with the inline preference restored on cancellation. */
-interface SideBlockWidthGesture {
+interface EditorSideWidthGesture {
   readonly pointerId: number;
   readonly handle: HTMLElement;
   readonly startX: number;
@@ -16,23 +15,28 @@ interface SideBlockWidthGesture {
   width: number;
 }
 
-/** Props for one side note's outer-edge width control. */
-interface SideBlockWidthHandleProps {
+/** Props for one editor side's outer-edge width control. */
+interface EditorSideWidthHandleProps {
   /** Positioned side item receiving the live preview. */
   readonly item: HTMLElement;
   /** Side whose outer edge moves while its page-facing edge remains pinned. */
-  readonly placement: Exclude<SideBlockPlacement, "full">;
+  readonly placement: Exclude<EditorSidePlacement, "full">;
   /** Current rendered width exposed to assistive technology. */
   readonly width: number;
   /** Current side-specific viewport limit in local CSS pixels. */
   readonly maximumWidth: number;
-  /** Persists one completed pointer or keyboard adjustment. */
+  /**
+   * Commits a completed pointer or keyboard adjustment.
+   *
+   * @param width - Preferred width in local CSS pixels, clamped to the current bounds.
+   * @returns The width has been submitted to the host.
+   */
   readonly updateWidth: (width: number) => void;
 }
 
-/** Owns one side note's transient preview and pointer-capture resources. */
-class SideBlockWidthController {
-  private gesture: SideBlockWidthGesture | undefined;
+/** Owns one editor side's transient preview and pointer-capture resources. */
+class EditorSideWidthController {
+  private gesture: EditorSideWidthGesture | undefined;
 
   /**
    * Creates a controller borrowed by one mounted outer-edge handle.
@@ -44,7 +48,7 @@ class SideBlockWidthController {
    */
   constructor(
     private readonly item: HTMLElement,
-    private readonly placement: Exclude<SideBlockPlacement, "full">,
+    private readonly placement: Exclude<EditorSidePlacement, "full">,
     private readonly maximumWidth: number,
     private readonly updateWidth: (width: number) => void,
   ) {}
@@ -189,7 +193,7 @@ class SideBlockWidthController {
    * @returns Rounded width accepted by persistence and reachable by the grip.
    */
   private normalize(width: number, maximum: number): number {
-    return Math.round(Math.max(MIN_SIDE_BLOCK_WIDTH, Math.min(maximum, width)));
+    return Math.round(Math.max(MIN_EDITOR_SIDE_WIDTH, Math.min(maximum, width)));
   }
 
   /**
@@ -208,7 +212,7 @@ class SideBlockWidthController {
 }
 
 /**
- * Renders one discoverable separator on a side note's moving outer edge.
+ * Renders one discoverable separator on a editor side's moving outer edge.
  *
  * @param props - Mounted item, side, current preference, and commit callback.
  * @param props.item - Positioned side item receiving transient width previews.
@@ -218,16 +222,16 @@ class SideBlockWidthController {
  * @param props.updateWidth - Callback persisting one completed adjustment.
  * @returns An accessible pointer and keyboard width control.
  */
-export function SideBlockWidthHandle({
+export function EditorSideWidthHandle({
   item,
   placement,
   width,
   maximumWidth,
   updateWidth,
-}: SideBlockWidthHandleProps) {
-  const controller = useRef<SideBlockWidthController | null>(null);
+}: EditorSideWidthHandleProps) {
+  const controller = useRef<EditorSideWidthController | null>(null);
   useLayoutEffect(() => {
-    const resize = new SideBlockWidthController(item, placement, maximumWidth, updateWidth);
+    const resize = new EditorSideWidthController(item, placement, maximumWidth, updateWidth);
     controller.current = resize;
     return () => {
       controller.current = null;
@@ -237,14 +241,14 @@ export function SideBlockWidthHandle({
 
   return (
     <div
-      {...editorControlProps}
+      data-editor-control=""
       className="rivto-side-block-resize"
       data-side-block-resize={placement}
       role="separator"
       tabIndex={0}
       aria-label={`Resize ${placement} side note`}
       aria-orientation="vertical"
-      aria-valuemin={MIN_SIDE_BLOCK_WIDTH}
+      aria-valuemin={MIN_EDITOR_SIDE_WIDTH}
       aria-valuemax={maximumWidth}
       aria-valuenow={width}
       onPointerDown={(event) => controller.current?.start(event.nativeEvent, event.currentTarget)}

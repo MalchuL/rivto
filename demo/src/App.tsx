@@ -1,3 +1,5 @@
+import { commentsExtension } from "./extensions/comments/comments";
+import { EditorSideRegistry } from "@chulane/rivto-page";
 import { DocumentHtmlPermissionToggle } from "./extensions/html-surface/document-permissions";
 import { BLOCK_HANDLE_SELECTOR } from "../../packages/react-rivto-editor/src/components/block-handle/constants";
 import { paragraphBlockFactory, separatorBlockFactory } from "@chulane/rivto-react/block-factories";
@@ -6,8 +8,8 @@ import { ElementRegistrationTest } from "./ElementRegistrationTest";
 import { EditorLifecycleTest } from "./EditorLifecycleTest";
 import { DemoEditorPanels } from "./editor-panels";
 import {
-  DemoSideLayoutConnectorModeControl,
-  DemoSideLayoutConnectorModeProvider,
+  DemoEditorSideConnectorModeControl,
+  DemoEditorSideConnectorModeProvider,
   demoSideBlockExtensions,
   seedDemoSideBlocks,
   waitForSideBlockPage,
@@ -30,8 +32,8 @@ import {
   createBentoBlockInput,
   createColumnsBlockInput,
   createEditableSideBlock,
-  SideLayoutRegistry,
   createReactEditor,
+  editorSidesExtension,
   createKanbanBlockInput,
   createTableBlockInput,
   edgelessPreset,
@@ -46,7 +48,7 @@ import {
   PageSurface,
   standardPreset,
   fileExtension,
-  getSideBlock,
+  getEditorSide,
   getSideBlockPage,
   imageExtension,
   prepareSideBlockPage,
@@ -97,21 +99,22 @@ const DEMO_CLIPBOARD_FILE_ROUTE = "/__rivto_demo_clipboard_file";
 const DEMO_OPEN_FILE_ROUTE = "/__rivto_demo_open_file";
 
 /**
- * Enables the optional comments example when requested in the demo URL.
+ * Installs editable notes and Page comments for journals with side blocks enabled.
+ * The sideBlocks query parameter also enables the comment slash command and canvas sidebar.
  *
  * @param showExamples - Whether the default journal displays side-note examples.
  * @param registry - Optional registry shared with the demo inspection fixture.
  * @returns Side-block extensions for the demo, or an empty list.
  */
-function demoCommentsExtensions(
+function enabledSideBlockExtensions(
   showExamples = false,
-  registry?: SideLayoutRegistry,
+  registry?: EditorSideRegistry,
 ): ReactEditorExtension[] {
-  const includeComments = new URLSearchParams(window.location.search).has("sideBlocks");
   if (!demoSideBlocksEnabled(showExamples)) {
     return [];
   }
-  return demoSideBlockExtensions(includeComments, registry);
+  const commentsMenuOnly = !new URLSearchParams(window.location.search).has("sideBlocks");
+  return demoSideBlockExtensions({ commentsMenuOnly, registry });
 }
 
 /**
@@ -455,7 +458,7 @@ async function createDemoEditor() {
     !fileOnly;
   // Hand the already-open journal model to the editor cache exactly once.
   const prepared = new Map([[resources.document.id, resources.document]]);
-  const sideLayoutRegistry = new SideLayoutRegistry();
+  const editorSideRegistry = new EditorSideRegistry();
   const editorStorage = new EditorStorage({
     openDocument: async (id) => {
       const document = prepared.get(id);
@@ -480,10 +483,10 @@ async function createDemoEditor() {
             ? []
             : [imageExtension({ provider: demoBinaryProvider })]),
           standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-          ...demoCommentsExtensions(
+          ...enabledSideBlockExtensions(
             showSideExamples,
             documentEditor.getDocument().id === resources.document.id
-              ? sideLayoutRegistry
+              ? editorSideRegistry
               : undefined,
           ),
           todoItemExtension({ prompts: { todo: ["task"] } }),
@@ -518,8 +521,9 @@ async function createDemoEditor() {
       token: demoToken,
       editor,
       reactEditor: editor,
-      sideLayoutRegistry,
-      getSideBlock,
+      editorSideRegistry,
+      ...(demoParams.has("test_features") ? { commentsExtension, editorSidesExtension } : {}),
+      getEditorSide,
       getSideBlockPage,
       createEditableSideBlock,
     },
@@ -1055,7 +1059,7 @@ async function createEmptyDemoEditor(pageDrag: PageDragOptions = {}) {
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-      ...demoCommentsExtensions(),
+      ...enabledSideBlockExtensions(),
       pageDragExtension(pageDrag),
       ...edgelessPreset({ visuals: edgelessOptions }),
       mindmapExtension(),
@@ -1295,7 +1299,7 @@ function DemoToolbar({
       </div>
       <div className="demo-toolbar-controls">
         <DocumentHtmlPermissionToggle documentId={editor.getDocument().id} />
-        {showSideBlockWires && <DemoSideLayoutConnectorModeControl />}
+        {showSideBlockWires && <DemoEditorSideConnectorModeControl />}
         <label className={DEMO_BLOCK_ID_TOGGLE_CLASS} title={DEMO_BLOCK_IDS_TOOLTIP}>
           <input
             type="checkbox"
@@ -1849,7 +1853,7 @@ async function createSyncedPeer(
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-      ...demoCommentsExtensions(),
+      ...enabledSideBlockExtensions(),
       // Every peer is a replica of the room's shared page, so drags between peers move in place.
       pageDragExtension({ documentIdentity: `${roomId}:shared` }),
       ...edgelessPreset({ visuals: edgelessOptions }),
@@ -2009,13 +2013,13 @@ function SyncEditorsApp() {
 export function App() {
   const [visible, setVisible] = useState(false);
   return (
-    <DemoSideLayoutConnectorModeProvider>
+    <DemoEditorSideConnectorModeProvider>
       <DemoHandleVisibilityContext.Provider value={{ visible, setVisible }}>
         <BlockHandleContext.Provider value={{ alwaysVisible: visible }}>
           <DemoAppContent />
         </BlockHandleContext.Provider>
       </DemoHandleVisibilityContext.Provider>
-    </DemoSideLayoutConnectorModeProvider>
+    </DemoEditorSideConnectorModeProvider>
   );
 }
 

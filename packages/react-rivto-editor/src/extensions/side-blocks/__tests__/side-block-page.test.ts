@@ -1,6 +1,6 @@
 import { defaultWritingBlockExtension } from "../../built-ins/built-ins";
 import { createTestCoreEditor, createTestReactEditor } from "../../../test-utils";
-import { sideLayoutExtension } from "../../side-layout/side-layout";
+import { sideBlocksExtension } from "../side-blocks-extension";
 import {
   createEditableSideBlock,
   getSideBlockPage,
@@ -8,7 +8,7 @@ import {
   SIDE_BLOCK_PAGE_TYPE,
   SIDE_BLOCK_STORAGE_TYPE,
 } from "../side-block-page";
-import { getSideBlock } from "../side-blocks-store";
+import { getEditorSide } from "../../editor-sides/store/editor-sides-store";
 import type { BlockInput } from "@chulane/document-model";
 import type { BlockStructuralBehavior, BlockStructuralMoveContext } from "@chulane/rivto";
 
@@ -46,14 +46,10 @@ async function createSideBlockEditor() {
   const editor = await createTestCoreEditor({ registerWritingBlock: false });
   const panel = createTestReactEditor({
     editor,
-    extensions: [defaultWritingBlockExtension(), sideLayoutExtension()],
+    extensions: [defaultWritingBlockExtension(), sideBlocksExtension()],
   });
   return { editor, panel };
 }
-
-test("rejects an invalid extension default width during registration", () => {
-  expect(() => sideLayoutExtension({ defaultWidth: 100 })).toThrow(/defaultWidth.*CSS pixels/);
-});
 
 test("prepares one page and storage topology while preserving authored root order", async () => {
   const { editor, panel } = await createSideBlockEditor();
@@ -194,14 +190,14 @@ test("creates exact note identities with one-step undo and ordinary nested editi
   expect(sideBlock.data.rootBlockId).toBe("note-root");
   expect(editor.blocks.getChildIds(topology.storageRootId)).toEqual(["note-root"]);
   expect(editor.blocks.getChildIds("note-root")).toEqual(["note-first"]);
-  expect(getSideBlock(editor.getDocument(), sideBlock.id)).toEqual(sideBlock);
+  expect(getEditorSide(editor.getDocument(), sideBlock.id)).toEqual(sideBlock);
 
   editor.history.undo();
   expect(editor.blocks.hasBlock("note-root")).toBe(false);
-  expect(getSideBlock(editor.getDocument(), sideBlock.id)).toBeUndefined();
+  expect(getEditorSide(editor.getDocument(), sideBlock.id)).toBeUndefined();
   editor.history.redo();
   expect(editor.blocks.getChildIds(topology.storageRootId)).toEqual(["note-root"]);
-  expect(getSideBlock(editor.getDocument(), sideBlock.id)?.data).toEqual({
+  expect(getEditorSide(editor.getDocument(), sideBlock.id)?.data).toEqual({
     rootBlockId: "note-root",
   });
 
@@ -220,4 +216,33 @@ test("creates exact note identities with one-step undo and ordinary nested editi
 
   panel.editor.destroy();
   editor.destroy();
+});
+
+test("rolls back both structural registrations on a conflict and supports disposal and reinstall", async () => {
+  const core = await createTestCoreEditor();
+  const { editor } = createTestReactEditor({ editor: core });
+  try {
+    const releaseConflict = core.blockRegistry.defineBlock({ type: SIDE_BLOCK_STORAGE_TYPE });
+    expect(() => editor.extensions.install(sideBlocksExtension())).toThrow(/registered/);
+    expect(core.blockRegistry.has(SIDE_BLOCK_PAGE_TYPE)).toBe(false);
+    expect(editor.renderers.has(SIDE_BLOCK_PAGE_TYPE)).toBe(false);
+    expect(core.blockRegistry.has(SIDE_BLOCK_STORAGE_TYPE)).toBe(true);
+    releaseConflict();
+    for (let install = 0; install < 2; install++) {
+      const dispose = editor.extensions.install(sideBlocksExtension());
+      for (const type of [SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE]) {
+        expect(core.blockRegistry.has(type)).toBe(true);
+        expect(editor.renderers.has(type)).toBe(true);
+      }
+      expect(editor.surfaces.getEditorWrappers("block")).toEqual([]);
+      dispose();
+      for (const type of [SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE]) {
+        expect(core.blockRegistry.has(type)).toBe(false);
+        expect(editor.renderers.has(type)).toBe(false);
+      }
+    }
+  } finally {
+    await editor.destroy();
+    await core.destroy();
+  }
 });

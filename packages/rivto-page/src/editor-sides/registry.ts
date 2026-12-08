@@ -1,10 +1,11 @@
-import { RevisionStore } from "../../internal-store";
-import type { SideBlockRegistration } from "./types";
+import { Listeners } from "@chulane/rivto-utils";
+import type { EditorSideRegistration } from "./types";
 
-/** Owns the side-block presentation registrations within the host scope in which it was created. */
-export class SideLayoutRegistry {
-  private readonly entries = new Map<string, SideBlockRegistration>();
-  private readonly store = new RevisionStore();
+/** Owns the editor side presentation registrations within the host scope in which it was created. */
+export class EditorSideRegistry {
+  private readonly entries = new Map<string, EditorSideRegistration>();
+  private readonly listeners = new Listeners<{ changed: void }>();
+  private version = 0;
 
   /**
    * Reads the current presentation revision.
@@ -12,7 +13,7 @@ export class SideLayoutRegistry {
    * @returns Monotonic revision updated on registration and removal.
    */
   get revision(): number {
-    return this.store.revision;
+    return this.version;
   }
 
   /**
@@ -27,7 +28,7 @@ export class SideLayoutRegistry {
    * @throws If the type is invalid or already registered,
    * the layout contains an invalid offset or layer list, or publication fails.
    */
-  register(entry: SideBlockRegistration): () => void {
+  register(entry: EditorSideRegistration): () => void {
     const { type, layout } = entry;
     if (!type.trim() || this.entries.has(type)) {
       throw new Error(`Invalid or already registered side-block type "${type}"`);
@@ -60,18 +61,28 @@ export class SideLayoutRegistry {
       }
       active = false;
       this.entries.delete(type);
-      this.store.changed();
+      this.notify();
     };
-    return this.store.publishRegistration(dispose, "Side-block publication and rollback failed");
+    try {
+      this.notify();
+    } catch (error) {
+      try {
+        dispose();
+      } catch (rollbackError) {
+        throw new AggregateError([error, rollbackError], "Side publication and rollback failed");
+      }
+      throw error;
+    }
+    return dispose;
   }
 
   /**
    * Resolves the presentation for an exact persisted type.
    *
-   * @param type - Persisted side-block type.
+   * @param type - Persisted editor side type.
    * @returns The registered entry, or undefined if no renderer is installed.
    */
-  get(type: string): SideBlockRegistration | undefined {
+  get(type: string): EditorSideRegistration | undefined {
     return this.entries.get(type);
   }
 
@@ -82,6 +93,17 @@ export class SideLayoutRegistry {
    * @returns Disposer for the subscription.
    */
   subscribe(listener: () => void): () => void {
-    return this.store.subscribe(listener);
+    return this.listeners.subscribe("changed", listener);
+  }
+
+  /**
+   * Advances the snapshot and publishes the change to registered views.
+   *
+   * @returns Subscribers have been notified of the new revision.
+   * @throws Propagates listener failures to the caller.
+   */
+  private notify(): void {
+    this.version += 1;
+    this.listeners.emit("changed");
   }
 }

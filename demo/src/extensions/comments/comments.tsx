@@ -1,3 +1,4 @@
+/** Demo comment commands and thread controls for Page and Edgeless panels. */
 import {
   useCallback,
   useMemo,
@@ -8,22 +9,23 @@ import {
 } from "react";
 import type { DocumentModel } from "@chulane/document-model";
 import { Check, MessageSquare, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import { useReactPanel } from "../../hooks";
-import type { ReactEditorExtension } from "../../managers";
+import type { EditorSide, EditorSideRegistry, EditorSideRendererProps } from "@chulane/rivto-page";
 import {
-  createSideBlock,
-  deleteSideBlock,
-  updateSideBlockData,
-  type SideBlock,
-} from "../side-blocks/side-blocks-store";
-import { useSideBlocks } from "../side-blocks/use-side-blocks";
-import type { SideBlockRendererProps } from "../side-layout/side-layout";
-import { useEdgelessSelection } from "../built-ins/selection/edgeless-runtime";
-
-/** Persisted side-block type for a comment thread. */
-export const COMMENT_SIDE_BLOCK_TYPE = "comment";
-/** Prefix for thread-specific namespaces whose fields hold comment messages. */
-const COMMENT_MESSAGES_PLUGIN_ID = "rivto.comment-messages.";
+  deleteEditorSide,
+  updateEditorSideData,
+  useEdgelessSelection,
+  useEditorSides,
+  useReactPanel,
+  type EditorSidesExtensionOptions,
+  type ReactEditorExtension,
+  type SlashCommandContext,
+} from "@chulane/rivto-react";
+import {
+  COMMENT_MESSAGES_PLUGIN_ID,
+  COMMENT_SIDE_TYPE,
+  createCommentThread,
+} from "./comment-thread";
+import "./comments.css";
 
 /** Reads a thread's messages and observes document changes. */
 interface CommentMessageReader {
@@ -60,20 +62,8 @@ interface CommentThreadDeleter {
   readonly history: Pick<DocumentModel["history"], "batchUpdates">;
 }
 
-/** Anchor and storage operations needed to create a thread. */
-interface CommentThreadCreator {
-  /** Reads and writes side records and initializes the message map. */
-  readonly pluginData: Pick<DocumentModel["pluginData"], "get" | "set" | "setField">;
-  /** Groups thread and message-map creation in document history. */
-  readonly history: Pick<DocumentModel["history"], "batchUpdates">;
-  /** Checks block anchors. */
-  readonly blocks: Pick<DocumentModel["blocks"], "hasBlock">;
-  /** Checks canvas element anchors. */
-  readonly elements: Pick<DocumentModel["elements"], "hasElement">;
-}
-
 /** Optional host-provided identity recorded on new comments. */
-export interface CommentAuthor {
+interface CommentAuthor {
   /** Stable host account ID. */
   readonly id: string;
   /** Display name captured when a message is created. */
@@ -81,10 +71,10 @@ export interface CommentAuthor {
 }
 
 /** One independently stored message belonging to a comment thread. */
-export interface CommentMessage {
+interface CommentMessage {
   /** Stable message ID. */
   readonly id: string;
-  /** Side-block ID of the containing thread. */
+  /** Editor-side ID of the containing thread. */
   readonly threadId: string;
   /** Plain-text message content. */
   readonly content: string;
@@ -95,23 +85,34 @@ export interface CommentMessage {
 }
 
 /** Options for the comments extension. */
-export interface CommentsOptions {
+interface CommentsOptions {
+  /** Registration capability borrowed from the editor sides displayed by this demo. */
+  readonly registry: Pick<EditorSideRegistry, "register">;
+  /** Install just the Page context-menu action and renderer on the default journal. */
+  readonly menuOnly?: boolean;
+  /**
+   * Resolves the Page occurrence for prepared documents. Unscoped panels are used by default.
+   *
+   * @param document - Document shared by the mounted Page occurrences.
+   * @returns Hidden Page root ID, or undefined for the ordinary top-level Page.
+   */
+  readonly getPageRootId?: EditorSidesExtensionOptions["getPageRootId"];
   /** Optional author for messages created by this editor. */
   readonly author?: CommentAuthor;
   /** Optional thread renderer used in page and canvas views; defaults to the built-in thread. */
-  readonly component?: ComponentType<SideBlockRendererProps>;
+  readonly component?: ComponentType<EditorSideRendererProps>;
 }
 
 /**
- * Creates a comment renderer for the shared side-block presentation.
+ * Creates a comment renderer for the shared editor-side presentation.
  *
  * Thread and message records use separate plugin-data fields. Concurrent edits to
  * distinct messages therefore do not replace the whole thread's message list.
  *
  * @param options - Optional author and replacement thread component.
- * @returns A renderer to register under COMMENT_SIDE_BLOCK_TYPE.
+ * @returns A renderer to register under COMMENT_SIDE_TYPE.
  */
-export function createCommentSideBlockRenderer(options: CommentsOptions = {}) {
+function createCommentRenderer(options: Pick<CommentsOptions, "author" | "component">) {
   if (options.component) {
     return options.component;
   }
@@ -121,63 +122,120 @@ export function createCommentSideBlockRenderer(options: CommentsOptions = {}) {
    * @param props - Current thread record and its persistence operations.
    * @returns Editable comment thread controls.
    */
-  function CommentRenderer(props: SideBlockRendererProps) {
+  function CommentRenderer(props: EditorSideRendererProps) {
     return <CommentThread {...props} author={options.author} />;
   }
   return CommentRenderer;
 }
 
 /**
- * Registers the slash command that creates comment side blocks.
+ * Shares the Page anchor check and creation operation between the slash command and block menu.
  *
- * The host also registers a renderer under COMMENT_SIDE_BLOCK_TYPE with
- * the SideLayoutRegistry shared with the page layout. The command uses the
- * invoking panel's document.
- *
- * @param options - Optional author for default messages and replacement thread component.
- * @returns An extension registering the comment command and canvas sidebar.
+ * @param getPageRootId - Host's Page selection for prepared documents, when supplied.
+ * @returns Actions that inspect the invoking panel and persist a new thread in its document.
  */
-export function commentsExtension(options: CommentsOptions = {}): ReactEditorExtension {
-  const CommentComponent = createCommentSideBlockRenderer(options);
+function commentPageAction(getPageRootId: CommentsOptions["getPageRootId"]) {
   /**
-   * Keeps canvas comments outside the transformed canvas and its selection root.
+   * Limits comment creation to blocks in the Page occurrence displaying editor sides.
+   *
+   * @param context - Invoking panel and captured document-local anchor.
+   * @returns Whether this panel can show a comment on the anchor.
+   */
+  const isAvailable = ({ reactPanel, blockId }: SlashCommandContext) => {
+    const document = reactPanel.editor.getDocument();
+    return (
+      reactPanel.getSurfaceType() === "block" &&
+      !reactPanel.blocks.includeRoot &&
+      reactPanel.rootBlockId === getPageRootId?.(document) &&
+      document.blocks.hasBlock(blockId)
+    );
+  };
+  /**
+   * Creates a right-side comment that reserves space for its thread.
+   *
+   * @param context - Clicked block and its owning panel.
+   * @returns Creates the persisted comment thread.
+   * @throws If the anchor or comment data cannot be stored.
+   */
+  const execute = ({ reactPanel, blockId }: SlashCommandContext) => {
+    createCommentThread(reactPanel.editor.getDocument(), blockId, "block");
+  };
+  return { isAvailable, execute };
+}
+
+/**
+ * Registers the Page thread renderer and block menu action in the invoking editor.
+ *
+ * The slash command and canvas sidebar share the same thread storage and renderer.
+ * Menu-only installations omit both. Removing this extension releases its commands,
+ * surface wrapper and registry entry while preserving document-owned threads.
+ *
+ * @param options - Shared registry, optional author, renderer and Page scope.
+ * @returns The extension that owns the comment presentation and creation actions.
+ */
+export function commentsExtension(options: CommentsOptions): ReactEditorExtension {
+  const CommentComponent = createCommentRenderer(options);
+  return {
+    id: "comments",
+    /**
+     * Registers this editor’s thread renderer, menu entry and optional canvas and slash actions.
+     *
+     * @param editor - Editor whose extension lifecycle owns these registrations.
+     * @returns Installs each contribution for this extension’s lifetime.
+     */
+    setup: (editor) => {
+      editor.extensions.registerCleanup(
+        options.registry.register({
+          type: COMMENT_SIDE_TYPE,
+          render: CommentComponent,
+          layout: { alignment: "top", layers: ["comments"], offset: 0 },
+        }),
+      );
+      const pageAction = commentPageAction(options.getPageRootId);
+      editor.blockContextMenu.register({
+        id: "demo.add-comment",
+        title: "Add comment",
+        order: 18,
+        ...pageAction,
+      });
+      if (options.menuOnly) {
+        return;
+      }
+      editor.surfaces.registerEditorWrapper(
+        createCanvasCommentsBoundary(CommentComponent),
+        "edgeless",
+      );
+      editor.slashCommands.register({
+        id: "comment.create",
+        title: "Comment",
+        group: "Actions",
+        keywords: ["discussion", "reply"],
+        ...pageAction,
+      });
+    },
+  };
+}
+
+/**
+ * Keeps canvas comments outside the transformed canvas and its selection root.
+ *
+ * @param component - Shared renderer chosen by this installation for Page and canvas threads.
+ * @returns A canvas wrapper that preserves the original surface in embedded views.
+ */
+function createCanvasCommentsBoundary(component: ComponentType<EditorSideRendererProps>) {
+  /**
+   * Displays the selected renderer in the current top-level canvas occurrence.
    *
    * @param props - The existing canvas subtree.
    * @param props.children - Existing canvas and extensions.
    * @returns Canvas with a comment sidebar, or its unchanged embedded view.
    */
-  function CanvasCommentsBoundary({ children }: { readonly children?: ReactNode }) {
+  return function CanvasCommentsBoundary({ children }: { readonly children?: ReactNode }) {
     const panel = useReactPanel();
     if (panel.blocks.includeRoot) {
       return children;
     }
-    return <CanvasComments component={CommentComponent}>{children}</CanvasComments>;
-  }
-  return {
-    id: "comments",
-    setup: (editor) => {
-      const releaseSidebar = editor.surfaces.registerEditorWrapper(
-        CanvasCommentsBoundary,
-        "edgeless",
-      );
-      const releaseCommand = editor.slashCommands.register({
-        id: "comment.create",
-        title: "Comment",
-        group: "Actions",
-        keywords: ["discussion", "reply"],
-        isAvailable: ({ reactPanel, blockId }) =>
-          reactPanel.getSurfaceType() === "block" &&
-          !reactPanel.blocks.includeRoot &&
-          reactPanel.editor.getDocument().blocks.hasBlock(blockId),
-        execute: ({ reactPanel, blockId }) => {
-          createCommentThread(reactPanel.editor.getDocument(), blockId, "block");
-        },
-      });
-      return () => {
-        releaseCommand();
-        releaseSidebar();
-      };
-    },
+    return <CanvasComments component={component}>{children}</CanvasComments>;
   };
 }
 
@@ -186,7 +244,7 @@ interface CanvasCommentsProps {
   /** Existing canvas subtree. */
   readonly children?: ReactNode;
   /** Thread renderer selected when the extension was created. */
-  readonly component: ComponentType<SideBlockRendererProps>;
+  readonly component: ComponentType<EditorSideRendererProps>;
 }
 
 /**
@@ -201,8 +259,8 @@ function CanvasComments({ children, component: CommentComponent }: CanvasComment
   const { editor } = useReactPanel();
   const document = editor.getDocument();
   const selection = useEdgelessSelection();
-  const sideBlocks = useSideBlocks(document);
-  const threads = sideBlocks.filter((block) => block.type === COMMENT_SIDE_BLOCK_TYPE);
+  const sides = useEditorSides(document);
+  const threads = sides.filter((side) => side.type === COMMENT_SIDE_TYPE);
   const selected = selection.active
     ? selection.items.find((id) => document.elements.hasElement(id))
     : undefined;
@@ -229,12 +287,12 @@ function CanvasComments({ children, component: CommentComponent }: CanvasComment
             Comment on selection
           </button>
         </div>
-        {threads.map((block) => (
+        {threads.map((side) => (
           <CommentComponent
-            key={block.id}
-            block={block}
-            update={(data) => updateSideBlockData(document, block.id, data)}
-            remove={() => deleteSideBlock(document, block.id)}
+            key={side.id}
+            side={side}
+            update={(data) => updateEditorSideData(document, side.id, data)}
+            remove={() => deleteEditorSide(document, side.id)}
           />
         ))}
       </aside>
@@ -242,38 +300,8 @@ function CanvasComments({ children, component: CommentComponent }: CanvasComment
   );
 }
 
-/**
- * Creates a thread and its shared message map as one history operation.
- *
- * The thread is placed on the right and reserves vertical space in page views.
- * The caller retains ownership of the document.
- *
- * @param document - Document owning the anchor and comments.
- * @param anchorId - Existing block or element ID.
- * @param anchorType - Family of the anchored object.
- * @returns The newly persisted thread record.
- * @throws If the anchor does not exist or plugin data cannot be stored.
- */
-export function createCommentThread(
-  document: CommentThreadCreator,
-  anchorId: string,
-  anchorType: "block" | "element",
-): SideBlock {
-  return document.history.batchUpdates(() => {
-    const thread = createSideBlock(document, {
-      anchorId,
-      anchorType,
-      type: COMMENT_SIDE_BLOCK_TYPE,
-      data: { resolved: false },
-    });
-    // Materialize this map with the thread so concurrent first replies merge.
-    document.pluginData.setField(`${COMMENT_MESSAGES_PLUGIN_ID}${thread.id}`, "created", true);
-    return thread;
-  });
-}
-
-/** Props for a comment side-block component. */
-interface CommentThreadProps extends SideBlockRendererProps {
+/** Props for a comment editor-side component. */
+interface CommentThreadProps extends EditorSideRendererProps {
   /** Optional identity copied to new messages. */
   readonly author?: CommentAuthor;
 }
@@ -289,19 +317,19 @@ interface CommentThreadData {
 /**
  * Shows one thread and edits its independent message records.
  *
- * @param props - Side-block operations and optional author.
- * @param props.block - Persisted thread anchor and state.
+ * @param props - Editor-side operations and optional author.
+ * @param props.side - Persisted thread anchor and state.
  * @param props.update - Replaces the thread state.
  * @param props.remove - Removes the thread record.
  * @param props.author - Identity copied onto new messages.
  * @returns A thread with message, reply, resolve, and delete controls.
  */
-function CommentThread({ block, update, remove, author }: CommentThreadProps) {
+function CommentThread({ side, update, remove, author }: CommentThreadProps) {
   const { editor } = useReactPanel();
   const document = editor.getDocument();
-  const messagesId = `${COMMENT_MESSAGES_PLUGIN_ID}${block.id}`;
-  const thread = readThreadData(block);
-  const messages = useCommentMessages(document, messagesId, block.id);
+  const messagesId = `${COMMENT_MESSAGES_PLUGIN_ID}${side.id}`;
+  const thread = readThreadData(side);
+  const messages = useCommentMessages(document, messagesId, side.id);
   const ordered = orderCommentMessages(messages, thread.rootMessageId);
   const resolved = thread.resolved;
 
@@ -310,7 +338,7 @@ function CommentThread({ block, update, remove, author }: CommentThreadProps) {
   return (
     <section
       className="rivto-comment"
-      data-comment-thread-id={block.id}
+      data-comment-thread-id={side.id}
       data-comment-resolved={resolved}
       aria-label="Comment thread"
     >
@@ -330,7 +358,7 @@ function CommentThread({ block, update, remove, author }: CommentThreadProps) {
         <CommentComposer
           document={document}
           messagesId={messagesId}
-          threadId={block.id}
+          threadId={side.id}
           author={author}
           hasMessages={messages.length > 0}
           onFirstMessage={(id) => update({ ...thread, rootMessageId: id })}
@@ -390,7 +418,7 @@ function CommentHeader({ resolved, onToggle, onDelete }: CommentHeaderProps) {
  *
  * @param document - Document owning the messages and history.
  * @param messagesId - Thread-specific message namespace.
- * @param remove - Deletes the thread's side-block record.
+ * @param remove - Deletes the thread's editor-side record.
  * @returns Deletes the thread and its messages.
  */
 function deleteCommentThread(
@@ -635,7 +663,7 @@ interface CommentComposerProps extends Pick<CommentsOptions, "author"> {
   readonly document: CommentMessageWriter;
   /** Thread-specific message namespace. */
   readonly messagesId: string;
-  /** Side-block identity of the thread. */
+  /** Editor-side identity of the thread. */
   readonly threadId: string;
   /** Whether the form creates a reply rather than the first message. */
   readonly hasMessages: boolean;
@@ -654,7 +682,7 @@ interface CommentComposerProps extends Pick<CommentsOptions, "author"> {
  * @param props - Document, thread identity, and optional author.
  * @param props.document - Document receiving the message.
  * @param props.messagesId - Thread-specific message namespace.
- * @param props.threadId - Side-block identity of the thread.
+ * @param props.threadId - Editor-side identity of the thread.
  * @param props.hasMessages - Whether the form labels the message as a reply.
  * @param props.onFirstMessage - Records the first message identity.
  * @param props.author - Optional author copied onto the new message.
@@ -718,7 +746,7 @@ function createCommentMessage(props: CommentComposerProps, text: string): boolea
  * Reads structurally valid messages for a thread from a serialized snapshot.
  *
  * @param snapshot - Serialized detached message namespace.
- * @param threadId - Side-block identity to select.
+ * @param threadId - Editor-side identity to select.
  * @returns Messages ordered by creation time and stable ID.
  */
 function readMessages(snapshot: string, threadId: string): CommentMessage[] {
@@ -771,16 +799,18 @@ function readMessages(snapshot: string, threadId: string): CommentMessage[] {
 /**
  * Reads supported thread state without trusting plugin data.
  *
- * @param block - Current detached side-block record.
+ * @param side - Current detached editor-side record.
  * @returns Resolution and optional root identity, defaulting to an open thread.
  */
-function readThreadData(block: SideBlock): CommentThreadData {
-  if (!block.data || typeof block.data !== "object") {
+function readThreadData(side: EditorSide): CommentThreadData {
+  if (!side.data || typeof side.data !== "object") {
     return { resolved: false };
   }
-  const data = block.data as Record<string, unknown>;
+  const data = side.data;
   return {
-    resolved: data.resolved === true,
-    ...(typeof data.rootMessageId === "string" ? { rootMessageId: data.rootMessageId } : {}),
+    resolved: "resolved" in data && data.resolved === true,
+    ...("rootMessageId" in data && typeof data.rootMessageId === "string"
+      ? { rootMessageId: data.rootMessageId }
+      : {}),
   };
 }

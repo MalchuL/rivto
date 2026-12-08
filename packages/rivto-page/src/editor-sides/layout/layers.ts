@@ -1,14 +1,14 @@
-import type { SideBlockPlacement } from "../side-blocks/side-blocks-store";
+import type { EditorSidePlacement } from "../types";
 
 /** Implicit layer shared by items without an explicit assignment. */
 const DEFAULT_LAYERS = [undefined] as const;
 
 /** Inputs needed to reserve space in a layer. */
-export interface LayeredSideBlock {
+export interface LayeredEditorSide {
   /** Stable item ID used in the resulting position map. */
   readonly id: string;
   /** Physical side, or full width across both sides. */
-  readonly placement: SideBlockPlacement;
+  readonly placement: EditorSidePlacement;
   /** Item height in CSS pixels. */
   readonly height: number;
   /** Nonempty list of host-defined layers, or undefined for the implicit layer. */
@@ -26,12 +26,12 @@ export interface LayeredSideBlock {
  * @param gap - Minimum separation in CSS pixels between colliding items.
  * @returns One top offset per item, in the same order as the input.
  */
-export function getLayeredSideBlockTops<T extends LayeredSideBlock>(
+export function getLayeredEditorSideTops<T extends LayeredEditorSide>(
   items: readonly T[],
   preferredTop: (item: T) => number,
   gap: number,
 ): Map<string, number> {
-  const bottoms = new Map<string | undefined, Partial<Record<SideBlockPlacement, number>>>();
+  const bottoms = new Map<string | undefined, Partial<Record<EditorSidePlacement, number>>>();
   const tops = new Map<string, number>();
   for (const item of items) {
     const layers = item.layers ?? DEFAULT_LAYERS;

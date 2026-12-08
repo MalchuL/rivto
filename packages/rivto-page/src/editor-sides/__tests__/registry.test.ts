@@ -1,30 +1,28 @@
-import { createReactEditor } from "../../../editor/react-editor";
-import { createTestCoreEditor } from "../../../test-utils";
-import { SideLayoutRegistry } from "../registry";
-import type { SideBlockRegistration } from "../types";
+import { BlockEditorController } from "../../editor/block-editor-controller";
+import { TestBlockEditorAdapter } from "../../test-utils/test-block-editor-adapter";
+import { EditorSideRegistry } from "../registry";
+import type { EditorSideRegistration } from "../types";
 
 /**
  * Renders no DOM in the registry tests.
  *
  * @returns Null because only registration ownership is under test.
  */
-function TestSideBlock() {
+function TestEditorSide() {
   return null;
 }
 
-test("owns registrations by extension and releases their types on uninstall", async () => {
-  const editor = await createTestCoreEditor();
-  const reactEditor = createReactEditor({ editor });
-  const definition: SideBlockRegistration = {
+test("owns registrations by extension and releases their types on uninstall", () => {
+  const editor = new BlockEditorController({ adapter: new TestBlockEditorAdapter() });
+  const definition: EditorSideRegistration = {
     type: "test.note",
-    render: TestSideBlock,
+    render: TestEditorSide,
     layout: { layers: ["one", "two"], offset: -8 },
   };
-  const registry = new SideLayoutRegistry();
+  const registry = new EditorSideRegistry();
   const revisions: number[] = [];
   const unsubscribe = registry.subscribe(() => revisions.push(registry.revision));
-  const remove = reactEditor.extensions.install({
-    id: "test.notes",
+  const remove = editor.extensions.register("test.notes", {
     setup: (runtime) => {
       runtime.extensions.registerCleanup(registry.register(definition));
     },
@@ -35,27 +33,25 @@ test("owns registrations by extension and releases their types on uninstall", as
   expect(registry.get(definition.type)).toBeUndefined();
   expect(revisions).toEqual([1, 2]);
   expect(() =>
-    reactEditor.extensions.install({
-      id: "test.failed-notes",
+    editor.extensions.register("test.failed-notes", {
       setup: (runtime) => {
         runtime.extensions.registerCleanup(registry.register(definition));
         throw new Error("setup failed");
       },
     }),
-  ).toThrow("setup failed");
+  ).toThrow(AggregateError);
   expect(registry.get(definition.type)).toBeUndefined();
   unsubscribe();
-  await reactEditor.destroy();
-  await editor.destroy();
+  editor.destroy();
 });
 
 test("rejects invalid layout before publishing a registration", () => {
-  const registry = new SideLayoutRegistry();
+  const registry = new EditorSideRegistry();
   for (const layout of [{ offset: Number.NaN }, { layers: [] }, { layers: [" "] }]) {
     expect(() =>
       registry.register({
         type: "test.note",
-        render: TestSideBlock,
+        render: TestEditorSide,
         layout,
       }),
     ).toThrow(TypeError);

@@ -107,19 +107,25 @@ before replication.
 
 ## Implementation
 
-The optional React side-block extension renders registered components in the
-page editor. Records use independent document plugin namespaces, so concurrently
+The standalone `EditorSides` component in `rivto-page` places registered
+components at Page rows. In `rivto-react`, `editorSidesExtension` installs
+the Page wrapper and supplies document records. The separate
+`sideBlocksExtension` registers the root types needed by editable side notes.
+Records use independent document plugin namespaces, so concurrently
 created records merge even when no prior side data exists. A record names a
 block or element anchor, a renderer type, its portable data, spacing policy, and
 placement. Editable records point to ordinary same-document containers. The page
-layout supports right-side and full-width content, reserved space and flow, and
+layout supports left, right and full-width content, reserved space and flow, and
 mounted virtualized anchors.
-The comments extension uses the shared page layout and a separate canvas
-sidebar. Messages use independently collaborative fields within a thread map.
+The host-owned extension under `demo/src/extensions/comments/` renders
+discussions through the shared Page layout and in a canvas sidebar. It can be
+installed on an ordinary document. Messages use independently collaborative
+fields within a thread map.
 
 Moving an anchor preserves its association. Copying a normal block does not copy
 its side records. Deleting an anchor retains the records so an undo can restore
 the association; callers can explicitly remove unwanted orphan records. The
 `EditorEmbed` occurrence neither displays the layout nor offers its slash
-commands. See `packages/react-rivto-editor/docs/side-blocks.md` for the public
-registration, persistence, and layout contract and the demo URL.
+commands. The [integration guide](../packages/react-rivto-editor/docs/side-blocks.md)
+covers registration, persistence and the demo URL. The
+[review guide](sidebars-review-guide.md) follows each operation to its current owner.

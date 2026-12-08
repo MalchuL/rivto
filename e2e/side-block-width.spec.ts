@@ -1,6 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { createEditableSideBlock, getSideBlock, getSideBlockPage } from "@chulane/rivto-react";
+import type {
+  createEditableSideBlock,
+  getEditorSide,
+  getSideBlockPage,
+} from "@chulane/rivto-react";
 
 /** Side-block helpers exposed by the browser demo. */
 interface SideBlockWidthDemo {
@@ -9,7 +13,7 @@ interface SideBlockWidthDemo {
   /** Creates a renderer-backed note inside the prepared storage root. */
   readonly createEditableSideBlock: typeof createEditableSideBlock;
   /** Reads the persisted association and its current width. */
-  readonly getSideBlock: typeof getSideBlock;
+  readonly getEditorSide: typeof getEditorSide;
   /** Reads the prepared page and storage identities. */
   readonly getSideBlockPage: typeof getSideBlockPage;
 }
@@ -33,7 +37,7 @@ async function readRecord(
 ): Promise<{ readonly width?: number; readonly data: unknown } | undefined> {
   return page.evaluate((sideBlockId) => {
     const demo = (window as unknown as SideBlockWidthWindow).__rivtoDemo;
-    return demo.getSideBlock(demo.editor.getDocument(), sideBlockId);
+    return demo.getEditorSide(demo.editor.getDocument(), sideBlockId);
   }, id);
 }
 

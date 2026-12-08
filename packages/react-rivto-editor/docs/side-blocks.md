@@ -1,15 +1,21 @@
-# Side blocks and side layout
+# Editor sides and editable side blocks
 
-Side blocks are React components associated with document blocks or canvas
-elements. Their association records live in document plugin data and are not
-included in block clipboard payloads. A renderer may keep lightweight data in
-the record, or point at an ordinary document-owned block subtree for editable
-content.
-Side layout places registered cards beside their anchors in the page editor.
-The comments extension also displays canvas discussions in a separate sidebar.
-Embedded views do not render the side-block plugin data.
+An `EditorSide` describes a card, its anchor, placement and renderer data.
+On a Page, `EditorSides` resolves a block anchor in the current occurrence,
+mounts the registered component and positions it beside or below the row.
+The host supplies the cards and handles changes to data and width or removal.
+Both the component and the renderer registry are available from
+`@chulane/rivto-page` for use with a standalone Page.
 
-## Page setup
+For a document-backed Page, create one `EditorSideRegistry` and install
+`editorSidesExtension({ registry })` from `@chulane/rivto-react`. The extension
+subscribes to document plugin data and installs the Page wrapper automatically.
+Extensions register content types with that same registry. A lightweight card
+can store its content directly in its record. The demo discussion extension
+stores messages separately and renders element discussions on the canvas.
+Block clipboard payloads exclude these document plugin records.
+
+## Page setup for editable block content
 
 Editable side content uses one scoped page inside the same document. The
 document has two reserved document roots: `pageRootId` owns the authored page
@@ -18,9 +24,10 @@ records. A full-document root read therefore sees both reserved roots. The
 normal Page panel is scoped to `pageRootId`, so its root IDs are only the page's
 visible blocks; side roots remain outside that panel boundary.
 
-The host that creates a new document must first register
-`sideLayoutExtension`, then prepare this structure before it starts replication
-or publishes the initial snapshot:
+For editable notes, install `sideBlocksExtension()` to register the two root
+types. Pass `getPageRootId: (doc) => getSideBlockPage(doc)?.pageRootId` to
+`editorSidesExtension` so it selects the authored Page panel. The creator
+prepares the roots before starting replication or publishing the initial snapshot:
 
 ```ts
 import { prepareSideBlockPage } from "@chulane/rivto-react";
@@ -60,36 +67,36 @@ before it opens a scoped editor:
 
 ```tsx
 import type { DocumentModel } from "@chulane/document-model";
+import { EditorSideRegistry, type EditorSideRendererProps } from "@chulane/rivto-page";
 import {
   createEditableSideBlock,
   createReactEditor,
-  createSideBlock,
+  createEditorSide,
   DEFAULT_WRITING_BLOCK_TYPE,
-  getSideBlock,
+  getEditorSide,
   getSideBlockPage,
-  getSideBlocks,
+  getEditorSides,
   prepareSideBlockPage,
-  SideLayoutRegistry,
-  sideLayoutExtension,
+  editorSidesExtension,
+  sideBlocksExtension,
   SideBlockContent,
   SideBlockEditor,
   standardPreset,
   useReactPanel,
-  type SideBlockRendererProps,
 } from "@chulane/rivto-react";
 
 const LIGHTWEIGHT_NOTE_TYPE = "app.lightweight-note";
 const EDITABLE_NOTE_TYPE = "app.editable-note";
 
-function LightweightNote({ block, update, remove }: SideBlockRendererProps) {
-  if (typeof block.data !== "string") {
+function LightweightNote({ side, update, remove }: EditorSideRendererProps) {
+  if (typeof side.data !== "string") {
     return <div role="alert">Invalid lightweight note data</div>;
   }
   return (
     <div>
       <textarea
         aria-label="Note"
-        value={block.data}
+        value={side.data}
         onChange={(event) => update(event.currentTarget.value)}
       />
       <button type="button" onClick={remove}>Delete</button>
@@ -123,9 +130,9 @@ function readEditableRootId(
   return rootBlockId;
 }
 
-function EditableNote({ block }: SideBlockRendererProps) {
+function EditableNote({ side }: EditorSideRendererProps) {
   const panel = useReactPanel();
-  const rootBlockId = readEditableRootId(panel.editor.getDocument(), block.data);
+  const rootBlockId = readEditableRootId(panel.editor.getDocument(), side.data);
   if (!rootBlockId) {
     return <div role="alert">Invalid editable note data</div>;
   }
@@ -138,13 +145,15 @@ function EditableNote({ block }: SideBlockRendererProps) {
 
 // createReactEditor runs extension setup before it returns. Preparation must
 // happen afterward because it creates the extension's reserved block types.
-const registry = new SideLayoutRegistry();
+const registry = new EditorSideRegistry();
 const reactEditor = createReactEditor({
   editor: coreEditor,
   extensions: [
     standardPreset(),
-    sideLayoutExtension({
+    sideBlocksExtension(),
+    editorSidesExtension({
       registry,
+      getPageRootId: (document) => getSideBlockPage(document)?.pageRootId,
       defaultWidth: 240,
       layout: {
         left: { alignment: "center", overlap: "down", offset: 24 },
@@ -171,7 +180,7 @@ const anchor = reactEditor.blocks.insertBlock(
   { parentId: pageRootId },
 );
 
-createSideBlock(reactEditor.getDocument(), {
+createEditorSide(reactEditor.getDocument(), {
   anchorId: anchor.id,
   type: LIGHTWEIGHT_NOTE_TYPE,
   data: "A lightweight note",
@@ -208,8 +217,8 @@ or stale data before editing its subtree:
 
 ```ts
 const document = reactEditor.getDocument();
-const editableNotes = getSideBlocks(document).flatMap((listed) => {
-  const current = getSideBlock(document, listed.id);
+const editableNotes = getEditorSides(document).flatMap((listed) => {
+  const current = getEditorSide(document, listed.id);
   if (!current || current.type !== EDITABLE_NOTE_TYPE) {
     return [];
   }
@@ -226,7 +235,7 @@ side. Left and right components sit outside the page column and do not narrow it
 flowing components also do not add vertical space. The host must allow overflow
 where those components should be visible.
 
-The host creates a `SideLayoutRegistry` and passes it to the page layout and the
+The host creates a `EditorSideRegistry` and passes it to the page layout and the
 extensions that contribute cards. Each extension registers its renderer and
 layout together in `setup`. Return the registration disposer for a single
 registration or attach it to the extension with `editor.extensions.registerCleanup`
@@ -245,7 +254,7 @@ editor.extensions.registerCleanup(
 ```
 
 The optional per-type `layout` takes precedence over the shared alignment and
-horizontal offset in `sideLayoutExtension`. Both sides default to centered
+horizontal offset in `editorSidesExtension`. Both sides default to centered
 alignment and downward overlap. Top alignment starts a card at the top of its
 anchor row. Downward overlap moves a colliding card below the preceding card.
 Uniform overlap redistributes a colliding run around its preferred positions.
@@ -274,7 +283,7 @@ page-facing edge and vertical center of all card bounds. A non-disabled mode
 falls back to the component bounds when a lightweight renderer has no cards.
 Full-width components never show a connector.
 
-Wrap mounted panels in `SideLayoutConnectorModeContext.Provider` to apply a live,
+Wrap mounted panels in `EditorSideConnectorModeContext.Provider` to apply a live,
 presentation-only override. An undefined context value keeps the extension's
 configured `layout.connectors` value. Changing the context value updates the
 existing layout without replacing the editor, panel, document, or side content.
@@ -301,8 +310,8 @@ persisted preference and expand again when room returns. Host responsive rules
 can continue to place notes in the document flow at `width: 100%`; the demo hides
 the outer-edge controls in that layout. `--rivto-side-block-gap` defaults to 16px.
 
-Use `createSideBlock`, `updateSideBlockData`, `updateSideBlockWidth`, and
-`deleteSideBlock` for lightweight record mutations.
+Use `createEditorSide`, `updateEditorSideData`, `updateEditorSideWidth`, and
+`deleteEditorSide` for lightweight record mutations.
 They use the document's history and enforce portable plugin data. Each side block
 has an independent namespace so different records created concurrently merge.
 Width overrides use a separate namespace and merge with concurrent content
@@ -319,7 +328,7 @@ an undoable editor operation; wrap related operations in
 `reactEditor.history.batchUpdates` when they must undo together:
 
 ```ts
-import { deleteSideBlock } from "@chulane/rivto-react";
+import { deleteEditorSide } from "@chulane/rivto-react";
 
 const rootBlockId = note.data.rootBlockId;
 
@@ -339,7 +348,7 @@ reactEditor.blocks.removeBlock(child.id);
 // Removing a complete side item deletes its association and owned subtree as
 // one undo item.
 reactEditor.history.batchUpdates(() => {
-  deleteSideBlock(reactEditor.getDocument(), note.id);
+  deleteEditorSide(reactEditor.getDocument(), note.id);
   reactEditor.blocks.removeBlock(rootBlockId);
 });
 ```
@@ -353,14 +362,16 @@ side containers, and their descendants otherwise use ordinary persisted block
 fields. A schema-v9 snapshot therefore contains both complete root trees in
 `blocks` and the descriptor and associations in `pluginData`.
 
-The comments example registers `createCommentSideBlockRenderer` under
-`COMMENT_SIDE_BLOCK_TYPE` and installs `commentsExtension`. Pass the same
-`{ component: MyComment }` option to both to replace the default thread in page
-and canvas views. The component receives `SideBlockRendererProps`; it owns its
-own presentation and message behavior. Messages in the default component are stored
-as separate collaborative fields per thread; editing the same message
-concurrently uses conflict resolution for that field. The default demo shows a
-flow note on each side. Each demo note is created with
+The demo's comments extension registers the `comment` renderer on the shared
+registry. The regular journal exposes **Add comment** in the block menu.
+With `?sideBlocks`, the demo also installs the discussion commands and the
+Edgeless sidebar. A thread can be attached to a block on an ordinary,
+unprepared Page. Its renderer receives `EditorSideRendererProps`; each
+message occupies a separate collaborative field in the thread's namespace.
+Concurrent changes to distinct messages merge. Edits to the same message use
+conflict resolution for that field.
+
+The default demo also shows a flow note on each side. Each demo note is created with
 `createEditableSideBlock`; the root's children are ordinary collaborative
 document blocks. The demo registers a contentless
 `demo.side-note-container` block as that root and uses the shared container
@@ -413,7 +424,7 @@ invalid; side editors that need canvas elements require a separate supported sco
 Each occurrence has its own selection, while block content, subscriptions and undo
 remain owned by the document. The panel is created after mounting and destroyed on
 unmount; changing the root creates a new panel for the new subtree. Renderers can use
-`getSideBlock(document, id)` to read the current record without constructing a
+`getEditorSide(document, id)` to read the current record without constructing a
 plugin-data namespace; missing or malformed records return `undefined`.
 `SideBlockContent` borrows the same Page surface content as a document page, including
 the panel controller, registered layouts, ordinary outline drop placement, empty
@@ -452,6 +463,14 @@ the dash animation. The empty note offers an Add block control; populated notes
 use the editor's normal keyboard and context-menu block actions.
 
 ## Lifecycle and compatibility
+
+The package and API names changed when the Page layout was extracted.
+Existing documents keep their `rivto.side-blocks.<id>` associations,
+`rivto.side-block-widths.<id>` overrides, message namespaces and editable
+subtree IDs. Open a document saved with this format directly. Registration
+with the old public names must be updated in application code. The
+[reading guide](../../../dev_notes/sidebars-review-guide.md) links the Page
+component, the document bridge and the two content extensions in that order.
 
 Deleting or moving a page anchor does not delete or move its side record or
 owned subtree. A missing anchor hides the side item as an orphan; undoing the

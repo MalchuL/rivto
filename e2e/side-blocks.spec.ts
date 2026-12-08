@@ -1,9 +1,9 @@
+import type { EditorSideRegistry } from "@chulane/rivto-page";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import type {
   EditorStorage,
   ReactEditorApi,
-  SideLayoutRegistry,
   createEditableSideBlock,
   getSideBlockPage,
 } from "@chulane/rivto-react";
@@ -15,7 +15,7 @@ interface SideBlockDemo {
   /** React behavior registries used by browser interaction checks. */
   readonly reactEditor: ReactEditorApi;
   /** Demo-owned registry used by the mounted side-block layout. */
-  readonly sideLayoutRegistry: SideLayoutRegistry;
+  readonly editorSideRegistry: Pick<EditorSideRegistry, "register">;
   /**
    * Reads the scoped roots prepared for one document.
    *
@@ -2712,12 +2712,12 @@ test("mounts existing cards when an extension registers their type and unmounts 
   const card = today.locator(`[data-side-block-id="${id}"]`);
   await expect(card).toHaveCount(0);
   const dispose = await page.evaluateHandle(() => {
-    const { reactEditor, sideLayoutRegistry } = (window as unknown as SideBlockDemoWindow)
+    const { reactEditor, editorSideRegistry } = (window as unknown as SideBlockDemoWindow)
       .__rivtoDemo;
     return reactEditor.extensions.install({
       id: "test.runtime-notes",
       setup: () =>
-        sideLayoutRegistry.register({
+        editorSideRegistry.register({
           type: "test.runtime-note",
           render: () => "Registered after mounting",
           layout: { layers: ["notes", "comments"], offset: 40 },

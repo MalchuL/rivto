@@ -23,7 +23,7 @@ import { useEffect, useState } from "react";
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DemoEditorSurface } from "./editor-surface";
 import {
-  DemoSideLayoutConnectorModeControl,
+  DemoEditorSideConnectorModeControl,
   demoSideBlockExtensions,
   waitForSideBlockPage,
 } from "./extensions/side-blocks";
@@ -109,7 +109,7 @@ export function DocumentsDemo() {
             pageDragExtension(),
             ...edgelessPreset(),
             embeddingExtension(),
-            ...(sideBlocks ? demoSideBlockExtensions(false) : []),
+            ...(sideBlocks ? demoSideBlockExtensions({ commentsMenuOnly: true }) : []),
           ],
         }),
     });
@@ -302,7 +302,7 @@ export function DocumentsDemo() {
       <div>
         <header className="sync-editor-banner">
           <span>Document views · room={room}</span>
-          {sideBlocks && <DemoSideLayoutConnectorModeControl />}
+          {sideBlocks && <DemoEditorSideConnectorModeControl />}
           {ids.map((id) => (
             <button type="button" key={id} onClick={() => open(id)}>
               Open {id}

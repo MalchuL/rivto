@@ -7,8 +7,15 @@ export const SurfaceContext = createContext<EditorMode>("block");
 
 /**
  * Composes shared extensions around one explicitly selected surface.
+ *
+ * Changes to mounted extension components and to registered surface wrappers
+ * are published by their respective managers and update this occurrence.
+ *
  * @param props - Immutable surface kind and its rendered children.
+ * @param props.type - Surface mode used to select matching wrappers.
+ * @param props.children - Existing Page or canvas contents.
  * @returns Surface context, registered wrappers, and local extension UI.
+ * @throws If rendered outside a panel.
  */
 export function SurfaceBoundary({
   type,
@@ -17,8 +24,7 @@ export function SurfaceBoundary({
   readonly type: EditorMode;
   readonly children: ReactNode;
 }) {
-  const editor = useReactPanel();
-  const extensions = editor.editor.extensions;
+  const { extensions, surfaces } = useReactPanel().editor;
   const subscribe = useCallback(
     (listener: () => void) => extensions.subscribe(listener),
     [extensions],
@@ -28,18 +34,23 @@ export function SurfaceBoundary({
     () => extensions.revision,
     () => extensions.revision,
   );
+  useSyncExternalStore(
+    (listener) => surfaces.subscribe(listener),
+    () => surfaces.revision,
+    () => surfaces.revision,
+  );
   let content = (
     <>
-      {editor.editor.extensions.getComponents("beforeSurface").map((Component, index) => (
+      {extensions.getComponents("beforeSurface").map((Component, index) => (
         <Component key={`before-${index}`} />
       ))}
       {children}
-      {editor.editor.extensions.getComponents("afterSurface").map((Component, index) => (
+      {extensions.getComponents("afterSurface").map((Component, index) => (
         <Component key={`after-${index}`} />
       ))}
     </>
   );
-  const wrappers = editor.editor.surfaces.getEditorWrappers(type);
+  const wrappers = surfaces.getEditorWrappers(type);
   for (let index = wrappers.length - 1; index >= 0; index -= 1) {
     const Wrapper = wrappers[index]!;
     content = <Wrapper>{content}</Wrapper>;
