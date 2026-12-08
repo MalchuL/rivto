@@ -9,7 +9,10 @@ export class BlockDropFeedback {
   /**
    * Borrows the mounted root used to display viewport-positioned feedback.
    *
-   * @param root - Feedback attachment; the caller clears feedback before releasing it.
+   * This root is the local fallback when a target has no foreign receiving scope.
+   * The caller still owns cleanup of the single retained line before releasing it.
+   *
+   * @param root - Local feedback attachment used for unscoped targets.
    */
   constructor(private readonly root: HTMLElement) {}
 
@@ -22,6 +25,8 @@ export class BlockDropFeedback {
    * proposed by an indented edge or gap. Body/background inside regions have no
    * line and outline their receiving hierarchy. No model or geometry reads occur here.
    * Undefined targets hide the retained line and release the old outline.
+   * Scoped insertion lines move into the receiving attachment so they inherit its
+   * theme and paint in its stacking context rather than the source's.
    * The resolver supplies the complete receiving hierarchy as outlineElement,
    * so header and child-list backgrounds share their declared hierarchy frame.
    * Without an explicit outline element the region's own anchor is painted.
@@ -38,7 +43,7 @@ export class BlockDropFeedback {
       this.target?.removeAttribute("data-block-drop-active");
     }
     this.target = element;
-    this.updateLine(target?.indicator);
+    this.updateLine(target?.indicator, target?.scope?.root ?? this.root);
     if (target && element) {
       const value = outline ? "true" : "between";
       if (element.getAttribute("data-block-drop-active") !== value) {
@@ -84,20 +89,23 @@ export class BlockDropFeedback {
    * thickness around that same center, keeping layout-independent hit geometry.
    *
    * @param rect - Viewport rectangle, or undefined to hide the line.
+   * @param root - Current receiving attachment whose stacking context paints the line.
    * @returns A pointer-transparent line is positioned or hidden.
    */
-  private updateLine(rect?: BlockDropIndicator): void {
+  private updateLine(rect: BlockDropIndicator | undefined, root: HTMLElement): void {
     if (rect && !this.line) {
-      this.line = this.root.ownerDocument.createElement("div");
+      this.line = root.ownerDocument.createElement("div");
       this.line.className = BLOCK_EDITOR_CLASSES.dropLine;
       this.line.setAttribute("aria-hidden", "true");
-      this.root.append(this.line);
     }
     if (!this.line) {
       return;
     }
     this.line.hidden = !rect;
     if (rect) {
+      if (this.line.parentElement !== root) {
+        root.append(this.line);
+      }
       this.line.dataset.axis = rect.height === 2 ? "horizontal" : "vertical";
       this.line.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
       this.line.style.width =

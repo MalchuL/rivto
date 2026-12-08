@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
+import { insertDemoPageBlock } from "./fixtures/demo-page";
 
 interface DemoWindow extends Window {
   __rivtoDemo: { editor: DocumentEditorAPI };
@@ -103,37 +104,36 @@ async function mountScrollWidget(page: Page, root: boolean, canvas: boolean): Pr
   } else if (canvas) {
     content = `<div data-rivto-drag-handle style="${size}">${scroller}</div>`;
   }
+  if (!canvas) {
+    const { id } = await insertDemoPageBlock(page, { type: "html", content });
+    return page.locator(`[data-block-id="${id}"]`);
+  }
   const frame = { x: 4000, y: 80, width: 320, height: 200 };
   const id = await page.evaluate(
-    ({ canvas, content, frame }) => {
+    ({ content, frame }) => {
       const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
-      if (canvas) {
-        return editor.elements.insertElement({
-          type: "html",
-          frame,
-          zIndex: 999,
-          props: { html: content },
-        }).id;
-      }
-      return editor.blocks.insertBlock({ type: "html", content }).id;
+      return editor.elements.insertElement({
+        type: "html",
+        frame,
+        zIndex: 999,
+        props: { html: content },
+      }).id;
     },
-    { canvas, content, frame },
+    { content, frame },
   );
-  if (canvas) {
-    await page.locator('[data-editor-mode="edgeless"]').click();
-    await page.locator(".edgeless-viewport").evaluate((root, frame) => {
-      const zoom = Number(root.getAttribute("data-edgeless-zoom")) || 1;
-      root.dispatchEvent(
-        new WheelEvent("wheel", {
-          bubbles: true,
-          cancelable: true,
-          deltaX: Number(root.getAttribute("data-edgeless-pan-x")) - (120 - frame.x * zoom),
-          deltaY: Number(root.getAttribute("data-edgeless-pan-y")) - (180 - frame.y * zoom),
-        }),
-      );
-    }, frame);
-  }
-  return page.locator(`[${canvas ? "data-edgeless-object-id" : "data-block-id"}="${id}"]`);
+  await page.locator('[data-editor-mode="edgeless"]').click();
+  await page.locator(".edgeless-viewport").evaluate((root, frame) => {
+    const zoom = Number(root.getAttribute("data-edgeless-zoom")) || 1;
+    root.dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        deltaX: Number(root.getAttribute("data-edgeless-pan-x")) - (120 - frame.x * zoom),
+        deltaY: Number(root.getAttribute("data-edgeless-pan-y")) - (180 - frame.y * zoom),
+      }),
+    );
+  }, frame);
+  return page.locator(`[data-edgeless-object-id="${id}"]`);
 }
 
 /**

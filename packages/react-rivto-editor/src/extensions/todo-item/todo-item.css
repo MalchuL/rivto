@@ -53,6 +53,10 @@
 .rivto-todo-storage-header:has(.rivto-todo-storage-summary) {
   border-radius: 16px;
 }
+/* The header already paints the explicitly configured color, including its alpha. */
+.rivto-block[data-block-background] > .rivto-todo-storage-header .rivto-todo-storage-summary {
+  background-color: transparent;
+}
 .rivto-todo-storage-children {
   margin: 0;
   padding: var(--rivto-container-padding);

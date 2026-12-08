@@ -40,6 +40,21 @@ type PanelBlocksEditor = BlockManagerEditor & {
 
 const EMPTY_IDS: readonly string[] = [];
 
+/** One keyed block subscription and its last known panel membership. */
+type PanelBlockObserver = {
+  readonly ancestors: Map<string, string>;
+  readonly id: string;
+  readonly listener: () => void;
+  present: boolean;
+};
+
+/** Shared direct-child tracker for observers below one panel ancestor. */
+type PanelAncestorObserver = {
+  readonly branches: Map<string, Set<PanelBlockObserver>>;
+  childIds: readonly string[];
+  readonly unsubscribe: () => void;
+};
+
 /**
  * Block operations bound to one panel; actual writes retain the document's
  * validation and transactions.
@@ -49,6 +64,16 @@ const EMPTY_IDS: readonly string[] = [];
  * editor remains accessible separately and is not constrained by this facade.
  */
 export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
+  /** Mounted keyed observers sharing this panel's hierarchy subscriptions. */
+  private readonly blockObservers = new Set<PanelBlockObserver>();
+  /** Shared child-list subscriptions keyed by ancestors of mounted observers. */
+  private readonly ancestorObservers = new Map<string, PanelAncestorObserver>();
+  /** Observers that must inspect every hierarchy edit to detect entry into this panel. */
+  private readonly outsideBlockObservers = new Set<PanelBlockObserver>();
+  /** Whether the fixed boundary is currently visible through the source editor. */
+  private observerBoundaryPresent = true;
+  /** Shared document hierarchy subscription, installed while keyed observers exist. */
+  private unsubscribeObserverStructure: (() => void) | undefined;
   /**
    * Binds block operations to a fixed subtree and visibility policy.
    *
@@ -595,6 +620,19 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
   }
 
   /**
+   * Releases panel block subscriptions and observer callbacks without affecting the borrowed manager.
+   *
+   * @returns No value after all subscriptions owned by this manager are inactive.
+   */
+  destroy(): void {
+    this.blockObservers.clear();
+    this.ancestorObservers.clear();
+    this.outsideBlockObservers.clear();
+    this.unsubscribeObserverStructure = undefined;
+    super.destroy();
+  }
+
+  /**
    * Observes a block and its membership in the panel, notifying when the block changes or enters or leaves scope.
    *
    * @param id - Stable block ID to observe within this panel.
@@ -603,27 +641,243 @@ export class PanelBlocks extends BlockManager<PanelBlocksEditor> {
    * @returns Cleanup that removes both record and hierarchy subscriptions.
    */
   private observe(id: string, listener: () => void, node: boolean): () => void {
-    let present = this.hasBlock(id);
+    const observer: PanelBlockObserver = {
+      ancestors: new Map(),
+      id,
+      listener,
+      present: this.hasBlock(id),
+    };
     const notify = () => {
+      if (!this.blockObservers.has(observer)) {
+        return;
+      }
       const next = this.hasBlock(id);
-      const changed = present || next;
-      present = next;
+      const changed = observer.present || next;
+      this.setObserverPresence(observer, next);
       if (changed) {
         listener();
       }
     };
-    const dispose = node ? super.subscribeBlockNode(id, notify) : super.subscribeBlock(id, notify);
-    const structure = super.subscribeStructure(() => {
-      const next = this.hasBlock(id);
-      if (next !== present) {
-        present = next;
-        listener();
+    const unsubscribeRecord = node
+      ? super.subscribeBlockNode(id, notify)
+      : super.subscribeBlock(id, notify);
+    this.blockObservers.add(observer);
+    if (!observer.present) {
+      this.outsideBlockObservers.add(observer);
+    } else {
+      this.trackObserverAncestors(observer);
+    }
+    this.startObserverStructureTracking();
+    return () => {
+      unsubscribeRecord();
+      this.untrackObserverAncestors(observer);
+      this.outsideBlockObservers.delete(observer);
+      if (this.blockObservers.delete(observer) && this.blockObservers.size === 0) {
+        this.stopObserverStructureTracking();
+      }
+    };
+  }
+
+  /**
+   * Installs the shared hierarchy subscriptions used by all keyed block observers.
+   *
+   * Shared ancestor-node channels reconcile removed branches directly. The global
+   * structure channel checks only absent or outside observers and boundary visibility,
+   * without walking every mounted observer.
+   *
+   * @returns No value after the subscriptions are installed or confirmed active.
+   */
+  private startObserverStructureTracking(): void {
+    if (this.unsubscribeObserverStructure) {
+      return;
+    }
+    this.observerBoundaryPresent = this.isObserverBoundaryPresent();
+    this.unsubscribeObserverStructure = super.subscribeStructure(() => {
+      const boundaryPresent = this.isObserverBoundaryPresent();
+      const boundaryChanged = boundaryPresent !== this.observerBoundaryPresent;
+      this.observerBoundaryPresent = boundaryPresent;
+      if (boundaryChanged) {
+        this.reconcileObservers(this.blockObservers, true);
+      } else {
+        this.reconcileObservers(this.outsideBlockObservers, false);
       }
     });
-    return () => {
-      dispose();
-      structure();
-    };
+  }
+
+  /**
+   * Rechecks membership for a stable snapshot of the supplied observers.
+   *
+   * @param observers - Observers whose membership may have changed.
+   * @param refreshAncestors - Whether present observers may have moved to another ancestor chain.
+   * @returns No value after changed memberships have synchronously notified their listeners.
+   */
+  private reconcileObservers(
+    observers: ReadonlySet<PanelBlockObserver>,
+    refreshAncestors: boolean,
+  ): void {
+    if (observers.size === 0) {
+      return;
+    }
+    [...observers].forEach((observer) => {
+      if (!this.blockObservers.has(observer)) {
+        return;
+      }
+      const next = this.hasBlock(observer.id);
+      if (next === observer.present) {
+        if (next && refreshAncestors) {
+          this.untrackObserverAncestors(observer);
+          this.trackObserverAncestors(observer);
+        }
+        return;
+      }
+      this.setObserverPresence(observer, next);
+      observer.listener();
+    });
+  }
+
+  /**
+   * Updates one observer's membership and its participation in global entry checks.
+   *
+   * @param observer - Observer whose last known membership changed or was confirmed.
+   * @param present - Whether its block is currently inside this panel.
+   * @returns No value after both membership stores agree.
+   */
+  private setObserverPresence(observer: PanelBlockObserver, present: boolean): void {
+    if (observer.present === present) {
+      return;
+    }
+    this.untrackObserverAncestors(observer);
+    observer.present = present;
+    if (present) {
+      this.outsideBlockObservers.delete(observer);
+      this.trackObserverAncestors(observer);
+    } else {
+      this.outsideBlockObservers.add(observer);
+    }
+  }
+
+  /**
+   * Tracks direct-child removals along one present observer's scoped ancestor chain.
+   *
+   * @param observer - Present observer whose current ancestors should be indexed.
+   * @returns No value after every ancestor up to the fixed boundary is shared and indexed.
+   */
+  private trackObserverAncestors(observer: PanelBlockObserver): void {
+    if (this.rootBlockId === null || observer.id === this.rootBlockId) {
+      return;
+    }
+    const blocks = this.editor.getDocument().blocks;
+    let childId = observer.id;
+    let ancestorId = blocks.getParentId(childId);
+    while (ancestorId !== null && ancestorId !== undefined) {
+      this.addAncestorObserver(ancestorId, childId, observer);
+      if (ancestorId === this.rootBlockId) {
+        return;
+      }
+      childId = ancestorId;
+      ancestorId = blocks.getParentId(ancestorId);
+    }
+  }
+
+  /**
+   * Adds one observer below an ancestor branch, sharing the ancestor's node subscription.
+   *
+   * @param ancestorId - Ancestor whose direct child list can detach the observer's branch.
+   * @param childId - Direct child leading from that ancestor to the observer.
+   * @param observer - Present observer indexed below the branch.
+   * @returns No value after the shared branch index contains the observer.
+   */
+  private addAncestorObserver(
+    ancestorId: string,
+    childId: string,
+    observer: PanelBlockObserver,
+  ): void {
+    let tracked = this.ancestorObservers.get(ancestorId);
+    if (!tracked) {
+      const branches = new Map<string, Set<PanelBlockObserver>>();
+      tracked = {
+        branches,
+        childIds: this.editor.getDocument().blocks.getChildIds(ancestorId),
+        unsubscribe: super.subscribeBlockNode(ancestorId, () => {
+          this.recordRemovedObserverBranches(ancestorId);
+        }),
+      };
+      this.ancestorObservers.set(ancestorId, tracked);
+    }
+    let branch = tracked.branches.get(childId);
+    if (!branch) {
+      branch = new Set();
+      tracked.branches.set(childId, branch);
+    }
+    branch.add(observer);
+    observer.ancestors.set(ancestorId, childId);
+  }
+
+  /**
+   * Reconciles observers below direct children removed from one tracked ancestor.
+   *
+   * @param ancestorId - Ancestor whose node notification indicates a possible child-list change.
+   * @returns No value after its child snapshot and affected memberships are current.
+   */
+  private recordRemovedObserverBranches(ancestorId: string): void {
+    const tracked = this.ancestorObservers.get(ancestorId);
+    if (!tracked) {
+      return;
+    }
+    const next = this.editor.getDocument().blocks.getChildIds(ancestorId);
+    const nextIds = new Set(next);
+    const affected = new Set<PanelBlockObserver>();
+    tracked.childIds.forEach((childId) => {
+      if (!nextIds.has(childId)) {
+        tracked.branches.get(childId)?.forEach((observer) => {
+          affected.add(observer);
+        });
+      }
+    });
+    tracked.childIds = next;
+    this.reconcileObservers(affected, true);
+  }
+
+  /**
+   * Removes one observer from every shared ancestor branch it currently uses.
+   *
+   * @param observer - Observer whose prior ancestry is no longer needed.
+   * @returns No value after empty branches and ancestor subscriptions are released.
+   */
+  private untrackObserverAncestors(observer: PanelBlockObserver): void {
+    observer.ancestors.forEach((childId, ancestorId) => {
+      const tracked = this.ancestorObservers.get(ancestorId);
+      const branch = tracked?.branches.get(childId);
+      branch?.delete(observer);
+      if (branch?.size === 0) {
+        tracked?.branches.delete(childId);
+      }
+      if (tracked?.branches.size === 0) {
+        tracked.unsubscribe();
+        this.ancestorObservers.delete(ancestorId);
+      }
+    });
+    observer.ancestors.clear();
+  }
+
+  /**
+   * Checks whether this panel's fixed boundary remains visible through its source editor.
+   *
+   * @returns True for a document-wide panel or a currently visible fixed boundary.
+   */
+  private isObserverBoundaryPresent(): boolean {
+    return this.rootBlockId === null || this.editor.blocks.hasBlock(this.rootBlockId);
+  }
+
+  /**
+   * Removes shared hierarchy subscriptions when the panel has no keyed observers.
+   *
+   * @returns No value after the shared subscription and boundary state are cleared.
+   */
+  private stopObserverStructureTracking(): void {
+    this.unsubscribeObserverStructure?.();
+    this.unsubscribeObserverStructure = undefined;
+    this.observerBoundaryPresent = true;
   }
   /**
    * Guards block access and optionally disallows structural changes to a protected panel root.

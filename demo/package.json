@@ -14,6 +14,7 @@
     "@chulane/crdt-doc": "workspace:*",
     "@chulane/document-model": "workspace:*",
     "@chulane/rivto": "workspace:*",
+    "@chulane/rivto-page": "workspace:*",
     "@chulane/rivto-react": "workspace:*",
     "@chulane/rivto-utils": "workspace:*",
     "lucide-react": "^1.28.0",

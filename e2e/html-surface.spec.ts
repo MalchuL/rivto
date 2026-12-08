@@ -1,11 +1,12 @@
 import { expect, test, type Frame, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
+import type { getSideBlockPage } from "@chulane/rivto-react";
 import { blockIdSelector } from "./dom-markers";
 import { showCanvasCard } from "./fixtures/canvas-card";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
 
 interface DemoWindow extends Window {
-  __rivtoDemo: { editor: DocumentEditorAPI };
+  __rivtoDemo: { editor: DocumentEditorAPI; getSideBlockPage: typeof getSideBlockPage };
   resizeDocumentUpdates: number;
   resizeTiming: { sync: number; frames: number } | null;
   stopResizeObservation: () => void;
@@ -15,7 +16,7 @@ for (const mode of ["block", "edgeless"]) {
   test(`HTML widgets align with Bento and the structural selection outline in ${mode}`, async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?test_features=1");
     const [htmlId, unsafeId, bentoId] = await page.evaluate(() => {
       const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
       const snapshot = editor.dump();
@@ -70,7 +71,7 @@ test("HTML previews leave the border radius to the widget", async ({ page }) => 
 });
 
 test("HTML block height follows small and changing content", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?test_features=1");
   const id = await page.evaluate(
     () =>
       (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
@@ -129,14 +130,10 @@ async function widgetFrame(
  * @returns The current property value.
  */
 async function blockProp(page: Page, sample: string, key: string): Promise<unknown> {
-  return page.evaluate(
-    ({ sample, key }) => {
-      const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-      const block = editor.blocks.getBlocks().find((item) => item.props.sample === sample);
-      return block?.props[key];
-    },
-    { sample, key },
-  );
+  return (await htmlSample(page, sample)).evaluate((element, key) => {
+    const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
+    return editor.blocks.getBlockNode(element.getAttribute("data-block-id")!)?.props[key];
+  }, key);
 }
 
 test("html blocks expose the node and render pasted markup", async ({ page }) => {
@@ -211,11 +208,11 @@ test("html blocks expose the node and render pasted markup", async ({ page }) =>
   await expect.poll(() => blockProp(page, "mood", "mood")).toBe("bright");
 
   await page.evaluate(() => {
-    (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
-      type: "html",
-      content: "",
-      props: { sample: "scratch" },
-    });
+    const { editor, getSideBlockPage } = (window as unknown as DemoWindow).__rivtoDemo;
+    editor.blocks.insertBlock(
+      { type: "html", content: "", props: { sample: "scratch" } },
+      { parentId: getSideBlockPage(editor.getDocument())!.pageRootId },
+    );
   });
   const scratch = await htmlSample(page, "scratch");
   await scratch.scrollIntoViewIfNeeded();

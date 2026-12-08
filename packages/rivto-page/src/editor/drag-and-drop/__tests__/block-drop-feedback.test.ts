@@ -1,4 +1,4 @@
-import { BlockDropFeedback } from "./block-drop-feedback";
+import { BlockDropFeedback } from "../block-drop-feedback";
 
 it("outlines the receiving shell across its header and child-list append regions", () => {
   const root = document.createElement("div");
@@ -69,4 +69,43 @@ it("switches between body outline and boundary line for the same receiving paren
   expect(header.hasAttribute("data-block-drop-active")).toBe(false);
   expect(line.hidden).toBe(true);
   feedback.clear();
+});
+
+it("keeps one boundary line with the current receiving attachment", () => {
+  const root = document.createElement("div");
+  const foreign = document.createElement("div");
+  const anchor = document.createElement("section");
+  const marker = document.createElement("span");
+  const feedback = new BlockDropFeedback(root);
+  const target = {
+    element: anchor,
+    destination: {
+      kind: "between" as const,
+      parentId: "parent",
+      previousId: null,
+      nextId: "child",
+    },
+    indicator: { left: 10, top: 20, width: 80, height: 2 },
+  };
+  feedback.update(target);
+  const line = root.querySelector<HTMLElement>(".rivto-block-drop-line")!;
+  expect(line.parentElement).toBe(root);
+
+  const scope = { root: foreign, onDetach: () => () => {} };
+  feedback.update({ ...target, scope });
+  expect(line.parentElement).toBe(foreign);
+  foreign.append(marker);
+  feedback.update({
+    ...target,
+    scope,
+    indicator: { left: 30, top: 40, width: 60, height: 2 },
+  });
+  expect([...foreign.children]).toEqual([line, marker]);
+  expect(line.style.transform).toBe("translate(30px, 40px)");
+
+  feedback.update(target);
+  expect(line.parentElement).toBe(root);
+  feedback.clear();
+  expect(line.parentNode).toBeNull();
+  expect(anchor.hasAttribute("data-block-drop-active")).toBe(false);
 });

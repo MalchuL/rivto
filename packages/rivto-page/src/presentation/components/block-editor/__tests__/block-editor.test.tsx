@@ -1,5 +1,6 @@
-import { BlockRootPlacementContext } from "../../drag-and-drop/block-root-placements";
-import { BlockDropDepthContext } from "../../drag-and-drop/block-drop-item";
+import { BlockRootPlacementContext } from "../../../drag-and-drop/block-root-placements";
+import { useBlockRootPlacement } from "../../../drag-and-drop/block-root-node";
+import { BlockDropDepthContext } from "../../../drag-and-drop/block-drop-item";
 // jsdom has no layout observer; browser suites exercise real root measurements.
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -25,26 +26,27 @@ beforeAll(() => {
   window.scrollTo = jest.fn();
 });
 
-import type { BlockWrapperComponent, BlockWrapperProps } from "../block-wrapper/types";
-import type { BlockEditorApi } from "../../../editor/block-editor-api";
-import { BlockRow } from "../block-layout/block-row";
-import { BlockSlot } from "../../slots/block-slots";
-import { blockLayoutRegion } from "../block-layout/block-layout-regions";
-import { BlockContent } from "../block-layout/block-content";
-import { BlockBody } from "../block-layout/block-body";
-import { BlockChildren } from "../block-layout/block-children";
-import { BlockItem } from "../block-layout/block-item";
-import { BlockDropWrapper } from "../../drag-and-drop/block-drop-wrapper";
-import { BlockDropExclude } from "../../drag-and-drop/block-drop-exclude";
-import { BlockDropTarget } from "../../drag-and-drop/block-drop-target";
-import type { BlockChildrenItemProps } from "../block-layout/block-list";
-import type { BlockLayoutProps } from "../../renderers/types";
+import type { BlockWrapperComponent, BlockWrapperProps } from "../../block-wrapper/types";
+import type { BlockEditorApi } from "../../../../editor/block-editor-api";
+import { BlockRow } from "../../block-layout/block-row";
+import { BlockSlot } from "../../../slots/block-slots";
+import { blockLayoutRegion } from "../../block-layout/block-layout-regions";
+import { BlockContent } from "../../block-layout/block-content";
+import { BlockBody } from "../../block-layout/block-body";
+import { BlockChildren } from "../../block-layout/block-children";
+import { BlockItem } from "../../block-layout/block-item";
+import { BlockDropWrapper } from "../../../drag-and-drop/block-drop-wrapper";
+import { BlockDropExclude } from "../../../drag-and-drop/block-drop-exclude";
+import { BlockDropTarget } from "../../../drag-and-drop/block-drop-target";
+import type { BlockChildrenItemProps } from "../../block-layout/block-list";
+import type { BlockLayoutProps } from "../../../renderers/types";
 import { renderToString } from "react-dom/server.node";
-import type { BlockRenderer, BlockRendererProps } from "../../renderers/types";
+import type { BlockRenderer, BlockRendererProps } from "../../../renderers/types";
 import {
   act,
   createRef,
   StrictMode,
+  type ContextType,
   useCallback,
   useContext,
   useEffect,
@@ -55,25 +57,55 @@ import type {
   BlockEditorAdapter,
   BlockEditorBlocks,
   BlockEditorNodeSnapshot,
-} from "../../../adapter/types";
-import { BlockEditorController } from "../../../editor/block-editor-controller";
-import type { BlockEditorNodeApi } from "../../../editor/blocks/block-editor-node-api";
-import { useBlockNode } from "../../hooks/use-block-node";
-import { useBlockEditorController } from "../../hooks/use-block-editor-controller";
-import { useBlockViewState } from "../../hooks/use-block-view-state";
-import { TestBlockEditorAdapter } from "../../../test-utils/test-block-editor-adapter";
-import { BlockEditor } from "./block-editor";
-import { BlockEditorEnd } from "./block-editor-end";
-import { BlockEditorContext } from "./block-editor-context";
-import { BlockList } from "../block-layout/block-list";
-import { BlockListSlot, BlockCollapseSlot } from "../../slots/block-controls";
-import type { BlockSlotProps } from "../../slots/types";
+} from "../../../../adapter/types";
+import { BlockEditorController } from "../../../../editor/block-editor-controller";
+import type { BlockEditorNodeApi } from "../../../../editor/blocks/block-editor-node-api";
+import { useBlockNode } from "../../../hooks/use-block-node";
+import { useBlockEditorController } from "../../../hooks/use-block-editor-controller";
+import { useBlockViewState } from "../../../hooks/use-block-view-state";
+import { TestBlockEditorAdapter } from "../../../../test-utils/test-block-editor-adapter";
+import { BlockEditor } from "../block-editor";
+import { BlockEditorEnd } from "../block-editor-end";
+import { BlockEditorContext } from "../block-editor-context";
+import { BlockList } from "../../block-layout/block-list";
+import { BlockListSlot, BlockCollapseSlot } from "../../../slots/block-controls";
+import type { BlockSlotProps } from "../../../slots/types";
 
 interface RendererMetrics {
   readonly renders: Map<string, number>;
   readonly controllers: Set<BlockEditorApi>;
   mounts: number;
   unmounts: number;
+}
+
+/** Placement source borrowed from the current BlockEditor occurrence. */
+type RootPlacementSource = NonNullable<ContextType<typeof BlockRootPlacementContext>>;
+
+/** Props for a diagnostic placement reader rendered inside BlockEditor. */
+type PlacementProbeProps = {
+  /** Canonical block identity whose current placement is exposed. */
+  readonly blockId: string;
+};
+
+/**
+ * Exposes one hook snapshot while the normal projected root uses the same store.
+ *
+ * @param props - Canonical identity to observe.
+ * @param props.blockId - Displayed root whose actual hierarchy is serialized.
+ * @returns Serialized placement for deterministic hierarchy assertions.
+ */
+function PlacementProbe({ blockId }: PlacementProbeProps) {
+  return <output data-placement>{JSON.stringify(useBlockRootPlacement(blockId))}</output>;
+}
+
+/**
+ * Reads the committed placement probe after synchronous fixture publications.
+ *
+ * @param host - Test container holding one placement probe.
+ * @returns Current serialized canonical placement.
+ */
+function readPlacement(host: HTMLElement): string {
+  return host.querySelector("[data-placement]")!.textContent!;
 }
 
 /**
@@ -1678,6 +1710,155 @@ it.each([5, 2000])("shares canonical root reads when %i displayed roots reorder"
   expect(adapter.blocks.getRootIds.mock.calls.length).toBeLessThanOrEqual(8);
   expect(parentReads.mock.calls.length).toBeLessThanOrEqual(8);
   expect(placementReads!.mock.calls.length).toBeLessThanOrEqual(24);
+});
+
+it.each([5, 2000])(
+  "shares canonical parent reads and addressed placement notifications for %i projected roots",
+  (count) => {
+    const adapter = new TestBlockEditorAdapter();
+    const ids = Array.from({ length: count }, (_, index) => `child-${index}`);
+    adapter.setNode("parent", { childIds: ids });
+    for (const id of ids) {
+      adapter.setNode(id);
+    }
+    adapter.setBlockIds(ids);
+    const editor = createEditor(adapter);
+    let placementReads: jest.SpyInstance;
+    /**
+     * Counts addressed placement checks after the shared parent snapshot changes.
+     *
+     * @returns No DOM; the effect restores its borrowed method on unmount.
+     */
+    function ObservePlacementReads() {
+      const placements = useContext(BlockRootPlacementContext)!;
+      useEffect(() => {
+        placementReads = jest.spyOn(placements, "get");
+        return () => placementReads.mockRestore();
+      }, [placements]);
+      return null;
+    }
+    act(() =>
+      root.render(
+        <BlockEditor editor={editor}>
+          <ObservePlacementReads />
+        </BlockEditor>,
+      ),
+    );
+    expect(
+      adapter.blocks.subscribeBlockNode.mock.calls.filter(([blockId]) => blockId === "parent"),
+    ).toHaveLength(1);
+    expect(
+      adapter.blocks.getBlockNode.mock.calls.filter(([blockId]) => blockId === "parent"),
+    ).toHaveLength(2);
+    placementReads!.mockClear();
+    adapter.blocks.getBlockNode.mockClear();
+    act(() => adapter.setNode("parent", { childIds: [ids[1]!, ids[0]!, ...ids.slice(2)] }));
+    expect(
+      adapter.blocks.getBlockNode.mock.calls.filter(([blockId]) => blockId === "parent"),
+    ).toHaveLength(1);
+    expect(placementReads!.mock.calls.length).toBeGreaterThan(0);
+    expect(placementReads!.mock.calls.length).toBeLessThanOrEqual(24);
+  },
+);
+
+it("moves a projected placement between parents and document roots without retaining subscriptions", () => {
+  const adapter = new TestBlockEditorAdapter();
+  adapter.setNode("old-parent", { childIds: ["hidden", "a"] });
+  adapter.setNode("new-parent", { childIds: ["other"] });
+  ["hidden", "a", "other"].forEach((id) => adapter.setNode(id));
+  adapter.setBlockIds(["a"]);
+  const editor = createEditor(adapter);
+  act(() =>
+    root.render(
+      <StrictMode>
+        <BlockEditor editor={editor} children={<PlacementProbe blockId="a" />} />
+      </StrictMode>,
+    ),
+  );
+  expect(readPlacement(container)).toBe(
+    JSON.stringify({
+      blockId: "a",
+      parentId: "old-parent",
+      previousId: "hidden",
+      nextId: null,
+    }),
+  );
+  act(() => {
+    adapter.setNode("new-parent", { childIds: ["other", "a"] });
+    adapter.setNode("old-parent", { childIds: ["hidden"] });
+  });
+  expect(readPlacement(container)).toBe(
+    JSON.stringify({
+      blockId: "a",
+      parentId: "new-parent",
+      previousId: "other",
+      nextId: null,
+    }),
+  );
+  act(() => {
+    adapter.rootIds = ["a"];
+    adapter.setBlockIds(["a"]);
+    adapter.setNode("new-parent", { childIds: ["other"] });
+  });
+  expect(readPlacement(container)).toBe(
+    JSON.stringify({ blockId: "a", parentId: null, previousId: null, nextId: null }),
+  );
+  act(() => root.render(null));
+  expect(adapter.subscriberCount).toBe(0);
+  act(() => root.render(<BlockEditor editor={editor} children={<PlacementProbe blockId="a" />} />));
+  expect(readPlacement(container)).toBe(
+    JSON.stringify({ blockId: "a", parentId: null, previousId: null, nextId: null }),
+  );
+});
+
+it("discards uncommitted placement groups and retries a failed first parent read", async () => {
+  const adapter = new TestBlockEditorAdapter();
+  adapter.setNode("parent", { childIds: ["a", "b"] });
+  ["a", "b"].forEach((id) => adapter.setNode(id));
+  const editor = createEditor(adapter);
+  let placements!: RootPlacementSource;
+  /**
+   * Captures the occurrence store without mounting a placement subscriber.
+   *
+   * @returns No DOM; the borrowed store remains owned by BlockEditor.
+   */
+  function CapturePlacements() {
+    placements = useContext(BlockRootPlacementContext)!;
+    return null;
+  }
+  act(() =>
+    root.render(
+      <BlockEditor editor={editor}>
+        <CapturePlacements />
+      </BlockEditor>,
+    ),
+  );
+  adapter.blocks.getBlockNode.mockClear();
+  adapter.blocks.getBlockNode.mockImplementationOnce(() => {
+    throw new Error("parent read failed");
+  });
+  expect(() => placements.get("parent", "a")).toThrow("parent read failed");
+  expect(placements.get("parent", "a")).toEqual({
+    blockId: "a",
+    parentId: "parent",
+    previousId: null,
+    nextId: "b",
+  });
+  expect(placements.get("parent", "b")?.previousId).toBe("a");
+  expect(adapter.blocks.getBlockNode).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(placements.get("parent", "a")?.nextId).toBe("b");
+  expect(adapter.blocks.getBlockNode).toHaveBeenCalledTimes(3);
+  adapter.blocks.subscribeBlockNode.mockImplementationOnce(() => () => {
+    throw new Error("parent release failed");
+  });
+  const release = placements.subscribe("parent", "a", () => {});
+  expect(release).toThrow("parent release failed");
+  adapter.blocks.getBlockNode.mockClear();
+  expect(placements.get("parent", "a")?.nextId).toBe("b");
+  expect(adapter.blocks.getBlockNode).toHaveBeenCalledTimes(1);
 });
 
 it.each(["primitive", "property"])(

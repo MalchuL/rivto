@@ -1,4 +1,9 @@
 /** Browser coverage for image file paste and page/canvas drop routing. */
+import {
+  insertDemoPageBlock,
+  waitForAuthoredPagePanel,
+  type DemoPageWindow,
+} from "./fixtures/demo-page";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 
@@ -197,35 +202,35 @@ async function dropFilesInGap(page: Page, second: Locator, names: string[]): Pro
 }
 
 /**
- * Creates two consecutive top-level paragraphs for the file-drop checks.
+ * Creates two consecutive paragraphs at the top of the authored Page.
  *
  * @param page - Demo page with the document already loaded.
- * @param large - Keeps the existing repeated document when true.
- * @returns IDs of the two consecutive paragraphs.
+ * @param large - Keeps the existing repeated Page content when true.
+ * @returns IDs of the two consecutive Page paragraphs.
+ * @throws If the authored Page panel is not mounted.
  */
 async function createGapBlocks(page: Page, large: boolean): Promise<string[]> {
+  await waitForAuthoredPagePanel(page);
   return page.evaluate((keepDocument) => {
-    const editor = (
-      window as unknown as { __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI } }
-    ).__rivtoDemo.editor;
-    const beforeId = keepDocument ? editor.blocks.getRootIds()[0] : undefined;
-    const first = editor.blocks.insertBlock(
-      { type: "paragraph", content: "Gap first" },
-      { parentId: null, beforeId },
-    ).id;
-    const second = editor.blocks.insertBlock(
-      { type: "paragraph", content: "Gap second" },
-      { parentId: null, beforeId },
-    ).id;
-    if (!keepDocument) {
-      editor.load({
-        ...editor.dump(),
-        rootElementIds: [],
-        blocks: [editor.blocks.getBlock(first)!, editor.blocks.getBlock(second)!],
-        elements: [],
-      });
+    const panel = (window as unknown as DemoPageWindow).__rivtoDemo.reactEditor.panels.getDefault();
+    if (!panel) {
+      throw new Error("Authored Page panel is not mounted");
     }
-    return [first, second];
+    return panel.batchUpdates(() => {
+      const existing = panel.blocks.getRootIds();
+      const first = panel.blocks.insertBlock(
+        { type: "paragraph", content: "Gap first" },
+        { parentId: null, beforeId: existing[0] },
+      ).id;
+      const second = panel.blocks.insertBlock(
+        { type: "paragraph", content: "Gap second" },
+        panel.blocks.getInsertionDestinationAfter(first),
+      ).id;
+      if (!keepDocument) {
+        panel.blocks.removeBlocks(existing);
+      }
+      return [first, second];
+    });
   }, large);
 }
 
@@ -338,12 +343,10 @@ test("shows Page drop feedback with only image input installed", async ({ page }
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const host = window as unknown as {
-          __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return host.__rivtoDemo.editor.blocks
-          .getRootIds()
-          .map((id) => ({ id, type: host.__rivtoDemo.editor.blocks.getBlockNode(id)?.type }));
+        const blocks = (
+          window as unknown as DemoPageWindow
+        ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+        return blocks.getRootIds().map((id) => ({ id, type: blocks.getBlockNode(id)?.type }));
       }),
     )
     .toEqual([
@@ -535,18 +538,16 @@ for (const repeat of [0, 200]) {
       await expect
         .poll(() =>
           page.evaluate(() => {
-            const editor = (
-              window as unknown as {
-                __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-              }
-            ).__rivtoDemo.editor;
-            return editor.blocks
+            const blocks = (
+              window as unknown as DemoPageWindow
+            ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+            return blocks
               .getRootIds()
               .slice(0, 3)
               .map((id) => ({
                 id,
-                type: editor.blocks.getBlockNode(id)?.type,
-                name: editor.blocks.getBlockNode(id)?.props.name,
+                type: blocks.getBlockNode(id)?.type,
+                name: blocks.getBlockNode(id)?.props.name,
               }));
           }),
         )
@@ -559,22 +560,43 @@ for (const repeat of [0, 200]) {
   }
 }
 
-test("drops multiple files into a nested gap in their original order", async ({ page }) => {
-  const ids = await page.evaluate(() => {
-    const editor = (
-      window as unknown as { __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI } }
-    ).__rivtoDemo.editor;
-    const parent = editor.blocks.insertBlock({
-      type: "paragraph",
-      content: "Gap parent",
-      children: [
-        { type: "paragraph", content: "Nested first" },
-        { type: "paragraph", content: "Nested second" },
-      ],
+/**
+ * Replaces the authored Page content with a parent containing one nested gap.
+ *
+ * @param page - Demo page whose mounted authored Page receives the fixture.
+ * @returns Parent ID and its two child IDs in display order.
+ * @throws If the authored Page panel is not mounted.
+ */
+async function createNestedGapBlocks(
+  page: Page,
+): Promise<{ parent: string; children: readonly string[] }> {
+  await waitForAuthoredPagePanel(page);
+  return page.evaluate(() => {
+    const panel = (window as unknown as DemoPageWindow).__rivtoDemo.reactEditor.panels.getDefault();
+    if (!panel) {
+      throw new Error("Authored Page panel is not mounted");
+    }
+    return panel.batchUpdates(() => {
+      const existing = panel.blocks.getRootIds();
+      const parent = panel.blocks.insertBlock(
+        {
+          type: "paragraph",
+          content: "Gap parent",
+          children: [
+            { type: "paragraph", content: "Nested first" },
+            { type: "paragraph", content: "Nested second" },
+          ],
+        },
+        { parentId: null, beforeId: existing[0] },
+      );
+      panel.blocks.removeBlocks(existing);
+      return { parent: parent.id, children: panel.blocks.getChildIds(parent.id) };
     });
-    editor.load({ ...editor.dump(), rootElementIds: [], blocks: [parent], elements: [] });
-    return { parent: parent.id, children: editor.blocks.getChildIds(parent.id) };
   });
+}
+
+test("drops multiple files into a nested gap in their original order", async ({ page }) => {
+  const ids = await createNestedGapBlocks(page);
   const second = page.locator(`[data-block-id="${ids.children[1]}"]`);
   await expect(second).toBeVisible();
   await dropFilesInGap(page, second, ["first.txt", "second.txt"]);
@@ -614,14 +636,10 @@ test("drops an image into a gap without the generic file handler", async ({ page
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const editor = (
-          window as unknown as {
-            __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-          }
-        ).__rivtoDemo.editor;
-        return editor.blocks
-          .getRootIds()
-          .map((id) => ({ id, type: editor.blocks.getBlockNode(id)?.type }));
+        const blocks = (
+          window as unknown as DemoPageWindow
+        ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+        return blocks.getRootIds().map((id) => ({ id, type: blocks.getBlockNode(id)?.type }));
       }),
     )
     .toEqual([
@@ -661,22 +679,28 @@ test("shows copy feedback for image and URI drags without the file handler", asy
   expect(results).toEqual(["copy", "copy", "copy", "none"]);
 });
 
+/**
+ * Reads the first authored block's persisted text after an image or file action.
+ *
+ * @param page - Demo page in Page mode.
+ * @returns Current text, or undefined if the authored panel or block is absent.
+ */
+async function readFirstPageBlockContent(page: Page): Promise<string | undefined> {
+  return page.evaluate(() => {
+    const blocks = (window as unknown as DemoPageWindow).__rivtoDemo.reactEditor.panels.getDefault()
+      ?.blocks;
+    const id = blocks?.getRootIds()[0];
+    return id ? blocks?.getBlockNode(id)?.content : undefined;
+  });
+}
+
 test("pastes an image file as an inline macro at a text caret", async ({ page }) => {
   const content = page.locator(BLOCK_CONTENT_SELECTOR).first();
   await content.click();
   await page.keyboard.press("End");
   await sendImage(content, "paste", false, "");
 
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const demo = window as typeof window & {
-          __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return demo.__rivtoDemo?.editor.blocks.getBlocks()[0]?.content ?? "";
-      }),
-    )
-    .toContain("rivto-files");
+  await expect.poll(() => readFirstPageBlockContent(page)).toContain("rivto-files");
   await page.locator("h1").first().click();
   await expect(page.locator(".markdown-preview .rivto-image").first()).toHaveAttribute(
     "alt",
@@ -699,16 +723,7 @@ for (const repeat of [0, 200]) {
       Object.defineProperty(event, "clipboardData", { value: data });
       element.dispatchEvent(event);
     }, path);
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const host = window as unknown as {
-            __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-          };
-          return host.__rivtoDemo.editor.blocks.getBlocks()[0]?.content ?? "";
-        }),
-      )
-      .toContain(path);
+    await expect.poll(() => readFirstPageBlockContent(page)).toContain(path);
     await expect(page.locator(IMAGE_BLOCK_SELECTOR)).toHaveCount(0);
     await expect(page.locator(FILE_BLOCK_SELECTOR)).toHaveCount(0);
   });
@@ -728,16 +743,7 @@ for (const repeat of [0, 200]) {
       Object.defineProperty(event, "clipboardData", { value: data });
       element.dispatchEvent(event);
     }, uri);
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const host = window as unknown as {
-            __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-          };
-          return host.__rivtoDemo.editor.blocks.getBlocks()[0]?.content ?? "";
-        }),
-      )
-      .toContain(uri);
+    await expect.poll(() => readFirstPageBlockContent(page)).toContain(uri);
     await expect(page.getByRole("alert").filter({ hasText: "not a decodable image" })).toHaveCount(
       0,
     );
@@ -751,15 +757,12 @@ for (const repeat of [false, true]) {
     if (repeat) {
       await page.goto("/?repeat=200");
     }
+    await waitForAuthoredPagePanel(page);
     await page.evaluate(() => {
-      const demo = window as typeof window & {
-        __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-      };
-      const block = demo.__rivtoDemo?.editor.blocks.getBlocks()[0];
-      if (!block) {
-        throw new Error("Demo block is unavailable");
-      }
-      demo.__rivtoDemo!.editor.blocks.updateBlock(block.id, {
+      const blocks = (
+        window as unknown as DemoPageWindow
+      ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+      blocks.updateBlock(blocks.getRootIds()[0]!, {
         content: "![Plain image](missing.png)",
       });
     });
@@ -783,15 +786,12 @@ for (const repeat of [false, true]) {
 test("converts a resized standard Markdown image to an adjustable image macro", async ({
   page,
 }) => {
+  await waitForAuthoredPagePanel(page);
   await page.evaluate(() => {
-    const demo = window as typeof window & {
-      __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-    };
-    const block = demo.__rivtoDemo?.editor.blocks.getBlocks()[0];
-    if (!block) {
-      throw new Error("Demo block is unavailable");
-    }
-    demo.__rivtoDemo!.editor.blocks.updateBlock(block.id, {
+    const blocks = (
+      window as unknown as DemoPageWindow
+    ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+    blocks.updateBlock(blocks.getRootIds()[0]!, {
       content: "![Plain image](missing.png)",
     });
   });
@@ -809,14 +809,7 @@ test("converts a resized standard Markdown image to an adjustable image macro", 
   await page.mouse.up();
 
   await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const demo = window as typeof window & {
-          __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return demo.__rivtoDemo?.editor.blocks.getBlocks()[0]?.content ?? "";
-      }),
-    )
+    .poll(() => readFirstPageBlockContent(page))
     .toMatch(/^\{\{image path="missing\.png" alt="Plain image" width=\d+ height=\d+\}\}$/);
 });
 
@@ -1427,26 +1420,8 @@ test("preserves text edited while a file upload is pending", async ({ page }) =>
   await expect(conflict).toBeVisible();
   await expect(content).toHaveText(changed ?? "");
   await conflict.getByRole("button", { name: "Retry" }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const demo = window as typeof window & {
-          __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return demo.__rivtoDemo?.editor.blocks.getBlocks()[0]?.content ?? "";
-      }),
-    )
-    .toContain("pending.txt");
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const demo = window as typeof window & {
-          __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return demo.__rivtoDemo?.editor.blocks.getBlocks()[0]?.content ?? "";
-      }),
-    )
-    .toContain("newly typed");
+  await expect.poll(() => readFirstPageBlockContent(page)).toContain("pending.txt");
+  await expect.poll(() => readFirstPageBlockContent(page)).toContain("newly typed");
 });
 
 test("inserts files when randomUUID is unavailable", async ({ page }) => {
@@ -1458,16 +1433,7 @@ test("inserts files when randomUUID is unavailable", async ({ page }) => {
   await content.click();
   await page.keyboard.press("End");
   await sendFile(content, "paste", "http-file.txt");
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const demo = window as typeof window & {
-          __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return demo.__rivtoDemo?.editor.blocks.getBlocks()[0]?.content ?? "";
-      }),
-    )
-    .toContain("http-file.txt");
+  await expect.poll(() => readFirstPageBlockContent(page)).toContain("http-file.txt");
 });
 
 test("rejects cross-origin and unauthorized native file opening", async ({ request, baseURL }) => {
@@ -1547,16 +1513,7 @@ test("inserts image files when randomUUID is unavailable", async ({ page }) => {
   await content.click();
   await page.keyboard.press("End");
   await sendImage(content, "paste", false, "http-image.png");
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const demo = window as typeof window & {
-          __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return demo.__rivtoDemo?.editor.blocks.getBlocks()[0]?.content ?? "";
-      }),
-    )
-    .toContain("http-image.png");
+  await expect.poll(() => readFirstPageBlockContent(page)).toContain("http-image.png");
 });
 
 test("does not replace an empty block that was edited during upload", async ({ page }) => {
@@ -1573,12 +1530,12 @@ test("does not replace an empty block that was edited during upload", async ({ p
     await released;
     await route.continue();
   });
+  await waitForAuthoredPagePanel(page);
   await page.evaluate(() => {
-    const demo = window as unknown as {
-      __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-    };
-    const block = demo.__rivtoDemo.editor.blocks.getBlocks()[0]!;
-    demo.__rivtoDemo.editor.blocks.updateBlock(block.id, { content: "" });
+    const blocks = (
+      window as unknown as DemoPageWindow
+    ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+    blocks.updateBlock(blocks.getRootIds()[0]!, { content: "" });
   });
   const content = page.locator(BLOCK_CONTENT_SELECTOR).first();
   await content.click();
@@ -1659,16 +1616,7 @@ test("pastes images with only the image extension installed", async ({ page }) =
   await content.click();
   await page.keyboard.press("End");
   await sendImage(content, "paste", false, "image-only.png");
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const demo = window as typeof window & {
-          __rivtoDemo?: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return demo.__rivtoDemo?.editor.blocks.getBlocks()[0]?.content ?? "";
-      }),
-    )
-    .toContain("image-only.png");
+  await expect.poll(() => readFirstPageBlockContent(page)).toContain("image-only.png");
 });
 
 test("pastes generic files with only the file extension installed", async ({ page }) => {
@@ -1762,16 +1710,7 @@ test("updates a mounted inline file when its handler changes", async ({ page }) 
   await content.click();
   await page.keyboard.press("End");
   await sendFile(content, "paste", "dynamic-handler.txt");
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const host = window as unknown as {
-          __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-        };
-        return host.__rivtoDemo.editor.blocks.getBlocks()[0]?.content;
-      }),
-    )
-    .toContain("dynamic-handler.txt");
+  await expect.poll(() => readFirstPageBlockContent(page)).toContain("dynamic-handler.txt");
   await page.locator("h1").first().click();
   const file = page
     .locator(".markdown-preview .rivto-file")
@@ -1884,12 +1823,7 @@ test("copies an image through a host clipboard writer", async ({ page }) => {
 });
 
 test("image picker replaces the selected empty block", async ({ page }) => {
-  const id = await page.evaluate(() => {
-    const host = window as unknown as {
-      __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-    };
-    return host.__rivtoDemo.editor.blocks.insertBlock({ type: "paragraph", content: "" }).id;
-  });
+  const { id } = await insertDemoPageBlock(page, { type: "paragraph", content: "" });
   const content = page.locator(`[data-block-id="${id}"] [data-block-content]`);
   await content.click();
   await page.keyboard.type("/image");
@@ -1911,12 +1845,7 @@ test("image picker replaces the selected empty block", async ({ page }) => {
 });
 
 test("file picker replaces the selected empty block", async ({ page }) => {
-  const id = await page.evaluate(() => {
-    const host = window as unknown as {
-      __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
-    };
-    return host.__rivtoDemo.editor.blocks.insertBlock({ type: "paragraph", content: "" }).id;
-  });
+  const { id } = await insertDemoPageBlock(page, { type: "paragraph", content: "" });
   await page.locator(`[data-block-id="${id}"] [data-block-content]`).click();
   await page.keyboard.type("/file");
   const menu = page.locator("[data-slash-menu]");
