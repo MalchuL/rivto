@@ -1,0 +1,82 @@
+/** Defines the document container, palette and creation rules for editable demo notes. */
+import { z } from "zod";
+import type { BlockNode } from "@chulane/document-model";
+import type { EditorSidePlacement, EditorSideSpacing } from "@chulane/rivto-page";
+import {
+  createEditableSideBlock,
+  getSideBlockPage,
+  type ReactEditorApi,
+} from "@chulane/rivto-react";
+import { DEFAULT_BLOCK_BACKGROUND_COLORS } from "../../../../packages/react-rivto-editor/src/blocks/style/background-color-constants";
+
+/** Stable persisted block background tokens; empty means the theme default. */
+export const BLOCK_BACKGROUND_COLORS = DEFAULT_BLOCK_BACKGROUND_COLORS.filter(
+  (color) => color !== "transparent",
+);
+
+/** Persisted block type for a note-owned document container. */
+export const SIDE_NOTE_CONTAINER_TYPE = "demo.side-note-container";
+/** Theme palette shared by the note's fill and border selectors. */
+const COLORS = ["default", "transparent", ...BLOCK_BACKGROUND_COLORS.slice(1)] as const;
+/** Validates the editable container appearance and applies the demo defaults. */
+export const appearanceSchema = z.object({
+  fill: z.enum(COLORS).default("default"),
+  borderColor: z.enum(COLORS).default("default"),
+  borderStyle: z.enum(["solid", "dashed"]).default("solid"),
+  animated: z.boolean().default(false),
+  appearance: z.enum(["card", "editor"]).default("card"),
+});
+
+/**
+ * Resolves a renderer reference only while side storage still owns its note.
+ *
+ * @param document - Document containing topology and the referenced block.
+ * @param rootBlockId - Candidate note-container identity from side-block data.
+ * @returns The stable note node, or undefined outside the demo side storage.
+ */
+export function getStoredSideNoteContainer(
+  document: Parameters<typeof getSideBlockPage>[0],
+  rootBlockId: string,
+): BlockNode | undefined {
+  const topology = getSideBlockPage(document);
+  const block = document.blocks.getBlockNode(rootBlockId);
+  return topology &&
+    document.blocks.getParentId(rootBlockId) === topology.storageRootId &&
+    block?.type === SIDE_NOTE_CONTAINER_TYPE
+    ? block
+    : undefined;
+}
+
+/** Editor contract already required by general editable side-block creation. */
+type EditableSideBlockEditor = Parameters<typeof createEditableSideBlock>[0];
+
+/**
+ * Creates a note association and its independent document subtree together.
+ *
+ * @param editor - Editor owning the document and block creation policy.
+ * @param anchorId - Document block that anchors the note.
+ * @param placement - Requested position relative to its anchor.
+ * @param spacing - Whether the note reserves space in the page layout.
+ * @param content - Optional initial text for its first block.
+ * @returns Creates the note and its subtree in one history batch.
+ * @throws If the page is unprepared, the anchor is outside the authored page, or persistence fails.
+ */
+export function createSideNote(
+  editor: EditableSideBlockEditor & Pick<ReactEditorApi, "defaultWritingBlockFactory">,
+  anchorId: string,
+  placement: EditorSidePlacement,
+  spacing: EditorSideSpacing,
+  content?: string,
+): void {
+  const input = editor.defaultWritingBlockFactory.createEmptyBlock();
+  createEditableSideBlock(editor, {
+    anchorId,
+    type: "note",
+    placement,
+    spacing,
+    container: {
+      type: SIDE_NOTE_CONTAINER_TYPE,
+      children: [{ ...input, content: content ?? input.content }],
+    },
+  });
+}

@@ -1,0 +1,154 @@
+import { BLOCK_EDITOR_CLASSES } from "../../presentation/block-editor-classes";
+import type { EditorSideLayoutOptions } from "../types";
+import { measureEditorSideLayout } from "./dom/measure-editor-side-layout";
+import { EditorSideReservations } from "./dom/editor-side-reservations";
+import type { EditorSideLayout, EditorSideMeasurement, EditorSidePosition } from "./types";
+
+/**
+ * Observes one mounted page and releases its temporary layout changes on disposal.
+ *
+ * @param container - Positioning boundary owned by this view.
+ * @param surface - Mounted page surface whose rows serve as anchors.
+ * @param sides - Current editor side layout descriptors.
+ * @param layout - Optional positioning rules for each side column.
+ * @param setPositions - Publishes current mounted positions.
+ * @returns Disposer for observers, event listeners, and temporary row margins.
+ */
+export function observeEditorSideLayout(
+  container: HTMLDivElement,
+  surface: HTMLElement,
+  sides: readonly EditorSideLayout[],
+  layout: EditorSideLayoutOptions | undefined,
+  setPositions: (positions: Record<string, EditorSidePosition>) => void,
+): () => void {
+  const reservations = new EditorSideReservations(container);
+  const context = { surface, container, anchors: new Map<string, HTMLElement>() };
+  let frame = 0;
+  let lastPositions: Record<string, EditorSidePosition> | undefined;
+  const schedule = () => {
+    frame ||= requestAnimationFrame(measure);
+  };
+  const resize = new ResizeObserver(schedule);
+  const observed = new Set<Element>();
+  /**
+   * Recomputes positions and row reservations after DOM or size changes.
+   *
+   * @returns Updates temporary row margins and visible editor side positions.
+   */
+  function measure() {
+    frame = 0;
+    const { measured, positions: next } = measureEditorSideLayout(sides, context, layout);
+    const changed = reservations.apply(measured, next);
+    observeMeasuredElements(resize, observed, container, surface, measured);
+    if (!lastPositions || !samePositions(lastPositions, next)) {
+      lastPositions = next;
+      setPositions(next);
+    }
+    if (changed) {
+      schedule();
+    }
+  }
+  const stopEvents = observeEditorSideEvents(surface, container, schedule);
+  measure();
+  return () => {
+    cancelAnimationFrame(frame);
+    resize.disconnect();
+    stopEvents();
+    reservations.restore();
+  };
+}
+
+/**
+ * Schedules layout after page mutations, window resizing, or ancestor scrolling.
+ *
+ * @param surface - Mounted page whose subtree changes can move anchors.
+ * @param container - Boundary containing the side cards to observe.
+ * @param schedule - Callback coalescing layout work into an animation frame.
+ * @returns Disposer removing the mutation observer and window listeners.
+ */
+function observeEditorSideEvents(
+  surface: HTMLElement,
+  container: HTMLElement,
+  schedule: () => void,
+): () => void {
+  const mutation = new MutationObserver(schedule);
+  mutation.observe(surface, { childList: true, characterData: true, subtree: true });
+  const layer = container.lastElementChild;
+  if (layer) {
+    mutation.observe(layer, { childList: true, characterData: true, subtree: true });
+  }
+  window.addEventListener("resize", schedule);
+  window.addEventListener("scroll", schedule, true);
+  return () => {
+    mutation.disconnect();
+    window.removeEventListener("resize", schedule);
+    window.removeEventListener("scroll", schedule, true);
+  };
+}
+
+/**
+ * Updates resize observation to follow the current mounted anchors and items.
+ *
+ * @param observer - Observer owned by the current page occurrence.
+ * @param observed - Set of elements currently observed by that observer.
+ * @param container - Side-layout boundary.
+ * @param surface - Page surface containing the virtual tree.
+ * @param measurements - Currently mounted anchor and side-item pairs.
+ * @returns Updates the observer and the set to match the mounted elements.
+ */
+function observeMeasuredElements(
+  observer: ResizeObserver,
+  observed: Set<Element>,
+  container: HTMLElement,
+  surface: HTMLElement,
+  measurements: readonly EditorSideMeasurement[],
+): void {
+  const next = new Set<Element>([container, surface]);
+  const tree = surface.querySelector(`:scope > .${BLOCK_EDITOR_CLASSES.tree}`);
+  if (tree) {
+    next.add(tree);
+  }
+  for (const { row, item, connectorCards } of measurements) {
+    next.add(row);
+    next.add(item);
+    for (const card of connectorCards) {
+      next.add(card);
+    }
+  }
+  for (const element of observed) {
+    if (!next.has(element)) {
+      observer.unobserve(element);
+      observed.delete(element);
+    }
+  }
+  for (const element of next) {
+    if (!observed.has(element)) {
+      observed.add(element);
+      observer.observe(element);
+    }
+  }
+}
+
+/**
+ * Compares offsets to avoid rendering again after an unchanged measurement.
+ *
+ * @param left - Previously published positions.
+ * @param right - Newly measured positions.
+ * @returns Whether every ID has the same geometry and connector path.
+ */
+function samePositions(
+  left: Record<string, EditorSidePosition>,
+  right: Record<string, EditorSidePosition>,
+): boolean {
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (id) =>
+        left[id]?.top === right[id]?.top &&
+        left[id]?.connector === right[id]?.connector &&
+        left[id]?.width === right[id]?.width &&
+        left[id]?.maximumWidth === right[id]?.maximumWidth,
+    )
+  );
+}

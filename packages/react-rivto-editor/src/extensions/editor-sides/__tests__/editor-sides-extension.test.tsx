@@ -8,14 +8,11 @@ import { EditorEmbed } from "../../../panels/editor-embed/editor-embed";
 import { EditorPanel } from "../../../panels/editor-panel/editor-panel";
 import { PageSurface } from "../../../surfaces/page/page-surface";
 import { createTestCoreEditor, createTestReactEditor } from "../../../test-utils";
-import {
-  getSideBlockPage,
-  prepareSideBlockPage,
-  SIDE_BLOCK_PAGE_TYPE,
-} from "../../side-blocks/side-block-page";
+import { getSideBlockPage, prepareSideBlockPage } from "../../side-blocks/side-block-page";
+import { SIDE_BLOCK_PAGE_TYPE } from "../../side-blocks/constants";
 import { sideBlocksExtension } from "../../side-blocks/side-blocks-extension";
 import { editorSidesExtension } from "../editor-sides-extension";
-import { createEditorSide, getEditorSide } from "../store/editor-sides-store";
+import { createEditorSide, getEditorSide } from "../editor-sides-store";
 
 const jestApi = (import.meta as ImportMeta & { jest: typeof jest }).jest;
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };

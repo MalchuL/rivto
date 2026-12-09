@@ -97,13 +97,6 @@
   outline: 2px solid var(--rivto-accent);
   outline-offset: 1px;
 }
-.block-context-menu {
-  min-width: 248px;
-  z-index: 1000;
-}
-.block-context-menu-item {
-  min-height: 32px;
-}
 .block-color-swatches {
   display: flex;
   gap: 5px;

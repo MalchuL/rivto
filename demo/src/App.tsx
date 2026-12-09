@@ -10,10 +10,10 @@ import { DemoEditorPanels } from "./editor-panels";
 import {
   DemoEditorSideConnectorModeControl,
   DemoEditorSideConnectorModeProvider,
-  demoSideBlockExtensions,
-  seedDemoSideBlocks,
-  waitForSideBlockPage,
-} from "./extensions/side-blocks";
+} from "./editor-sides/side-connector-mode";
+import { demoSideBlockExtensions } from "./editor-sides/side-note-and-comment-extensions";
+import { waitForSideBlockPage } from "./editor-sides/side-block-page";
+import { seedDemoSideBlocks } from "./extensions/side-notes/seed";
 import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
 import { DocumentStorage } from "@chulane/document-model";
 import {

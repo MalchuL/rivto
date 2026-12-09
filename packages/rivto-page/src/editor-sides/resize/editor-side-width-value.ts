@@ -34,3 +34,14 @@ export function assertEditorSideWidth(value: unknown, label: string): asserts va
     );
   }
 }
+
+/**
+ * Restricts a local CSS-pixel width to the supported minimum and reachable upper bound.
+ *
+ * @param width - Unbounded width measured from the viewport or requested by the handle.
+ * @param maximum - Upper bound in local CSS pixels, defaulting to the largest supported width.
+ * @returns Clamped width with fractional precision preserved for layout.
+ */
+export function clampEditorSideWidth(width: number, maximum = MAX_EDITOR_SIDE_WIDTH): number {
+  return Math.max(MIN_EDITOR_SIDE_WIDTH, Math.min(maximum, width));
+}

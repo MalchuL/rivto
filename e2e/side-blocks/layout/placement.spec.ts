@@ -1,0 +1,488 @@
+/** Placement, spacing and virtualization of side blocks relative to their anchor rows. */
+import { expect, test } from "@playwright/test";
+import { expectAligned } from "../../fixtures/side-blocks/side-block";
+import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
+
+test("the default demo shows left and right notes without changing the page layout", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const today = page.locator('[data-journal-document="today"]');
+  const surface = today.locator(".page-surface").first();
+  await expect(surface).toHaveCSS("min-height", "160px");
+  const left = today.locator('[data-side-block-placement="left"]');
+  const right = today.locator('[data-side-block-placement="right"]');
+  await expect(left).toBeVisible();
+  await expect(right).toBeVisible();
+  await expect(left.getByRole("textbox", { name: "Markdown block content" })).toHaveText(
+    "A note on the left.",
+  );
+  await expect(right.getByRole("textbox", { name: "Markdown block content" })).toHaveText(
+    "A note on the right.",
+  );
+  const paper = (await surface.boundingBox())!;
+  const leftBox = (await left.boundingBox())!;
+  const rightBox = (await right.boundingBox())!;
+  expect(leftBox.x + leftBox.width).toBeLessThanOrEqual(paper.x);
+  expect(rightBox.x).toBeGreaterThanOrEqual(paper.x + paper.width);
+  expect(Math.abs(leftBox.y - rightBox.y)).toBeLessThan(2);
+  const contents = today.locator(".page-surface [data-block-content]").filter({
+    hasText:
+      /A weekend outdoors|A few plans for slowing down|A morning with the birds|Take the long path by the water|The lake is usually quiet/,
+  });
+  await expect(contents).toHaveCount(5);
+  await expect(contents.first()).toContainText("A weekend outdoors");
+  await expect(contents.nth(4)).toContainText("The lake is usually quiet");
+  /**
+   * Measures the authored section after it enters the browser's rendering range.
+   *
+   * @returns Block rectangles in document coordinates, independent of scrolling to the notes.
+   */
+  const readPageLayout = async () => {
+    await contents.nth(3).scrollIntoViewIfNeeded();
+    await expect
+      .poll(async () => (await contents.first().boundingBox())?.height)
+      .toBeGreaterThan(30);
+    await expect
+      .poll(async () => (await contents.nth(3).boundingBox())?.height)
+      .toBeGreaterThan(30);
+    return contents.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x: x + window.scrollX, y: y + window.scrollY, width, height };
+      }),
+    );
+  };
+  const before = await readPageLayout();
+  await left.getByRole("textbox", { name: "Markdown block content" }).fill("Updated left note");
+  await right.getByRole("textbox", { name: "Markdown block content" }).fill("Updated right note");
+  await expect(left.getByRole("textbox", { name: "Markdown block content" })).toHaveText(
+    "Updated left note",
+  );
+  await expect(right.getByRole("textbox", { name: "Markdown block content" })).toHaveText(
+    "Updated right note",
+  );
+  await left.locator("[data-side-note]").hover();
+  await left.getByRole("button", { name: "Delete note" }).click();
+  await right.locator("[data-side-note]").hover();
+  await right.getByRole("button", { name: "Delete note" }).click();
+  await expect(today.locator("[data-side-block-id]")).toHaveCount(0);
+  const after = await readPageLayout();
+  expect(after).toEqual(before);
+});
+
+test("the demo stacks flow notes after the page on a narrow viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto("/");
+  const today = page.locator('[data-journal-document="today"]');
+  const surface = today.locator(".page-surface").first();
+  await expect(surface).toBeVisible();
+  const surfaceBounds = (await surface.boundingBox())!;
+  const boxes = [];
+  for (const placement of ["left", "right"]) {
+    const side = today.locator(`[data-side-block-placement="${placement}"]`);
+    await expect(side).toBeVisible();
+    const bounds = (await side.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(375);
+    await expect(side.getByRole("textbox", { name: "Markdown block content" })).toBeVisible();
+    expect(bounds.y).toBeGreaterThanOrEqual(surfaceBounds.y + surfaceBounds.height);
+    boxes.push(bounds);
+  }
+  boxes.sort((first, second) => first.y - second.y);
+  expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("left and right remain on their physical sides in RTL", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  const today = page.locator('[data-journal-document="today"]');
+  const paper = today.locator(".page-surface").first();
+  const left = today.locator('[data-side-block-placement="left"]');
+  const right = today.locator('[data-side-block-placement="right"]');
+  await expect(left).toBeVisible();
+  await expect(right).toBeVisible();
+  await expect
+    .poll(async () => {
+      const surfaceBox = await paper.boundingBox();
+      const leftBox = await left.boundingBox();
+      const rightBox = await right.boundingBox();
+      return (
+        !!surfaceBox &&
+        !!leftBox &&
+        !!rightBox &&
+        leftBox.x + leftBox.width <= surfaceBox.x &&
+        rightBox.x >= surfaceBox.x + surfaceBox.width
+      );
+    })
+    .toBe(true);
+});
+
+test("lets flow notes grow without moving following blocks and reserves a full-width note", async ({
+  page,
+}) => {
+  await page.goto("/?sideBlocks=1");
+  const document = page.locator('[data-journal-document="today"]');
+  const contents = document.locator("[data-block-content]");
+  const first = contents.first();
+  const following = contents.nth(1);
+  await first.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" /side");
+  await page.locator('[data-slash-command="side-note.flow"]').click();
+  const flow = document.locator("[data-side-note]");
+  await expect(flow).toBeVisible();
+  await flow
+    .getByRole("textbox", { name: "Markdown block content" })
+    .fill("A lightweight side note");
+  const before = await following.boundingBox();
+  await flow
+    .getByRole("textbox", { name: "Markdown block content" })
+    .evaluate((element: HTMLTextAreaElement) => {
+      element.style.height = "240px";
+    });
+  await expect.poll(async () => (await flow.boundingBox())?.height).toBeGreaterThan(240);
+  const after = await following.boundingBox();
+  expect(before && after ? Math.abs(before.y - after.y) : Infinity).toBeLessThan(2);
+
+  await flow.hover();
+  await flow.getByRole("button", { name: "Delete note" }).click();
+  await first.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" /full");
+  await page.locator('[data-slash-command="side-note.full"]').click();
+  const full = document.locator('[data-side-block-placement="full"]');
+  await expect(full).toBeVisible();
+  await expect
+    .poll(async () => {
+      const item = await full.boundingBox();
+      const next = await following.boundingBox();
+      return item && next ? next.y - (item.y + item.height) : -Infinity;
+    })
+    .toBeGreaterThanOrEqual(-1);
+  await full.locator("[data-side-note]").hover();
+  await full.getByRole("button", { name: "Delete note" }).click();
+  await expect(full).toHaveCount(0);
+  const row = first.locator(
+    "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' rivto-block-row ')][1]",
+  );
+  await expect
+    .poll(() => row.evaluate((element: HTMLElement) => element.style.marginBottom))
+    .toBe("");
+});
+
+test("a full-width flow item does not reserve vertical space", async ({ page }) => {
+  await page.goto("/?test_features=1&sideBlocks=1");
+  const today = page.locator('[data-journal-document="today"]');
+  const following = today.locator("[data-block-content]").nth(1);
+  await expect(following).toBeVisible();
+  await page.getByRole("checkbox", { name: "Nesting lines" }).uncheck();
+  const noteId = await page.evaluate(() => {
+    const demo = (window as SideBlockDemoWindow).__rivtoDemo;
+    const editor = demo.editor;
+    const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
+    return demo.createEditableSideBlock(editor, {
+      anchorId: editor.blocks.getChildIds(pageRootId)[0]!,
+      type: "note",
+      spacing: "flow",
+      placement: "full",
+      container: {
+        type: "demo.side-note-container",
+        children: [{ type: "paragraph", content: "Full-width flow" }],
+      },
+    }).id;
+  });
+  const note = today.locator(`[data-side-block-id="${noteId}"]`);
+  const input = note.getByRole("textbox", { name: "Markdown block content" });
+  await expect(note).toBeVisible();
+  const before = await following.evaluate(
+    (element) => element.getBoundingClientRect().top + window.scrollY,
+  );
+  await input.fill("Long note\n".repeat(16));
+  await expect.poll(async () => (await note.boundingBox())?.height).toBeGreaterThan(240);
+  const after = await following.evaluate(
+    (element) => element.getBoundingClientRect().top + window.scrollY,
+  );
+  expect(Math.abs(after - before)).toBeLessThan(2);
+  const inputBounds = (await input.boundingBox())!;
+  const followingBounds = (await following.boundingBox())!;
+  const x = Math.max(inputBounds.x, followingBounds.x) + 1;
+  const y = Math.max(inputBounds.y, followingBounds.y) + 1;
+  expect(x).toBeLessThan(
+    Math.min(inputBounds.x + inputBounds.width, followingBounds.x + followingBounds.width),
+  );
+  expect(y).toBeLessThan(
+    Math.min(inputBounds.y + inputBounds.height, followingBounds.y + followingBounds.height),
+  );
+  const followingText = await following.textContent();
+  await page.mouse.click(x, y);
+  await expect(input).toBeFocused();
+  await page.keyboard.type("!");
+  await expect(input).toContainText("!");
+  await expect(following).toHaveText(followingText!);
+});
+
+test("centers isolated reserve and flow frames on their own anchor rows", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/?test_features=1&sideBlocks=1");
+  const today = page.locator('[data-journal-document="today"]');
+  await expect(today.locator("[data-block-content]").first()).toBeVisible();
+  const fixtures = await page.evaluate(() => {
+    const demo = (window as SideBlockDemoWindow).__rivtoDemo;
+    const editor = demo.editor;
+    const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
+    return (["reserve", "flow"] as const).map((spacing, index) => {
+      const anchor = editor.blocks.insertBlock(
+        {
+          type: "paragraph",
+          content: `${spacing} anchor`,
+          children: Array.from({ length: 3 }, (_, childIndex) => ({
+            type: "paragraph",
+            content: `${spacing} child ${childIndex}`,
+          })),
+        },
+        { parentId: pageRootId },
+      );
+      const note = demo.createEditableSideBlock(editor, {
+        anchorId: anchor.id,
+        type: "note",
+        spacing,
+        placement: index === 0 ? "left" : "right",
+        container: {
+          type: "demo.side-note-container",
+          children: [{ type: "paragraph", content: `${spacing} note` }],
+        },
+      });
+      return { anchorId: anchor.id, noteId: note.id };
+    });
+  });
+
+  for (const fixture of fixtures) {
+    const anchor = today.locator(`[data-block-id="${fixture.anchorId}"]`).first();
+    const row = anchor.locator(":scope > .rivto-block-row");
+    const note = today.locator(`[data-side-block-id="${fixture.noteId}"]`);
+    await expect(note).toBeVisible();
+    await expect
+      .poll(async () => {
+        const anchorBounds = await anchor.boundingBox();
+        const rowBounds = await row.boundingBox();
+        return anchorBounds && rowBounds ? anchorBounds.height - rowBounds.height : -Infinity;
+      })
+      .toBeGreaterThan(40);
+    await expectAligned(anchor, note);
+    if (fixture === fixtures[0]) {
+      await expect
+        .poll(async () => {
+          const item = await note.boundingBox();
+          const bounds = await row.boundingBox();
+          const margin = await row.evaluate((element) => parseFloat(element.style.marginTop));
+          return item && bounds ? margin - (bounds.y - item.y) : -Infinity;
+        })
+        .toBeGreaterThanOrEqual(-1);
+    }
+  }
+});
+
+test("centers the stock one-row note frame and visible card on its anchor row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const today = page.locator('[data-journal-document="today"]');
+  const anchor = today.locator("[data-block-id]").first();
+  const note = today.locator('[data-side-block-placement="left"]');
+  const card = note.locator("[data-side-block-card]");
+  await expect(card).toHaveCount(1);
+  await expectAligned(anchor, note);
+  await expectAligned(anchor, card);
+});
+
+test("stacks multiple side blocks without overlap and reserves space for a later item", async ({
+  page,
+}) => {
+  await page.goto("/?test_features=1&sideBlocks=1");
+  const today = page.locator('[data-journal-document="today"]');
+  await expect(today.locator("[data-block-content]").first()).toBeVisible();
+  const noteIds = await page.evaluate(() => {
+    const demo = (window as SideBlockDemoWindow).__rivtoDemo;
+    const editor = demo.editor;
+    const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
+    const anchorId = editor.blocks.getChildIds(pageRootId)[0]!;
+    return (["flow", "reserve"] as const).map(
+      (spacing) =>
+        demo.createEditableSideBlock(editor, {
+          anchorId,
+          type: "note",
+          spacing,
+          placement: "right",
+          container: {
+            type: "demo.side-note-container",
+            children: [{ type: "paragraph", content: spacing }],
+          },
+        }).id,
+    );
+  });
+  const first = today.locator(`[data-side-block-id="${noteIds[0]}"]`);
+  const second = today.locator(`[data-side-block-id="${noteIds[1]}"]`);
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await expect
+    .poll(async () => {
+      const left = await first.boundingBox();
+      const right = await second.boundingBox();
+      return left && right ? right.y - (left.y + left.height) : -Infinity;
+    })
+    .toBeGreaterThanOrEqual(0);
+  const following = today.locator("[data-block-content]").nth(1);
+  await expect
+    .poll(async () => {
+      const item = await second.boundingBox();
+      const next = await following.boundingBox();
+      return item && next ? next.y - (item.y + item.height) : -Infinity;
+    })
+    .toBeGreaterThanOrEqual(-1);
+});
+
+test("keeps side content attached when its anchor moves", async ({ page }) => {
+  await page.goto("/?test_features=1&sideBlocks=1");
+  const today = page.locator('[data-journal-document="today"]');
+  await expect(today.locator("[data-block-content]").first()).toBeVisible();
+  const ids = await page.evaluate(() => {
+    const demo = (window as SideBlockDemoWindow).__rivtoDemo;
+    const editor = demo.editor;
+    const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
+    const [anchor, next] = editor.blocks.getChildIds(pageRootId);
+    const note = demo.createEditableSideBlock(editor, {
+      anchorId: anchor!,
+      type: "note",
+      spacing: "reserve",
+      placement: "right",
+      container: {
+        type: "demo.side-note-container",
+        children: [{ type: "paragraph", content: "Move with anchor" }],
+      },
+    });
+    return { anchor: anchor!, next: next!, noteId: note.id };
+  });
+  const anchor = today.locator(`[data-block-id="${ids.anchor}"]`).first();
+  const note = today.locator(`[data-side-block-id="${ids.noteId}"]`);
+  await expect(note).toBeVisible();
+  await expectAligned(anchor, note);
+  const previousTop = (await anchor.boundingBox())!.y;
+  await page.evaluate(({ anchor, next }) => {
+    const editor = (window as SideBlockDemoWindow).__rivtoDemo.editor;
+    editor.blocks.moveBlocks([anchor], next, "after");
+  }, ids);
+  await expect.poll(async () => (await anchor.boundingBox())?.y).not.toBe(previousTop);
+  await expectAligned(anchor, note);
+  await expect
+    .poll(async () => {
+      const endpoint = await note
+        .locator("[data-side-block-connector] path")
+        .evaluate((path: SVGPathElement) => {
+          const point = path.getPointAtLength(path.getTotalLength());
+          const matrix = path.getScreenCTM()!;
+          return {
+            x: point.x * matrix.a + point.y * matrix.c + matrix.e,
+            y: point.x * matrix.b + point.y * matrix.d + matrix.f,
+          };
+        });
+      const row = await anchor.locator(":scope > .rivto-block-row").boundingBox();
+      return row
+        ? Math.hypot(endpoint.x - row.x - row.width, endpoint.y - row.y - row.height / 2)
+        : Infinity;
+    })
+    .toBeLessThan(2);
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await expectAligned(anchor, note);
+});
+
+test("places side blocks attached to different anchors without overlap", async ({ page }) => {
+  await page.goto("/?test_features=1&sideBlocks=1");
+  const today = page.locator('[data-journal-document="today"]');
+  await expect(today.locator("[data-block-content]").first()).toBeVisible();
+  const noteIds = await page.evaluate(() => {
+    const demo = (window as SideBlockDemoWindow).__rivtoDemo;
+    const editor = demo.editor;
+    const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
+    return editor.blocks
+      .getChildIds(pageRootId)
+      .slice(0, 2)
+      .map(
+        (anchorId, index) =>
+          demo.createEditableSideBlock(editor, {
+            anchorId,
+            type: "note",
+            spacing: "reserve",
+            placement: "right",
+            container: {
+              type: "demo.side-note-container",
+              children: [{ type: "paragraph", content: `distinct-${index}` }],
+            },
+          }).id,
+      );
+  });
+  const first = today.locator(`[data-side-block-id="${noteIds[0]}"]`);
+  const second = today.locator(`[data-side-block-id="${noteIds[1]}"]`);
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await expect
+    .poll(async () => {
+      const before = await first.boundingBox();
+      const after = await second.boundingBox();
+      return before && after ? after.y - before.y - before.height : -Infinity;
+    })
+    .toBeGreaterThanOrEqual(0);
+});
+
+test("hides side content while a virtualized anchor is unmounted and restores it on return", async ({
+  page,
+}) => {
+  await page.goto("/?test_features=1&sideBlocks=1");
+  const today = page.locator('[data-journal-document="today"]');
+  await expect(today.locator("[data-block-content]").first()).toBeVisible();
+  const fixture = await page.evaluate(() => {
+    const demo = (window as SideBlockDemoWindow).__rivtoDemo;
+    const editor = demo.editor;
+    const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
+    const pageRows = editor.blocks.getChildIds(pageRootId);
+    const anchorId = pageRows[0]!;
+    let noteId = "";
+    editor.history.batchUpdates(() => {
+      let previous = pageRows.at(-1)!;
+      for (let index = 0; index < 120; index += 1) {
+        previous = editor.blocks.insertBlock(
+          { type: "paragraph", content: `Virtual row ${index}` },
+          editor.blocks.getInsertionDestinationAfter(previous),
+        ).id;
+      }
+      noteId = demo.createEditableSideBlock(editor, {
+        anchorId,
+        type: "note",
+        spacing: "reserve",
+        placement: "right",
+        container: {
+          type: "demo.side-note-container",
+          children: [{ type: "paragraph", content: "virtual side note" }],
+        },
+      }).id;
+    });
+    return { anchorId, noteId };
+  });
+  await page.getByRole("checkbox", { name: "Virtualize page" }).check();
+  const anchor = today.locator(`[data-block-id="${fixture.anchorId}"]`);
+  const side = today.locator(`[data-side-block-id="${fixture.noteId}"]`);
+  await anchor.scrollIntoViewIfNeeded();
+  await expect(side).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(anchor).toHaveCount(0);
+  await expect(side).toBeHidden();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(anchor).toHaveCount(1);
+  await expect(side).toBeVisible();
+});

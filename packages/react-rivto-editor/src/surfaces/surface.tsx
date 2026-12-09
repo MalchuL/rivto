@@ -5,6 +5,12 @@ import { useReactPanel } from "../hooks/editor/use-react-panel";
 /** Presentation kind supplied by an explicit surface, never stored on an editor. */
 export const SurfaceContext = createContext<EditorMode>("block");
 
+/** Surface kind and existing panel content to compose with registered extensions. */
+type SurfaceBoundaryProps = {
+  readonly type: EditorMode;
+  readonly children: ReactNode;
+};
+
 /**
  * Composes shared extensions around one explicitly selected surface.
  *
@@ -17,13 +23,7 @@ export const SurfaceContext = createContext<EditorMode>("block");
  * @returns Surface context, registered wrappers, and local extension UI.
  * @throws If rendered outside a panel.
  */
-export function SurfaceBoundary({
-  type,
-  children,
-}: {
-  readonly type: EditorMode;
-  readonly children: ReactNode;
-}) {
+export function SurfaceBoundary({ type, children }: SurfaceBoundaryProps) {
   const { extensions, surfaces } = useReactPanel().editor;
   const subscribe = useCallback(
     (listener: () => void) => extensions.subscribe(listener),

@@ -9,21 +9,18 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { EditorSide, EditorSideRendererProps } from "./types";
+import type {
+  EditorSide,
+  EditorSideRendererProps,
+  EditorSideLayoutOptions,
+  EditorSideConnectorMode,
+} from "./types";
 import type { EditorSideRegistry } from "./registry";
-import {
-  assertEditorSideLayoutOptions,
-  getEditorSideOffset,
-  type EditorSideLayoutOptions,
-  type EditorSideConnectorMode,
-} from "./layout/geometry";
-import { EditorSideWidthHandle } from "./resize/editor-side-width";
+import { assertEditorSideLayoutOptions, getEditorSideOffset } from "./layout/editor-side-offset";
+import { EditorSideWidthHandle } from "./resize/editor-side-width-handle";
 import { assertEditorSideWidth } from "./resize/editor-side-width-value";
-import {
-  useEditorSideLayout,
-  type EditorSideLayout,
-  type EditorSidePosition,
-} from "./layout/use-editor-side-layout";
+import { useEditorSideLayout } from "./layout/use-editor-side-layout";
+import type { EditorSideLayout, EditorSidePosition } from "./layout/types";
 
 /** Host override for the connector mode inside the current React subtree. */
 export const EditorSideConnectorModeContext = createContext<EditorSideConnectorMode | undefined>(
@@ -193,10 +190,7 @@ function useRegisteredSides(sides: readonly EditorSide[], registry: EditorSidesP
 }
 
 /** Inputs for one positioned lightweight side component. */
-interface EditorSideItemProps extends Pick<
-  EditorSidesProps,
-  "onUpdateData" | "onUpdateWidth" | "onRemove"
-> {
+type EditorSideItemProps = Pick<EditorSidesProps, "onUpdateData" | "onUpdateWidth" | "onRemove"> & {
   /** Current detached record. */
   readonly side: EditorSide;
   /** Measured position, absent when the anchor is not mounted. */
@@ -207,7 +201,7 @@ interface EditorSideItemProps extends Pick<
   readonly defaultWidth?: number;
   /** Host-supplied distance from the editor edge for this item's side. */
   readonly offset?: number;
-}
+};
 
 /**
  * Places one renderer outside the document surface and binds its mutations.
@@ -282,10 +276,7 @@ function getEditorSideStyle({
   position,
   defaultWidth,
   offset,
-}: Pick<
-  EditorSideItemProps,
-  "side" | "position" | "defaultWidth" | "offset"
->): EditorSideItemStyle {
+}: EditorSideItemProps): EditorSideItemStyle {
   const preferredWidth = side.width ?? defaultWidth;
   return {
     top: position?.top ?? 0,

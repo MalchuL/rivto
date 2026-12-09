@@ -1,4 +1,4 @@
-import { assertEditorSideLayoutOptions, getEditorSideOffset } from "../geometry";
+import { assertEditorSideLayoutOptions, getEditorSideOffset } from "../editor-side-offset";
 
 test.each([
   ["left", Number.NaN],

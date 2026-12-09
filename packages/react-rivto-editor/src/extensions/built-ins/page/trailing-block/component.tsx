@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { PAGE_END_SLOT_SELECTOR } from "../../../../constants";
 import { useEditorRoot } from "../../../../hooks";
 import { findPanelElements } from "../../../../panels/panel-dom";
-import { PageAddBlockButton } from "../../../../surfaces/page/page-add-block-button";
+import { PageAddBlockButton } from "../../../../components/page-add-block-button";
 import type { TrailingBlockProps } from "./types";
 
 export type { TrailingBlockProps } from "./types";

@@ -1,0 +1,7 @@
+.block-context-menu {
+  min-width: 248px;
+  z-index: 1000;
+}
+.block-context-menu-item {
+  min-height: 32px;
+}

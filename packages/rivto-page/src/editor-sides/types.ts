@@ -1,5 +1,4 @@
 import type { ComponentType } from "react";
-import type { EditorSideColumnOptions } from "./layout/geometry";
 
 /** How a editor side affects the vertical position of following content. */
 export type EditorSideSpacing = "reserve" | "flow";
@@ -65,3 +64,25 @@ export interface EditorSideRegistration {
     readonly layers?: readonly string[];
   };
 }
+/** Connector presentation shared by every non-full-width side item. */
+export type EditorSideConnectorMode = "all" | "none" | "first" | "center";
+
+/** Layout policies for one independent editor side column. */
+export interface EditorSideColumnOptions {
+  /** Alignment of an isolated item to its anchor row. */
+  readonly alignment?: "center" | "top";
+  /** Signed CSS pixel distance from the editor edge to the nearest editor side edge. */
+  readonly offset?: number;
+  /** Direction in which overlapping items are displaced. */
+  readonly overlap?: "down" | "uniform";
+}
+
+/** Optional policies for editor side columns and individual renderer types. */
+export type EditorSideLayoutOptions = {
+  /** Connector layout for side items; defaults to the first mounted card. */
+  readonly connectors?: EditorSideConnectorMode;
+  /** Policies for left-side items. */
+  readonly left?: EditorSideColumnOptions;
+  /** Policies for right-side items. */
+  readonly right?: EditorSideColumnOptions;
+};

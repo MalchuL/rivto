@@ -35,6 +35,7 @@
 @import "../blocks/markdown/markdown.css" layer(components);
 
 @import "../components/block-handle/block-handle.css" layer(components);
+@import "../components/block-context-menu/block-context-menu.css" layer(components);
 
 @import "../extensions/image/files.css" layer(components);
 
@@ -42,7 +43,7 @@
 @import "../extensions/block-drag/block-drag.css" layer(components);
 @import "../extensions/bullet-threading/bullet-threading.css" layer(components);
 @import "../extensions/nesting-lines/nesting-lines.css" layer(components);
-@import "../extensions/side-blocks/side-blocks.css" layer(components);
+@import "../extensions/side-blocks/view/side-blocks.css" layer(components);
 @import "../extensions/embedding/embedding.css" layer(components);
 
 /* Edgeless canvas and visual objects. */

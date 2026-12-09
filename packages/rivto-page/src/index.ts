@@ -202,11 +202,8 @@ export {
   type BlockEditorEndProps,
 } from "./presentation/components/block-editor/block-editor-end";
 
-export {
-  EditorSides,
-  EditorSideConnectorModeContext,
-  type EditorSidesProps,
-} from "./editor-sides/editor-sides";
+export { EditorSides, EditorSideConnectorModeContext } from "./editor-sides/editor-sides";
+export type { EditorSidesProps } from "./editor-sides/editor-sides";
 export { EditorSideRegistry } from "./editor-sides/registry";
 export type {
   EditorSide,
@@ -214,13 +211,11 @@ export type {
   EditorSideSpacing,
   EditorSideRendererProps,
   EditorSideRegistration,
+  EditorSideLayoutOptions,
+  EditorSideColumnOptions,
+  EditorSideConnectorMode,
 } from "./editor-sides/types";
-export {
-  assertEditorSideLayoutOptions,
-  type EditorSideLayoutOptions,
-  type EditorSideColumnOptions,
-  type EditorSideConnectorMode,
-} from "./editor-sides/layout/geometry";
+export { assertEditorSideLayoutOptions } from "./editor-sides/layout/editor-side-offset";
 export {
   assertEditorSideWidth,
   isEditorSideWidth,

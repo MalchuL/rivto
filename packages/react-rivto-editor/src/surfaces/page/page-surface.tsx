@@ -36,17 +36,17 @@ export function PageSurface() {
 }
 
 /** Native root attributes used by the document and embedded Page presentations. */
-interface PageSurfaceContentProps extends Pick<
+type PageSurfaceContentProps = Pick<
   HTMLAttributes<HTMLDivElement>,
   "className" | "role" | "aria-label"
-> {
+> & {
   /** Marks the document Page for cross-journal caret navigation. */
   readonly "data-rivto-page-editor-root"?: true;
   /** Whether registered Page extensions receive the trailing-control slot. */
   readonly pageEndSlot?: true;
   /** Host controls rendered inside the registered drop surface while the root list is empty. */
   readonly emptyContent?: ReactNode;
-}
+};
 
 /**
  * Attaches the panel-owned Page controller and its ending slot to one DOM root.

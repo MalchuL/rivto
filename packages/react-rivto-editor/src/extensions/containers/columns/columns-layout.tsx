@@ -15,12 +15,12 @@ import { useBlockNode } from "../../../hooks/blocks/use-block";
 const MIN_COLUMN_CONTENT_WIDTH = 112;
 
 /** Current child-host ref and its matching placement axis. */
-interface ColumnsAxisState {
+type ColumnsAxisState = {
   /** Registers the child host whose width determines lane layout. */
   readonly ref: RefCallback<HTMLDivElement>;
   /** Axis used by both the layout and Page's drop regions. */
   readonly axis: "vertical" | "horizontal";
-}
+};
 
 /**
  * Observes available lane width and keeps the drop axis aligned with lane flow.
