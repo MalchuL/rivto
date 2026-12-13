@@ -47,12 +47,11 @@ const POMODORO_HTML = `<style>
     justify-items: center;
     gap: 12px;
     padding: 22px 18px 18px;
-    border-radius: 22px;
+    border: 1px solid var(--rivto-block-border-color, #c5c8d5);
     background:
       radial-gradient(120% 90% at 50% 0%, #ffd9cf 0%, transparent 58%),
       linear-gradient(180deg, #fff8f5, #ffe8e0);
     color: #4a1d16;
-    box-shadow: inset 0 0 0 1px rgba(122, 46, 28, 0.14);
   }
   .face {
     --progress: 360deg;
@@ -213,11 +212,10 @@ const GOAL_HTML = `<style>
     display: grid;
     gap: 12px;
     padding: 18px;
-    border-radius: 22px;
+    border: 1px solid var(--rivto-block-border-color, #c5c8d5);
     background: linear-gradient(180deg, #f3fbf4, #e5f6ea);
-    box-shadow: inset 0 0 0 1px rgba(22, 80, 48, 0.12);
   }
-  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-inline-end: 40px; }
   h2 { margin: 0; font-size: 18px; letter-spacing: -0.03em; }
   strong { font-variant-numeric: tabular-nums; font-size: 28px; letter-spacing: -0.04em; }
   .track { height: 14px; border-radius: 999px; background: #d5eadc; overflow: hidden; }
@@ -276,13 +274,12 @@ const QUOTE_HTML = `<style>
   blockquote {
     margin: 0;
     padding: 22px 22px 18px;
-    border-radius: 22px;
+    border: 1px solid var(--rivto-block-border-color, #c5c8d5);
     background:
       linear-gradient(180deg, rgba(255,255,255,0.55), transparent 40%),
       #f6efe4;
-    box-shadow: inset 0 0 0 1px rgba(90, 62, 28, 0.12);
   }
-  p { margin: 0; font-size: 26px; line-height: 1.35; letter-spacing: -0.03em; }
+  p { margin: 0; font-size: 26px; line-height: 35px; letter-spacing: -0.03em; }
   p::before { content: "“"; color: #b5793b; font-size: 42px; line-height: 0; margin-right: 4px; }
   footer { margin-top: 14px; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: #7a6248; }
 </style>
@@ -306,9 +303,8 @@ const QUOTE_HTML = `<style>
 const MOOD_HTML = `<style>
   body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; color: #24183d; }
   .card {
-    display: grid; gap: 12px; padding: 18px; border-radius: 22px;
+    display: grid; gap: 12px; padding: 18px; border: 1px solid var(--rivto-block-border-color, #c5c8d5);
     background: linear-gradient(180deg, #f7f3ff, #ece4fb);
-    box-shadow: inset 0 0 0 1px rgba(70, 48, 120, 0.12);
   }
   .moods { display: flex; flex-wrap: wrap; gap: 8px; }
   button {

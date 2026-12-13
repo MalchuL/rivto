@@ -71,6 +71,12 @@ for (const repeat of [0, 200]) {
     const bounds = (await card.boundingBox())!;
     await page.mouse.click(bounds.x + bounds.width - 4, bounds.y + 4);
     await expect(card).toHaveAttribute("data-block-selected", "true");
+    await expect(card).toHaveCSS("border-color", "rgb(168, 155, 229)");
+    await expect(card).toHaveCSS("border-radius", "12px");
+    const controls = canvas.locator("[data-edgeless-controls-for]");
+    await expect(controls.locator("[data-edgeless-resize-handle=e]")).toBeVisible();
+    const edges = ".moveable-line.moveable-direction:not(.moveable-edge)";
+    await expect(controls.locator(edges).first()).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
     const shape = canvas.locator(`[data-edgeless-object-id="${id}"]`);
     await shape.click({ modifiers: ["Control"] });
     await expect(shape).toHaveAttribute("data-selected", "true");
@@ -78,5 +84,13 @@ for (const repeat of [0, 200]) {
     const frames = canvas.locator(".moveable-control-box .moveable-control-box");
     await expect(frames).toHaveCount(2);
     await expect(frames.locator(":scope > .moveable-line")).toHaveCount(8);
+    await expect(frames.first().locator(edges).first()).toHaveCSS(
+      "border-top-color",
+      "rgba(0, 0, 0, 0)",
+    );
+    await expect(frames.last().locator(edges).first()).toHaveCSS(
+      "border-top-color",
+      "rgb(80, 56, 179)",
+    );
   });
 }

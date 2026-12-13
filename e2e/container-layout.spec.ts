@@ -1,42 +1,8 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { DocumentEditorAPI, EditorBlockInput } from "@chulane/rivto";
+import { selectionPixel } from "./fixtures/selection-pixel";
 
 type ContainerType = "bento" | "kanban" | "columns" | "todo-storage" | "table";
-
-/**
- * Reads a rendered screenshot pixel in an opaque or blank part of a child surface.
- *
- * Browser canvas decodes the screenshot so the assertion covers actual composited
- * paint, including opaque container backgrounds, rather than only shell CSS values.
- *
- * @param page - Test-owned browser page used to decode the image.
- * @param board - Selected parent whose screenshot contains the sampled child.
- * @param sample - Child surface with empty space near its right edge.
- * @returns RGBA bytes for the visible pixel eight pixels below that surface's top.
- */
-async function selectionPixel(page: Page, board: Locator, sample: Locator): Promise<number[]> {
-  const outer = (await board.boundingBox())!;
-  const inner = (await sample.boundingBox())!;
-  const png = await board.screenshot({ animations: "disabled" });
-  return page.evaluate(
-    async ({ source, x, y }) => {
-      const image = new Image();
-      image.src = source;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext("2d")!;
-      context.drawImage(image, 0, 0);
-      return Array.from(context.getImageData(x, y, 1, 1).data);
-    },
-    {
-      source: `data:image/png;base64,${png.toString("base64")}`,
-      x: Math.round(inner.x + inner.width - 20 - outer.x),
-      y: Math.round(inner.y + 8 - outer.y),
-    },
-  );
-}
 
 /**
  * Loads one native container hierarchy into the main demo and activates its surface.
@@ -114,6 +80,27 @@ async function loadContainer(
   await page.locator(`[data-editor-mode="${mode}"]`).click();
 }
 
+test("the table scrollport shows the full outline of its first row and cell", async ({ page }) => {
+  await loadContainer(page, "table", "block");
+  const table = page.locator('[data-block-id="layout-board"]');
+  for (const type of ["table-row", "table-cell"]) {
+    const block = table.locator(`[data-block-type="${type}"]`);
+    await block.evaluate((element) => {
+      const { editor } = (window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } })
+        .__rivtoDemo;
+      const id = element.getAttribute("data-block-id")!;
+      editor.selection.set({
+        type: "selection",
+        blocks: [{ id, start: 0, end: -1 }],
+        anchorBlockId: id,
+        focusBlockId: id,
+      });
+    });
+    await expect(block).toHaveAttribute("data-block-selected", "true");
+    expect(await selectionPixel(page, table, block, "outline")).toEqual([168, 155, 229, 255]);
+  }
+});
+
 test("container opacity edits apply to a chosen color", async ({ page }) => {
   await loadContainer(page, "bento", "block");
   await page.evaluate(() => {
@@ -151,6 +138,42 @@ test("container opacity edits apply to a chosen color", async ({ page }) => {
 });
 
 for (const type of ["bento", "kanban", "columns", "todo-storage", "table"] as const) {
+  test(`${type} keeps its block corners through selection and theme changes`, async ({ page }) => {
+    await loadContainer(page, type, "block");
+    const board = page.locator('[data-block-id="layout-board"]');
+    const colored = board.locator('[data-block-id="layout-card-two"]');
+    const surfaces = board.locator(
+      ".rivto-block, .rivto-todo-item, :scope > .rivto-block-children",
+    );
+    await expect(board).toHaveCSS("border-radius", "12px");
+    await expect(colored).toHaveCSS("border-radius", "12px");
+    await board.evaluate((element) => element.style.setProperty("--rivto-block-radius", "18px"));
+    await colored.locator("[data-block-content]").click({ modifiers: ["Control"] });
+    await expect(colored).toHaveCSS("outline-color", "rgb(168, 155, 229)");
+    await expect(colored).toHaveCSS("outline-width", "1px");
+    const corners = await surfaces.evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return [style.borderBottomRightRadius, style.getPropertyValue("corner-shape")];
+      }),
+    );
+    const smooth = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(1.5)"));
+    for (const corner of corners) {
+      expect(corner).toEqual(["18px", smooth ? "superellipse(1.5)" : ""]);
+    }
+    if (type === "todo-storage") {
+      const header = board.locator(".rivto-todo-storage-header");
+      await expect(header).toHaveCSS("border-radius", "18px 18px 0px 0px");
+      await expect(board.locator(".rivto-todo-storage-children")).toHaveCSS(
+        "border-radius",
+        "0px 0px 18px 18px",
+      );
+    }
+    await colored.locator("[data-block-content]").click();
+    await expect(colored).toHaveCSS("outline-style", "none");
+    await expect(colored).toHaveCSS("border-radius", "18px");
+  });
+
   for (const mode of ["block", "edgeless"] as const) {
     test(`${type} renders its own background in ${mode}`, async ({ page }) => {
       await loadContainer(page, type, mode);
@@ -180,14 +203,10 @@ for (const type of ["bento", "kanban", "columns", "todo-storage", "table"] as co
           await expect(task).not.toHaveCSS("background-color", tint);
           await expect(task.locator(".rivto-todo-name")).toHaveCSS("color", "rgb(238, 238, 255)");
         } else {
-          const childSurface =
-            type === "bento"
-              ? ".rivto-bento-tile > .rivto-block-drop-wrapper-content"
-              : ".rivto-kanban-card";
-          await expect(board.locator(childSurface).first()).toHaveCSS(
-            "background-color",
-            "rgb(22, 23, 34)",
-          );
+          const card = board.locator('[data-block-id="layout-card-one"]');
+          await expect(card).toHaveCSS("background-color", "rgb(22, 23, 34)");
+          await expect(card).not.toHaveCSS("box-shadow", "none");
+          await expect(card.locator("..")).toHaveCSS("box-shadow", "none");
         }
       }
       const original = await surface.evaluate(
@@ -287,6 +306,11 @@ for (const type of ["bento", "kanban", "columns", "todo-storage"] as const) {
       await expect(child).toHaveAttribute("data-block-selected", "true");
       await expect(child).toHaveCSS("outline-style", "none");
       await page.mouse.move(0, 0);
+      if (mode === "edgeless") {
+        expect(
+          await selectionPixel(page, page.locator(".edgeless-card"), board, "outline"),
+        ).toEqual([168, 155, 229, 255]);
+      }
       const sample =
         type === "kanban"
           ? board.locator(".rivto-kanban-add-card").first()

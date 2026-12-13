@@ -7,6 +7,19 @@ import type {
 import type { ReactPanelApi } from "../../panels/types";
 import type { EdgelessTransformController } from "./edgeless-transform";
 
+/** Operations borrowed by the canvas adapter while the panel owns gesture setup and cleanup. */
+export type EdgelessControlTransforms = Pick<
+  EdgelessTransformController,
+  | "getMoveTargetIds"
+  | "getMoveTargets"
+  | "registerControls"
+  | "isMoving"
+  | "beginControls"
+  | "previewMove"
+  | "previewControls"
+  | "finishControls"
+>;
+
 /** Binds document-specific transformation policies to generic canvas controls. */
 export class EdgelessControlsAdapter implements CanvasControlsAdapter {
   /**
@@ -20,7 +33,7 @@ export class EdgelessControlsAdapter implements CanvasControlsAdapter {
    * @param groupRotation - Persisted group angle, absent for ordinary selections.
    */
   constructor(
-    private readonly controller: EdgelessTransformController,
+    private readonly controller: EdgelessControlTransforms,
     private readonly panel: ReactPanelApi,
     private readonly root: HTMLElement | null | undefined,
     private readonly plane: HTMLElement | null | undefined,
@@ -134,5 +147,20 @@ export class EdgelessControlsAdapter implements CanvasControlsAdapter {
     if (rotate) {
       rotate.dataset.edgelessRotationHandle = "true";
     }
+  }
+
+  /**
+   * Lets selected cards paint their own rounded frame while keeping the library's
+   * resize handles, draggable edges and shared group bounds.
+   *
+   * @param box - Control box reused as transform targets change.
+   * @param target - Current geometry host, including unselected members of a group.
+   * @returns Only an individually selected card suppresses the straight frame lines.
+   */
+  decorateTargetControls(box: HTMLElement, target: HTMLElement | SVGElement) {
+    box.toggleAttribute(
+      "data-edgeless-card-controls",
+      target.matches("[data-edgeless-root][data-block-selected]"),
+    );
   }
 }

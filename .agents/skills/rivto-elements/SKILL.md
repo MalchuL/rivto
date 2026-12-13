@@ -59,6 +59,13 @@ selection markers, slots and transform controls. Use its `reactPanel`, `operatio
 maintain a second canvas selection/tool store. For common double-click label
 editing, opt into `behavior.editableLabel` and use the supplied editing state.
 
+On the canvas, block cards follow the [shared block corners](../rivto-blocks/SKILL.md#keep-the-same-corners-through-selection)
+and use the same 1px selection color. A borderless card with a selected root
+shows the root's outline once. `EdgelessControlsAdapter.decorateTargetControls`
+marks individual card frames so their straight Moveable lines stay transparent.
+Keep the drag edges, resize handles, individual shape frames and shared group
+bounds available. Verify single and mixed selections after switching targets.
+
 Keep type-specific code with the registration or renderer. Do not introduce a
 `switch (element.type)`, built-in whitelist, or private built-in-only context in
 shared hosts, property shells or creation operations to support a new type.

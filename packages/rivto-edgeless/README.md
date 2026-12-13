@@ -76,6 +76,11 @@ group expansion, connector previews, document selection and atomic history while
 reusing the generic controls. The adapter maps host DOM identities and policies;
 the package never checks application element types or editor selectors.
 
+Use `decorateControls` for the overall control box and `decorateTargetControls`
+for each concrete target's frame. For a single target these can be the same box.
+Refresh target-specific markers on each call because the library can reuse boxes.
+Offscreen measurement hosts can take the place of a rendered target.
+
 `pin(ids)` returns an idempotent release function. Use it for DOM focus and active
 transforms, not for every selected object. Querying geometry or selecting many
 objects does not require mounting their content. Transform controls may create empty, hidden measurement

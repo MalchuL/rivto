@@ -1,10 +1,18 @@
 /* Host block surfaces use the same palette and selection fill as editor cards. */
+.rivto-block-row:has(
+  > .rivto-block-content > :is(.demo-callout, .demo-bookmark, .demo-toc, .demo-math)
+) {
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+
 .demo-callout,
 .demo-bookmark,
 .demo-toc,
 .demo-math {
   color: var(--rivto-foreground);
-  border-radius: var(--rivto-radius);
+  border-radius: inherit;
+  corner-shape: inherit;
 }
 
 .demo-callout {

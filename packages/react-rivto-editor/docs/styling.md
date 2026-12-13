@@ -48,10 +48,19 @@ Because everything the package
 emits is layered, unlayered host CSS loaded after the bundle still wins over
 every rule and can retheme any token.
 
-## Whole-block selection backgrounds
+## Whole-block selection backgrounds and borders
 
 Page owns the selected block marker and the outline around its complete subtree.
-The host supplies `--rivto-block-selection-background` (`#e5dfff` by default).
+The 1px solid outline uses `--rivto-block-selection-outline` (`#a89be5`) and follows
+the shell's corners. The block's own `style.border.radius` takes precedence over
+`--rivto-block-radius`, which falls back to `--rivto-radius` (0.75rem, normally 12px).
+The shell uses `--rivto-block-corner-shape` (`superellipse(1.5)`) with standard rounded corners in
+browsers without support. Content and container child hosts inherit both properties.
+Use `border-radius: inherit` and `corner-shape: inherit` on the row and renderer
+that paint the same surface. Keep ordinary text rows and outline lists rectangular
+for pointer hits. Keep placement wrappers free of duplicate borders and shadows.
+
+The host supplies `--rivto-block-selection-background` (`#ded9f7` by default).
 While selected, Page exposes that value as the inherited
 `--rivto-block-selection-fill`. Layout surfaces with opaque backgrounds consume
 this value before their ordinary background, for example:

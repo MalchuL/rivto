@@ -314,6 +314,14 @@ Nested selected markers must not add separate outlines. Preserve the host's exis
 selection color and outline; do not change radii or replace the palette to hide a
 geometry defect.
 
+Follow the [shared block corners](../rivto-blocks/SKILL.md#keep-the-same-corners-through-selection)
+in every layout. Paint tile and card frames on the existing child block so an
+authored radius also changes the frame. Placement wrappers own spacing. Suppress
+the normal frame during direct selection without changing its layout dimensions.
+For split surfaces such as TODO storage, inherit both outer corners from the shell,
+square only the internal seam and restore all four corners on collapse. The inside
+drop frame follows the receiving shell unless the host sets `--rivto-drop-indicator-radius`.
+
 Opaque layout/card backgrounds consume Page's inherited selection fill before
 their ordinary background:
 
@@ -323,8 +331,9 @@ their ordinary background:
 }
 ```
 
-Page sets this fill from `--rivto-block-selection-background` (`#e5dfff` in the
-React host). Layouts read it; they do not assign it independently to descendants.
+Page sets this fill from `--rivto-block-selection-background` (`#ded9f7` in the
+React host). The 1px solid outline uses `--rivto-block-selection-outline` (`#a89be5`).
+Layouts read the fill and leave its propagation to Page.
 Account for priority-colored cards as well as plain surfaces. Removing selection
 must restore each surface's original background. Do not use `mix-blend-mode`,
 opacity or a tint overlay over text: retaining the token alone does not preserve
