@@ -72,7 +72,7 @@ const ADMONITION_ACCENT: Record<AdmonitionTone, string> = {
   warning: "var(--rivto-destructive)",
 };
 
-const ADMONITION_CLASS = `demo-callout ${BLOCK_FRAME_CLASS} flex items-center gap-2 rounded-lg py-2 pr-2 pl-3`;
+const ADMONITION_CLASS = `demo-callout ${BLOCK_FRAME_CLASS} flex items-center gap-2 py-2 pr-2 pl-3`;
 const ADMONITION_SURFACE_CLASS: Record<AdmonitionTone, string> = {
   note: "bg-muted/70",
   tip: "bg-accent/60",
@@ -91,7 +91,7 @@ const ADMONITION_KEYWORDS: Record<AdmonitionTone, readonly string[]> = {
   tip: ["tip", "hint"],
   warning: ["warning", "caution", "alert"],
 };
-const BOOKMARK_CLASS = `demo-bookmark ${BLOCK_FRAME_CLASS} flex flex-col gap-1 rounded-lg border border-solid border-border bg-card px-3 py-2.5 shadow-xs`;
+const BOOKMARK_CLASS = `demo-bookmark ${BLOCK_FRAME_CLASS} flex flex-col gap-1 border border-solid border-border bg-card px-3 py-2.5 shadow-xs`;
 const BOOKMARK_TITLE_CLASS =
   "demo-bookmark-title min-w-0 text-sm font-semibold leading-snug text-foreground";
 const BOOKMARK_DESCRIPTION_CLASS =
@@ -104,7 +104,7 @@ const BOOKMARK_LINK_CLASS =
 const BOOKMARK_HOST_CLASS = "truncate";
 const MESSAGE_CLASS = "m-0 text-sm text-destructive";
 const QUIET_CLASS = "m-0 text-sm text-muted-foreground";
-const TOC_CLASS = `demo-toc ${BLOCK_FRAME_CLASS} min-h-(--rivto-default-block-height) rounded-r-md bg-muted/40 py-1 pr-1 pl-3`;
+const TOC_CLASS = `demo-toc ${BLOCK_FRAME_CLASS} min-h-(--rivto-default-block-height) bg-muted/40 py-1 pr-1 pl-3`;
 const TOC_LIST_CLASS = "demo-toc-list m-0 list-none p-0";
 const TOC_ENTRY_CLASS = "demo-toc-entry";
 const TOC_BUTTON_CLASS =

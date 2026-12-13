@@ -1,10 +1,16 @@
+.rivto-block-row:has(> .rivto-block-content > .rivto-container-summary:not(:empty)) {
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+
 .rivto-container-summary:not(:empty) {
   display: flex;
   align-items: center;
   width: fit-content;
   gap: 10px;
   padding: 4px 8px 4px 12px;
-  border-radius: 12px;
+  border-radius: inherit;
+  corner-shape: inherit;
   color: var(--rivto-foreground);
   background: var(--rivto-block-selection-fill, var(--rivto-secondary));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rivto-border) 65%, transparent);

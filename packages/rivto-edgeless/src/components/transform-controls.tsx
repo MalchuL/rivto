@@ -175,7 +175,7 @@ function useTransformControls({ canvas, plane, adapter }: CanvasTransformControl
  */
 function useControlSnapping(
   canvas: CanvasApi,
-  adapter: CanvasControlsAdapter,
+  adapter: Pick<CanvasControlsAdapter, "getTargetIds">,
   plane: HTMLElement,
   moveable: RefObject<Moveable | null>,
   groupAngle: number,
@@ -260,7 +260,8 @@ function useControlModifiers() {
 }
 
 /**
- * Marks library controls for host interaction and installs accessible keyboard transforms.
+ * Marks library controls and individual target frames for host interaction
+ * and installs accessible keyboard transforms.
  *
  * @param moveable - Mounted library controller.
  * @param targets - Target identities that invalidate the library-owned DOM.
@@ -274,7 +275,7 @@ function useControlAccessibility(
   targets: HTMLElement[],
   id: string | undefined,
   capabilities: ReturnType<typeof getControlCapabilities>,
-  adapter: CanvasControlsAdapter,
+  adapter: Pick<CanvasControlsAdapter, "decorateControls" | "decorateTargetControls">,
 ) {
   const { edgeDraggable, resizable, rotatable } = capabilities;
   useLayoutEffect(() => {
@@ -287,25 +288,19 @@ function useControlAccessibility(
     box.style.pointerEvents = id && !(edgeDraggable || resizable || rotatable) ? "none" : "";
     if (id) {
       box.setAttribute("data-canvas-controls-for", id);
-    }
-    if (!id) {
+    } else {
       box.removeAttribute("data-canvas-controls-for");
     }
-    box.querySelectorAll<HTMLElement>(".moveable-control[data-direction]").forEach((handle) => {
-      const direction = handle.dataset.direction!;
-      handle.setAttribute("data-canvas-resize-handle", direction);
-      handle.setAttribute("aria-label", `Resize ${direction}`);
-      handle.setAttribute("role", "button");
-      handle.tabIndex = 0;
-    });
-    const rotate = box.querySelector<HTMLElement>(".moveable-rotation-control");
-    rotate?.setAttribute("data-canvas-rotation-handle", "true");
-    rotate?.setAttribute("aria-label", "Rotate element");
-    rotate?.setAttribute("role", "button");
-    if (rotate) {
-      rotate.tabIndex = 0;
-    }
+    markControlHandles(box);
     adapter.decorateControls?.(box, id);
+    if (moveable.current && adapter.decorateTargetControls) {
+      for (const frame of moveable.current.getMoveables()) {
+        const [target] = frame.getTargets();
+        if (target) {
+          adapter.decorateTargetControls(frame.getControlBoxElement(), target);
+        }
+      }
+    }
     const resizeWithKeyboard = createControlKeyboardHandler(moveable);
     box.addEventListener("keydown", resizeWithKeyboard);
     box.addEventListener("pointerdown", captureControlPointer);
@@ -314,6 +309,29 @@ function useControlAccessibility(
       box.removeEventListener("pointerdown", captureControlPointer);
     };
   }, [targets, id, edgeDraggable, resizable, rotatable, adapter]);
+}
+
+/**
+ * Marks the mounted resize and rotation handles before the host decorates them.
+ *
+ * @param box - Current library-owned control box for the selection.
+ * @returns Available handles are keyboard reachable and carry their accessible names.
+ */
+function markControlHandles(box: HTMLElement) {
+  box.querySelectorAll<HTMLElement>(".moveable-control[data-direction]").forEach((handle) => {
+    const direction = handle.dataset.direction!;
+    handle.setAttribute("data-canvas-resize-handle", direction);
+    handle.setAttribute("aria-label", `Resize ${direction}`);
+    handle.setAttribute("role", "button");
+    handle.tabIndex = 0;
+  });
+  const rotate = box.querySelector<HTMLElement>(".moveable-rotation-control");
+  if (rotate) {
+    rotate.setAttribute("data-canvas-rotation-handle", "true");
+    rotate.setAttribute("aria-label", "Rotate element");
+    rotate.setAttribute("role", "button");
+    rotate.tabIndex = 0;
+  }
 }
 
 /**
@@ -394,7 +412,7 @@ function createControlKeyboardHandler(moveable: RefObject<Moveable | null>) {
  * @returns The adapter retains the imperative handle until effect cleanup.
  */
 function useControlHandle(
-  adapter: CanvasControlsAdapter,
+  adapter: Pick<CanvasControlsAdapter, "registerControls">,
   moveable: RefObject<Moveable | null>,
   setTargets: Dispatch<SetStateAction<HTMLElement[]>>,
   setAlt: Dispatch<SetStateAction<boolean>>,
@@ -454,7 +472,7 @@ function useControlHandle(
 function useControlTargets(
   canvas: CanvasApi,
   plane: HTMLElement,
-  adapter: CanvasControlsAdapter,
+  adapter: Pick<CanvasControlsAdapter, "getTargetIds" | "getTargets" | "targetId">,
   moveable: RefObject<Moveable | null>,
   measurements: RefObject<Map<string, HTMLElement>>,
   measurementIds: RefObject<WeakMap<Element, string>>,
@@ -515,7 +533,7 @@ function useControlTargets(
 function resolveControlTargets(
   canvas: CanvasApi,
   plane: HTMLElement,
-  adapter: CanvasControlsAdapter,
+  adapter: Pick<CanvasControlsAdapter, "getTargetIds" | "getTargets" | "targetId">,
   measurements: Map<string, HTMLElement>,
   measurementIds: WeakMap<Element, string>,
 ): HTMLElement[] {

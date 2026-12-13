@@ -30,8 +30,10 @@ export interface BlockEditorTheme extends CSSProperties {
   readonly "--rivto-block-selection"?: string;
   /** Background fill shared by a selected subtree and participating layout surfaces; omitted preserves their own backgrounds. */
   readonly "--rivto-block-selection-background"?: string;
-  /** Block background corner radius; defaults to 10px. */
+  /** Background, border and selection radius. Defaults to --rivto-radius or 12px unless the block has its own radius. */
   readonly "--rivto-block-radius"?: string;
+  /** Shared CSS corner shape, defaulting to superellipse(1.5) in supporting browsers. */
+  readonly "--rivto-block-corner-shape"?: string;
   /** Optional block border shorthand; defaults to none. */
   readonly "--rivto-block-border"?: string;
   /** Default block background used when the host supplies no color; defaults to white. */

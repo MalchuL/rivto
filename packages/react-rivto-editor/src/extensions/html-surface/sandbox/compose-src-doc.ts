@@ -45,6 +45,16 @@ const DOCUMENT_PREFIX_PIECE =
   /\s+|<!--[\s\S]*?-->|<(!doctype|html|head)(?=[\s>])(?:[^>"']|"[^"]*"|'[^']*')*>/giy;
 
 /**
+ * A single outer card can share the block's corners without clipping the iframe.
+ * Ignore sibling scripts and styles. Author rules override these zero-specificity defaults.
+ */
+const BLOCK_SURFACE_STYLE = `
+  :where(body, body > :nth-child(1 of :not(script, style)):nth-last-child(1 of :not(script, style))) {
+    border-radius: var(--rivto-block-radius);
+    corner-shape: var(--rivto-block-corner-shape);
+  }`;
+
+/**
  * Builds the `srcdoc` of a widget iframe.
  *
  * The bridge script must run before any widget script, so widget code can use
@@ -65,7 +75,7 @@ export function composeSrcDoc(options: SrcDocOptions): string {
   const sizing =
     options.fit === "fill"
       ? "html,body{margin:0;height:100%;background:transparent}body{overflow:hidden}"
-      : "html,body{margin:0;background:transparent}";
+      : "html,body{margin:0;background:transparent}" + BLOCK_SURFACE_STYLE;
   // Split "</script>" so the string cannot end an enclosing script element.
   const bootstrap = `<meta charset="utf-8"><style>${sizing}</style><script>${bridgeScript(options)}</scr${"ipt>"}`;
   const { source } = options;

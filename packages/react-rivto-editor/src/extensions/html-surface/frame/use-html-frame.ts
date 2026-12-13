@@ -4,9 +4,10 @@
  * @module
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { BLOCK_ID_ATTRIBUTE, BLOCK_ID_SELECTOR } from "../../../constants";
 import type { HtmlSurfaceLimits } from "../options";
 import { composeSrcDoc } from "../sandbox/compose-src-doc";
-import type { HtmlHostMessage } from "../sandbox/frame-messages";
+import type { HtmlBlockFrameStyle, HtmlHostMessage } from "../sandbox/frame-messages";
 import type {
   HtmlEditorPointerRegion,
   HtmlFrameFit,
@@ -91,8 +92,9 @@ export interface UseHtmlFrameResult {
  *   the active edge width or the unsafe grant. Each rebuild gets a new token,
  *   and replacing the connection closes the old page's port.
  *   The applied height remains in place until a current measurement arrives.
- * - Posted into the running page: `node` and `context`. Widget state such as
- *   a running timer or focus survives.
+ * - Posted into the running page: `node` and `context`, alongside the owning
+ *   block's resolved corners and border color. Widget state such as a running
+ *   timer or focus survives.
  *
  * Message handlers always read the latest props, not the ones from when the
  * page was built. That is what lets a revoked grant refuse requests that were
@@ -110,7 +112,6 @@ export function useHtmlFrame(options: UseHtmlFrameOptions): UseHtmlFrameResult {
   const [editorPointerRegions, setEditorPointerRegions] = useState<
     readonly HtmlEditorPointerRegion[]
   >([]);
-
   // Message handlers outlive renders; they read the newest options through this ref.
   const latest = useRef(options);
   useLayoutEffect(() => {
@@ -126,7 +127,7 @@ export function useHtmlFrame(options: UseHtmlFrameOptions): UseHtmlFrameResult {
     }
     setEditorPointerRegions([]);
     const connection = new HtmlFrameConnection(iframe, frameDocument, {
-      onConnect: () => connection.post(nodeMessage(latest.current)),
+      onConnect: () => connection.post(nodeMessage(latest.current, iframe)),
       onMessage: (message) =>
         handleFrameMessage(message, latest.current, connection, {
           iframe,
@@ -141,10 +142,14 @@ export function useHtmlFrame(options: UseHtmlFrameOptions): UseHtmlFrameResult {
   }, [frameDocument]);
 
   useEffect(() => {
-    connectionRef.current?.post(nodeMessage(latest.current));
+    connectionRef.current?.post(nodeMessage(latest.current, iframeRef.current));
   }, [node, frameDocument]);
   useEffect(() => {
-    connectionRef.current?.post({ kind: "context", context });
+    connectionRef.current?.post({
+      kind: "context",
+      context,
+      blockStyle: readBlockFrameStyle(iframeRef.current, latest.current),
+    });
   }, [context, frameDocument]);
   return { iframeRef, srcDoc: frameDocument.srcDoc, height, editorPointerRegions };
 }
@@ -197,10 +202,51 @@ function useFrameDocument(options: UseHtmlFrameOptions): ComposedFrameDocument {
  * @param options - The latest frame options.
  * @param options.node - Document data of the block or element.
  * @param options.context - Current presentation.
+ * @param iframe - Mounted frame used to resolve the block's current theme.
  * @returns A `node` message; the widget sees its payload as `rivto.node`.
  */
-function nodeMessage({ node, context }: UseHtmlFrameOptions): HtmlHostMessage {
-  return { kind: "node", node: { ...node, context } };
+function nodeMessage(
+  options: Pick<UseHtmlFrameOptions, "node" | "context">,
+  iframe: HTMLIFrameElement | null,
+): HtmlHostMessage {
+  const { node, context } = options;
+  return {
+    kind: "node",
+    node: { ...node, context },
+    blockStyle: readBlockFrameStyle(iframe, options),
+  };
+}
+
+/**
+ * Reads the rendered block corners for a widget document that cannot inherit host CSS.
+ *
+ * Refreshes on connection, node updates and selection changes. The selected shell
+ * supplies the outline, so its widget reserves the normal border with transparent paint.
+ *
+ * @param iframe - Current frame in the owning panel, absent before mount.
+ * @param options - Block identity and whole-block selection for this occurrence.
+ * @returns Resolved frame values, or undefined for canvas elements and detached previews.
+ */
+function readBlockFrameStyle(
+  iframe: HTMLIFrameElement | null,
+  options: Pick<UseHtmlFrameOptions, "node" | "context">,
+): HtmlBlockFrameStyle | undefined {
+  const block = iframe?.closest(BLOCK_ID_SELECTOR);
+  if (
+    !block ||
+    options.node.kind !== "block" ||
+    block.getAttribute(BLOCK_ID_ATTRIBUTE) !== options.node.id
+  ) {
+    return undefined;
+  }
+  const style = getComputedStyle(block);
+  return {
+    radius: style.borderRadius,
+    cornerShape: style.getPropertyValue("corner-shape"),
+    borderColor: options.context.selected
+      ? "transparent"
+      : style.getPropertyValue("--rivto-border"),
+  };
 }
 
 /** Live iframe width and pointer region state used when handling validated reports. */

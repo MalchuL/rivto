@@ -7,9 +7,6 @@
   --rivto-block-blue: color-mix(in srgb, #3b82f6 18%, var(--rivto-background));
   --rivto-block-purple: color-mix(in srgb, #a855f7 18%, var(--rivto-background));
 }
-[data-block-id][data-block-background] {
-  border-radius: var(--rivto-block-radius, 8px);
-}
 [data-block-background="gray"] {
   background-color: var(--rivto-block-gray);
 }

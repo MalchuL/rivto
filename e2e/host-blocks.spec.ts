@@ -583,17 +583,22 @@ test("host block surfaces follow editor theme tokens and selection", async ({ pa
     style.setProperty("--rivto-card", "rgb(31, 41, 51)");
     style.setProperty("--rivto-foreground", "rgb(240, 241, 242)");
     style.setProperty("--rivto-block-selection-background", "rgb(60, 70, 80)");
+    style.setProperty("--rivto-block-radius", "19px");
   });
   const noteSurface = block(page, note.id).locator(".demo-callout");
   const bookmarkSurface = block(page, bookmark.id).locator(".demo-bookmark");
   const mathSurface = block(page, math.id).locator(".demo-math");
   const tocSurface = block(page, toc.id).locator(".demo-toc");
+  for (const surface of [noteSurface, bookmarkSurface, mathSurface, tocSurface]) {
+    await expect(surface).toHaveCSS("border-radius", "19px");
+  }
   await expect(bookmarkSurface).toHaveCSS("background-color", "rgb(31, 41, 51)");
   await expect(mathSurface).toHaveCSS("background-color", "rgb(31, 41, 51)");
   await expect(noteSurface).toHaveCSS("color", "rgb(240, 241, 242)");
   await expect(tocSurface).toHaveCSS("color", "rgb(240, 241, 242)");
   await bookmarkSurface.locator("[data-block-content]").click({ modifiers: ["Control"] });
   await expect(bookmarkSurface).toHaveCSS("background-color", "rgb(60, 70, 80)");
+  await expect(block(page, bookmark.id)).toHaveCSS("border-radius", "19px");
 });
 
 test("table of contents shows a distinct text size for each heading level", async ({ page }) => {

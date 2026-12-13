@@ -31,6 +31,13 @@ for (const mode of ["block", "edgeless"] as const) {
     await expect(block).toHaveCSS("border-radius", "23px");
     await expect(block).toHaveCSS("background-color", "rgb(210, 220, 230)");
     await expect(block).toHaveAttribute("data-block-background", "#d2dce6");
+    const content = block.locator("[data-block-content]").first();
+    await content.click({ modifiers: ["Control"] });
+    await expect(block).toHaveCSS("outline-style", "solid");
+    await expect(block).toHaveCSS("border-radius", "23px");
+    await content.click();
+    await expect(block).toHaveCSS("outline-style", "none");
+    await expect(block).toHaveCSS("background-color", "rgb(210, 220, 230)");
     await page.evaluate((blockId) => {
       const editor = (window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } })
         .__rivtoDemo.editor;
@@ -40,7 +47,7 @@ for (const mode of ["block", "edgeless"] as const) {
       "color",
       "rgb(24, 67, 108)",
     );
-    await expect(block).not.toHaveCSS("border-radius", "23px");
+    await expect(block).toHaveCSS("border-radius", "12px");
   });
 }
 

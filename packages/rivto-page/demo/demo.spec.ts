@@ -203,6 +203,15 @@ test("retains package geometry and colors with demo chrome CSS disabled", async 
   });
   const editor = page.locator("[data-rivto-block-editor]");
   const row = page.locator('[data-block-id="block-1"] > .rivto-block-row');
+  const block = page.locator('[data-block-id="block-1"]');
+  await expect(block).toHaveCSS("border-radius", "12px");
+  await editor.evaluate((element) => element.style.setProperty("--rivto-block-radius", "17px"));
+  await row
+    .locator("strong")
+    .first()
+    .click({ modifiers: ["Control"] });
+  await expect(block).toHaveCSS("outline-width", "1px");
+  await expect(block).toHaveCSS("border-radius", "17px");
   await expect(row).toHaveCSS("padding", "16px");
   await expect(editor).toHaveCSS("row-gap", "4px");
   await expect(page.locator('[data-block-id="block-1"] > .rivto-block-children')).toHaveCSS(

@@ -3,6 +3,7 @@ import type { DocumentEditorAPI } from "@chulane/rivto";
 import { blockIdSelector } from "./dom-markers";
 import { showCanvasCard } from "./fixtures/canvas-card";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
+import { selectionPixel } from "./fixtures/selection-pixel";
 
 interface DemoWindow extends Window {
   __rivtoDemo: { editor: DocumentEditorAPI };
@@ -12,6 +13,57 @@ interface DemoWindow extends Window {
 }
 
 for (const mode of ["block", "edgeless"]) {
+  test(`Selection paints over opaque HTML widgets and keeps controls usable in ${mode}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const ids = await page.evaluate(() => {
+      const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
+      editor.blocks.removeBlocks(editor.blocks.getRootIds());
+      editor.load({ version: 9, elements: [], rootElementIds: [] });
+      return ["html", "unsafe-html"].map(
+        (type) =>
+          editor.blocks.insertBlock({
+            type,
+            content: `<main style="padding:16px">
+              <div style="width:160px;height:24px;background:white" data-rivto-drag-handle></div>
+              <div style="width:160px;height:24px" id="transparent"></div>
+              <button style="width:160px;height:40px;background:black;color:white"
+                onclick="this.textContent='Saved'">Save</button>
+            </main>`,
+          }).id,
+      );
+    });
+    if (mode === "edgeless") {
+      await showCanvasCard(page, ids);
+    }
+    const blocks = ids.map((id) => page.locator(blockIdSelector(id)));
+    for (const block of blocks) {
+      const edge = block.locator("[data-html-editor-pointer]").first();
+      await edge.click({ modifiers: ["Control"] });
+    }
+    for (const block of blocks) {
+      await expect(block).toHaveAttribute("data-block-selected", "true");
+      const frame = block.locator("iframe");
+      const light = frame.contentFrame().locator("[data-rivto-drag-handle]");
+      const button = frame.contentFrame().getByRole("button", { name: "Save" });
+      const tint = await selectionPixel(page, frame, light);
+      const [red, , blue] = tint;
+      const [darkRed, , darkBlue] = await selectionPixel(page, frame, button);
+      expect(blue).toBeGreaterThan(red);
+      expect(darkBlue).toBeGreaterThan(darkRed);
+      expect(red - darkRed).toBeGreaterThan(100);
+      const transparent = frame.contentFrame().locator("#transparent");
+      expect(await selectionPixel(page, frame, transparent)).toEqual(tint);
+      await button.click();
+      await expect(frame.contentFrame().getByText("Saved")).toBeVisible();
+      const edge = block.locator("[data-html-editor-pointer]").first();
+      await edge.click({ modifiers: ["Control"] });
+      await expect(block).not.toHaveAttribute("data-block-selected", "true");
+      expect(await selectionPixel(page, frame, light)).toEqual([255, 255, 255, 255]);
+    }
+  });
+
   test(`HTML widgets align with Bento and the structural selection outline in ${mode}`, async ({
     page,
   }) => {
@@ -50,23 +102,82 @@ for (const mode of ["block", "edgeless"]) {
       const widget = (await frame.boundingBox())!;
       expect(widget.x).toBeCloseTo(shell.x, 0);
       expect(widget.width).toBeCloseTo(shell.width, 0);
+      expect(widget.y).toBeCloseTo(shell.y, 0);
+      expect(widget.height).toBeCloseTo(shell.height, 0);
       expect(widget.x).toBeCloseTo(board.x, 0);
       expect(widget.width).toBeCloseTo(board.width, 0);
     }
   });
 }
 
-test("HTML previews leave the border radius to the widget", async ({ page }) => {
+test("HTML cards match the selection edge without clipping the iframe", async ({ page }) => {
   await page.goto("/");
-  for (const [sample, selector] of [
-    ["mixer-block", ".mixer"],
-    ["unsafe-panel", ".card"],
+  for (const sample of [
+    "pomodoro",
+    "goal",
+    "priorities",
+    "mixer-block",
+    "quote",
+    "weekly-progress",
+    "mood",
+    "ping-pong",
+    "unsafe-panel",
+    "unsafe-editor",
   ]) {
-    const frame = (await htmlSample(page, sample)).locator("iframe");
-    const widget = frame.contentFrame().locator(selector);
+    const block = await htmlSample(page, sample);
+    await block.scrollIntoViewIfNeeded();
+    const frame = block.locator("iframe");
+    const widget = frame.contentFrame().locator("body > :not(script, style)").first();
     await expect(frame).toHaveCSS("border-radius", "0px");
-    await expect(widget).toHaveCSS("border-radius", sample === "mixer-block" ? "16px" : "12px");
+    await expect(widget).toHaveCSS("border-radius", "12px");
+    const shape = await block.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("corner-shape"),
+    );
+    expect(
+      await widget.evaluate((el) => getComputedStyle(el).getPropertyValue("corner-shape")),
+    ).toBe(shape);
+    const edge = block.locator("[data-html-editor-pointer]").first();
+    await edge.click({ modifiers: ["Control"] });
+    await expect(block).toHaveAttribute("data-block-selected", "true");
+    await expect(widget).toHaveCSS("border-color", "rgba(0, 0, 0, 0)");
+    await expect(widget).toHaveCSS("box-shadow", "none");
+    const shell = (await block.boundingBox())!;
+    const surface = (await widget.boundingBox())!;
+    expect(surface.x).toBeCloseTo(shell.x, 0);
+    expect(surface.y).toBeCloseTo(shell.y, 0);
+    expect(surface.width).toBeCloseTo(shell.width, 0);
+    expect(surface.height).toBeCloseTo(shell.height, 0);
+    if (sample === "goal") {
+      const count = (await widget.locator("#count").boundingBox())!;
+      const edit = (await block.getByRole("button", { name: "Edit HTML" }).boundingBox())!;
+      expect(count.x + count.width).toBeLessThan(edit.x);
+    }
+    await edge.click({ modifiers: ["Control"] });
+    await expect(widget).toHaveCSS("border-color", "rgb(197, 200, 213)");
   }
+});
+
+test("HTML follows the block theme and allows authored corners without a reload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const block = await htmlSample(page, "mixer-block");
+  await block.scrollIntoViewIfNeeded();
+  const widget = block.locator("iframe").contentFrame().locator(".mixer");
+  await expect(widget).toBeVisible();
+  await widget.evaluate((el) => el.setAttribute("data-mounted", "true"));
+  await block.evaluate((el) => {
+    el.style.setProperty("--rivto-block-radius", "18px");
+    el.style.setProperty("--rivto-border", "#224466");
+  });
+  const edge = block.locator("[data-html-editor-pointer]").first();
+  await edge.click({ modifiers: ["Control"] });
+  await expect(widget).toHaveCSS("border-radius", "18px");
+  await widget.evaluate((el) => el.style.setProperty("border-radius", "30px"));
+  await edge.click({ modifiers: ["Control"] });
+  await expect(widget).toHaveCSS("border-radius", "30px");
+  await expect(widget).toHaveCSS("border-color", "rgb(34, 68, 102)");
+  await expect(widget).toHaveAttribute("data-mounted", "true");
 });
 
 test("HTML block height follows small and changing content", async ({ page }) => {
