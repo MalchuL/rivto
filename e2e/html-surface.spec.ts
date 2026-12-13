@@ -64,6 +64,54 @@ for (const mode of ["block", "edgeless"]) {
     }
   });
 
+  test(`Parent selection paints over opaque child iframes in ${mode}`, async ({ page }) => {
+    await page.goto("/");
+    const parentId = await page.evaluate(() => {
+      const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
+      editor.blocks.removeBlocks(editor.blocks.getRootIds());
+      editor.load({ version: 9, elements: [], rootElementIds: [] });
+      return editor.blocks.insertBlock({
+        type: "paragraph",
+        content: "Parent",
+        children: ["html", "unsafe-html"].map((type) => ({
+          type,
+          content: '<main style="width:160px;height:48px;background:red"></main>',
+        })),
+      }).id;
+    });
+    if (mode === "edgeless") {
+      await showCanvasCard(page, [parentId]);
+    }
+    const parent = page.locator(blockIdSelector(parentId));
+    await parent.evaluate((element) => element.style.setProperty("--rivto-accent", "blue"));
+    const content = parent.locator(":scope > .rivto-block-row [data-block-content]");
+    const frames = parent.locator("iframe");
+    await expect(frames).toHaveCount(2);
+    const widgets = (await frames.all()).map((frame) => ({
+      frame,
+      surface: frame.contentFrame().locator("main"),
+    }));
+    const red = [255, 0, 0, 255];
+    for (const { frame, surface } of widgets) {
+      await expect(surface).toBeVisible();
+      expect(await selectionPixel(page, frame, surface)).toEqual(red);
+    }
+
+    await content.click({ modifiers: ["Control"] });
+    await expect(parent).toHaveAttribute("data-block-selected", "true");
+    await expect(parent.locator("[data-block-selected]")).toHaveCount(0);
+    for (const { frame, surface } of widgets) {
+      // One 20% blue selection layer over opaque red. A layer behind the iframe leaves pure red.
+      expect(await selectionPixel(page, frame, surface)).toEqual([204, 0, 51, 255]);
+    }
+
+    await content.click({ modifiers: ["Control"] });
+    await expect(parent).not.toHaveAttribute("data-block-selected", "true");
+    for (const { frame, surface } of widgets) {
+      expect(await selectionPixel(page, frame, surface)).toEqual(red);
+    }
+  });
+
   test(`HTML widgets align with Bento and the structural selection outline in ${mode}`, async ({
     page,
   }) => {
