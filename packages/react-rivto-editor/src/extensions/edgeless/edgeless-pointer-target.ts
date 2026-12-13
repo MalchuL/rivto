@@ -1,3 +1,25 @@
+import type { EdgelessSelectionRuntime } from "../built-ins/selection/edgeless-runtime";
+
+/**
+ * Transfers selection from card content to the canvas on a plain card press.
+ *
+ * A mixed selection can already include the card. Even when the element IDs
+ * stay the same, release structural coverage and the browser's text range.
+ *
+ * @param root - Mounted canvas whose document owns the native range.
+ * @param selection - Panel-local canvas selection writer.
+ * @param items - Resolved canvas targets, including any group retained for a drag.
+ * @returns The canvas targets remain selected without block or text coverage.
+ */
+export function selectCardFrame(
+  root: HTMLElement,
+  selection: Pick<EdgelessSelectionRuntime, "set">,
+  items: readonly string[],
+): void {
+  root.ownerDocument.getSelection()?.removeAllRanges();
+  selection.set(items, { clearBlocks: true });
+}
+
 /**
  * Computes the canvas selection after a pointer press on an object.
  *
