@@ -97,6 +97,31 @@ Read the package theme and owning surface defaults instead of copying numeric
 padding or handle widths from a screenshot. Shared geometry lives in Page CSS;
 the host supplies theme parameters and concrete renderer appearance.
 
+### Keep the same corners through selection
+
+Page's `.rivto-block` owns the background, border and **1px solid** structural
+selection outline. Its radius comes from the block's own `style.border.radius`,
+then `--rivto-block-radius`, then `--rivto-radius` (normally **12px**), with a
+**12px** standalone fallback. Keep this order for plain, colored, selected and
+deselected blocks in Page and Edgeless. Each nested block resolves its own radius.
+The shell uses `--rivto-block-corner-shape` (`superellipse(1.5)`) where supported and ordinary
+rounded corners elsewhere. Content and container child hosts inherit both properties.
+Keep ordinary rows and outline lists rectangular for native pointer hits.
+
+When a renderer paints a matching surface, use `border-radius: inherit` and
+`corner-shape: inherit` on its row and the painted element. Leave authored
+widget contents and focus rings independent.
+Check single, multiple and nested selections. Only the outer selected block draws
+an outline around a subtree. Verify that every edge is visible on the canvas,
+including on a borderless card, and that a theme override survives deselection.
+
+### Keep hit geometry independent of paint
+
+A rounded corner can expose a transparent `BlockItem` to native hit testing.
+Check the declared edge inside the child shell's rectangle and the padding
+outside it separately. The former keeps the drop line, while the latter keeps
+the placement's own policy. Keep this logic in Page's `BlockDropTargets`.
+
 `--rivto-drop-target-size` controls inset insertion strips in local CSS pixels;
 its fallback is **12px**. This changes hit geometry, not layout spacing. Actual
 thickness is scaled with the viewport and limited by the block's own content so

@@ -71,6 +71,44 @@ The block continues to fill the available width. A block draft preview measures
 its own height for as long as it is mounted. An element iframe fills the entire
 element under its drag targets.
 
+### Block borders in HTML previews
+
+HTML and Unsafe HTML blocks share the rendered block's corners in Page and in
+Edgeless cards. The iframe stays square and borderless so it cannot clip authored
+corners. Inside the frame, a low-specificity rule applies the block radius and
+curve to `body` and its only direct child, ignoring script and style siblings.
+Authored CSS can override either value. Standalone canvas elements keep their own
+geometry.
+
+Use one full-width card for the background and border. Keep width limits on its
+contents. For a layout with several top-level nodes, apply the corner variables
+to the outer surface explicitly.
+
+```css
+.card {
+  box-sizing: border-box;
+  border: 1px solid var(--rivto-block-border-color, #c5c8d5);
+  border-radius: var(--rivto-block-radius);
+  corner-shape: var(--rivto-block-corner-shape);
+}
+```
+
+The bridge sets these variables when the frame connects and refreshes them on
+node and context updates. A CSS-only theme change takes effect on the next such
+update. The border uses the current theme's `--rivto-border` and becomes
+transparent during whole-block selection. Its width stays fixed so the editor
+can draw one outline without moving the widget. The demo checks in
+[`html-surface.spec.ts`](../../../e2e/html-surface.spec.ts) cover these transitions.
+
+During whole-block selection the host paints a translucent tint above the live
+iframe. The tint uses 20% of `--rivto-accent` and follows the shell corners.
+The frame container supplies `--rivto-background` beneath transparent areas so
+they receive the tint only once. The overlay ignores pointer events, leaving
+widget controls and the editor's pointer targets usable. Widgets can keep their
+own backgrounds and need no extra selection layer.
+
+### Widget interactions
+
 In an interactive HTML block, a text drag that starts in the iframe remains a
 native selection in the widget, including when the pointer crosses into a
 neighboring block. Start a Page block range from an editor pointer region over the

@@ -3,14 +3,14 @@ export const PING_PONG_HTML = `<style>
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px ui-sans-serif, system-ui, sans-serif; }
   .game {
-    max-width: 520px; padding: 16px; border-radius: 16px;
+    padding: 16px; border: 1px solid var(--rivto-block-border-color, #c5c8d5);
     background: #112724; color: #e8f6ee;
   }
-  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding-inline-end: 40px; }
   h2 { margin: 0; font-size: 18px; }
   output { color: #cae5d8; font-variant-numeric: tabular-nums; }
   #court {
-    margin-top: 12px; position: relative; overflow: hidden; aspect-ratio: 480 / 256;
+    max-width: 480px; margin: 12px auto 0; position: relative; overflow: hidden; aspect-ratio: 480 / 256;
     border-radius: 8px; background: #1e423c;
     box-shadow: inset 0 0 0 1px #46685b; user-select: none;
   }

@@ -14,8 +14,8 @@
   --rivto-drop-indicator-thickness: 2px;
   /* Drop calculation: none. Highlight: sets insertion-line and inside-border color. */
   --rivto-drop-indicator-color: var(--rivto-accent);
-  /* Drop calculation: none. Highlight: rounds the inside-drop border. */
-  --rivto-drop-indicator-radius: var(--rivto-radius);
+  /* Drop calculation: none. Highlight: leave --rivto-drop-indicator-radius unset
+   * to follow the receiving block's corners, including its authored radius. */
   /* Drop calculation: none. Highlight: tints an inside-drop target. */
   --rivto-drop-inside-background: color-mix(
     in srgb,

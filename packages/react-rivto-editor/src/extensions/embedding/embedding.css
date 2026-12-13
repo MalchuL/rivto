@@ -4,7 +4,13 @@
 .rivto-block:where([data-block-type="embedding"]) > .rivto-block-slot[data-slot-position="body"] {
   background: color-mix(in srgb, var(--rivto-muted) 65%, var(--rivto-background));
   border: 1px solid var(--rivto-border);
-  border-radius: var(--rivto-radius);
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+
+.rivto-block:where([data-block-type="embedding"])[data-block-selected]
+  > .rivto-block-slot[data-slot-position="body"] {
+  border-color: transparent;
 }
 
 .rivto-embedding-status {

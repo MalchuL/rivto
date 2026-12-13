@@ -106,7 +106,8 @@
   /* Visible so corner resize handles can sit outside the card chrome. */
   overflow: visible;
   border: 1px solid var(--rivto-input);
-  border-radius: 12px;
+  border-radius: var(--rivto-block-radius, var(--rivto-radius));
+  corner-shape: var(--rivto-block-corner-shape);
   background: var(--rivto-background);
   outline: none;
 }
@@ -132,8 +133,24 @@
   background: transparent;
 }
 
+/* A selected root already occupies the borderless card's transparent border. */
+.edgeless-card[data-block-selected]:not(
+    [data-borderless]:has(> .edgeless-card-content > .rivto-block[data-block-selected])
+  ) {
+  border-color: var(--rivto-block-selection-outline);
+}
+
 .edgeless-card[data-borderless="true"] > .edgeless-card-content {
-  padding: 0;
+  /* Let the scrollport paint the selection outline into the transparent card
+   * border without moving the block or changing its available width. */
+  margin-inline: -1px;
+  padding: 0 1px;
+}
+
+.edgeless-card[data-borderless="true"][data-auto-height="false"] > .edgeless-card-content {
+  /* Fixed-height cards also clip vertically. Auto-height cards measure scrollHeight. */
+  margin-block: -1px;
+  padding-block: 1px;
 }
 
 /* Wide min-content (Kanban lanes) must not inflate the card's scrollport. */

@@ -1,3 +1,8 @@
+/* The block shell and its host can paint the same curve without sharing a DOM parent. */
+:root {
+  --rivto-block-corner-shape: superellipse(1.5);
+}
+
 /* shadcn tokens inherit the same public parameters as structural blocks. */
 @theme inline {
   --color-background: var(--rivto-background, #fff);

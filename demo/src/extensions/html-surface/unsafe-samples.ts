@@ -19,7 +19,7 @@ interface UnsafeHtmlSample {
 function unsafeExample(target: "panel" | "reactEditor"): string {
   return `<style>
   body { margin: 0; font: 14px system-ui, sans-serif; color: #151522; }
-  .card { padding: 16px; border: 1px solid #c5c8d5; border-radius: 12px; }
+  .card { padding: 16px; border: 1px solid var(--rivto-block-border-color, #c5c8d5); }
   p { margin: 0 0 12px; color: #555569; }
   button { border: 0; border-radius: 8px; padding: 8px 12px; background: #5038b3; color: white; cursor: pointer; }
   button:focus-visible { outline: 3px solid #a89be5; outline-offset: 2px; }

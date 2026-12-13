@@ -173,12 +173,20 @@ one compiled stylesheet.
 | `--rivto-block-control-size`   | `20px`                      | Checkbox/collapse control size                       |
 | `--rivto-block-marker-width`   | `24px`                      | Numeric marker width                                 |
 | `--rivto-block-start-width`    | control + marker + slot gap | Minimum start gutter, including an empty slot        |
-| `--rivto-block-radius`         | `10px`                      | Block background corner radius                       |
+| `--rivto-block-radius`         | `var(--rivto-radius, 12px)` | Block background, border and selection corner radius |
+| `--rivto-block-corner-shape`   | `superellipse(1.5)`         | Corner curve in browsers supporting `corner-shape`   |
 | `--rivto-block-border`         | `none`                      | Optional block border                                |
 
 The start gutter preserves content alignment when built-in controls appear or
 disappear. Wider custom contributions can expand it; its minimum width is configurable.
 Renderers do not need compensating padding or translations relative to slots.
+
+The 1px solid selection outline follows the block's own border radius, including
+an explicit zero. Content and container child hosts inherit their parent's corners.
+Apply `border-radius: inherit` and `corner-shape: inherit` to rows that paint
+a surface. Ordinary rows and outline lists stay rectangular for pointer hits.
+Nested blocks start from the theme again. Supporting browsers use
+`corner-shape: superellipse(1.5)` and other browsers keep standard rounded corners.
 
 The editor theme exposes CSS variables for base colors, selection, block layout,
 control dimensions and drag-and-drop geometry. `--rivto-background`,

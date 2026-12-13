@@ -1,4 +1,4 @@
-import { resolveEdgelessPointerSelection } from "./edgeless-pointer-target";
+import { resolveEdgelessPointerSelection, selectCardFrame } from "./edgeless-pointer-target";
 import { CanvasViewport } from "@chulane/rivto-edgeless/browser";
 import { flushSync } from "react-dom";
 import { useReactPanel } from "../../hooks/editor/use-react-panel";
@@ -1256,7 +1256,9 @@ export class EdgelessTransformController {
       this.selection.set(pointerSelection.items);
       return true;
     }
-    if (pointerSelection.items !== current) {
+    if (card) {
+      selectCardFrame(root, this.selection, pointerSelection.items);
+    } else if (pointerSelection.items !== current) {
       this.selection.set(pointerSelection.items);
     }
     const ids = [...pointerSelection.items];
