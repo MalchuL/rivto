@@ -66,6 +66,12 @@ marks individual card frames so their straight Moveable lines stay transparent.
 Keep the drag edges, resize handles, individual shape frames and shared group
 bounds available. Verify single and mixed selections after switching targets.
 
+On a plain card border or padding press, release both the browser text range
+and structural block selection. Check the selected card's draggable edge too.
+Keep the canvas objects together for dragging, and preserve structural blocks
+when the configured selection modifier toggles a card. Leave editable content,
+resize handles and other controls with their own handlers.
+
 Keep type-specific code with the registration or renderer. Do not introduce a
 `switch (element.type)`, built-in whitelist, or private built-in-only context in
 shared hosts, property shells or creation operations to support a new type.

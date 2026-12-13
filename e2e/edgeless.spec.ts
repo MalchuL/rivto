@@ -2206,10 +2206,10 @@ test("selects nested blocks and preserves block selection across surfaces", asyn
   await expect(canvasChild).toHaveAttribute("data-block-selected", "true");
   await expect(card).not.toHaveAttribute("data-block-selected", "true");
 
-  await clickCardChrome(page, card);
+  await clickCardChrome(page, card, ["Control"]);
   await expect(card).toHaveAttribute("data-block-selected", "true");
-  // Selecting the card shell does not overwrite the independent core block
-  // selection retained inside its content.
+  // The selection modifier adds the card shell to the independent core block
+  // selection retained inside its content. A plain click releases that coverage.
   await expect(canvasChild).toHaveAttribute("data-block-selected", "true");
 
   await switchMode(page, "block");
@@ -2218,6 +2218,44 @@ test("selects nested blocks and preserves block selection across surfaces", asyn
     "true",
   );
 });
+
+for (const kind of ["text", "structural", "mixed"]) {
+  test(`a plain card border click clears the ${kind} selection inside the card`, async ({
+    page,
+  }) => {
+    await switchMode(page, "edgeless");
+    const card = page.locator("[data-edgeless-root]").first();
+    const id = await card.getAttribute("data-edgeless-root");
+    const content = card.locator("[data-block-content]").first();
+    const selected = card.locator(".rivto-block[data-block-selected]");
+    const selection = () =>
+      page.evaluate(() => (window as DemoWindow).__rivtoDemo.editor.selection.get());
+    if (kind === "text") {
+      await content.click();
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Shift+ArrowRight");
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(false);
+      await expect.poll(async () => (await selection())?.blocks[0]?.end).toBe(1);
+    } else {
+      await content.click({ modifiers: ["Control"] });
+      await expect(selected).toHaveCount(1);
+    }
+    if (kind === "mixed") {
+      await clickCardChrome(page, card, ["Control"]);
+      await expect(card).toHaveAttribute("data-block-selected", "true");
+      await expect(selected).toHaveCount(1);
+      await expect(page.locator("[data-edgeless-card-controls]")).toBeVisible();
+    }
+    // The top border belongs to the transform controls once the card is selected.
+    const bounds = (await card.boundingBox())!;
+    await page.mouse.click(bounds.x + bounds.width / 4, bounds.y + 0.5);
+    await expect(card).toHaveAttribute("data-block-selected", "true");
+    await expect(selected).toHaveCount(0);
+    expect(await selection()).toMatchObject({ elements: [id], blocks: [] });
+    expect(await page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true);
+    await expect(page.locator(".edgeless-viewport")).toBeFocused();
+  });
+}
 
 test("undoes a grouped nested-block drag after switching from edgeless", async ({ page }) => {
   await switchMode(page, "edgeless");
