@@ -38,7 +38,7 @@ function installCustomComments(page: Page) {
     const canvasWrappers = reactEditor.surfaces.getEditorWrappers("edgeless").length;
     let removeThread: EditorSideRendererProps["remove"] | undefined;
     /**
-     * Displays a persisted thread using the same host renderer in both surfaces.
+     * Displays a persisted thread using the host renderer on Page.
      *
      * @param props - Thread and operations supplied by the mounted surface.
      * @returns The thread identity inspected by the browser test.
@@ -55,14 +55,13 @@ function installCustomComments(page: Page) {
     );
     return {
       wasUnprepared,
+      canvasUnchanged: reactEditor.surfaces.getEditorWrappers("edgeless").length === canvasWrappers,
       removeThread: () => removeThread?.(),
       dispose: () => {
         removeComments();
         removePage();
         return {
           pageReleased: reactEditor.surfaces.getEditorWrappers("block").length === pageWrappers,
-          canvasReleased:
-            reactEditor.surfaces.getEditorWrappers("edgeless").length === canvasWrappers,
           rendererReleased: !editorSideRegistry.get("comment"),
           commandReleased: !reactEditor.slashCommands.get("comment.create"),
           menuReleased: !reactEditor.blockContextMenu.get("demo.add-comment"),
@@ -72,7 +71,7 @@ function installCustomComments(page: Page) {
   });
 }
 
-test("renders a custom comment on an ordinary Page and Edgeless and releases its registrations", async ({
+test("renders a custom comment on an ordinary Page and releases its registrations", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -83,6 +82,7 @@ test("renders a custom comment on an ordinary Page and Edgeless and releases its
   const fixture = await installCustomComments(page);
 
   expect(await fixture.evaluate((state) => state.wasUnprepared)).toBe(true);
+  expect(await fixture.evaluate((state) => state.canvasUnchanged)).toBe(true);
   await journal.locator(".page-surface [data-block-content]").first().click();
   await page.keyboard.press("End");
   await page.keyboard.type(" /comment");
@@ -91,21 +91,14 @@ test("renders a custom comment on an ordinary Page and Edgeless and releases its
   await expect(thread).toHaveCount(1);
   const threadText = `Custom ${await thread.getAttribute("data-side-block-id")}`;
   await expect(thread).toHaveText(threadText);
-  await page.locator('[data-editor-mode="edgeless"]').click();
-  const sidebar = journal.getByRole("complementary", { name: "Comments" });
-  await expect(sidebar).toContainText(threadText);
   expect(await fixture.evaluate((state) => state.removeThread())).toBe(true);
-  await expect(sidebar).not.toContainText(threadText);
-  await expect(sidebar).toBeVisible();
+  await expect(thread).toHaveCount(0);
   expect(await fixture.evaluate((state) => state.dispose())).toEqual({
     pageReleased: true,
-    canvasReleased: true,
     rendererReleased: true,
     commandReleased: true,
     menuReleased: true,
   });
-  await expect(sidebar).toHaveCount(0);
-  await page.locator('[data-editor-mode="block"]').click();
   await expect(journal.locator("[data-side-layout]")).toHaveCount(0);
 });
 
@@ -270,25 +263,14 @@ test("keeps a growing right-side comment aligned to the top of its anchor", asyn
   await expect.poll(inlineMargins).toEqual(originalMargins);
 });
 
-test("comments on a selected canvas element outside the transformed viewport", async ({ page }) => {
+test("selecting a canvas element does not expose a comment action", async ({ page }) => {
   await page.goto("/?sideBlocks=1");
   await page.locator('[data-editor-mode="edgeless"]').click();
   const document = page.locator('[data-journal-document="today"]');
   const visual = document.locator('[data-edgeless-visual-kind="rectangle"]').first();
   await visual.click();
   await expect(visual).toHaveAttribute("data-selected", "true");
-  const sidebar = document.getByRole("complementary", { name: "Comments" });
-  await sidebar.getByRole("button", { name: "Comment on selection" }).click();
-  const thread = sidebar.locator("[data-comment-thread-id]");
-  await expect(thread).toBeVisible();
-  await thread.getByRole("textbox", { name: "New comment" }).fill("Canvas feedback");
-  await thread.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(thread).toContainText("Canvas feedback");
-  await expect(document.locator(".edgeless-viewport [data-comment-thread-id]")).toHaveCount(0);
-  await page.locator('[data-editor-mode="block"]').click();
+  await expect(document.getByRole("complementary", { name: "Comments" })).toHaveCount(0);
+  await expect(document.getByRole("button", { name: "Comment on selection" })).toHaveCount(0);
   await expect(document.locator("[data-comment-thread-id]")).toHaveCount(0);
-  await page.locator('[data-editor-mode="edgeless"]').click();
-  await expect(document.getByRole("complementary", { name: "Comments" })).toContainText(
-    "Canvas feedback",
-  );
 });

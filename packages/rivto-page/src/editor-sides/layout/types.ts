@@ -13,7 +13,10 @@ export type EditorSidePosition = {
 };
 
 /** Fields that affect the placement of one editor side component. */
-export type EditorSideLayout = Pick<EditorSide, "id" | "anchorId" | "spacing" | "placement"> & {
+export type EditorSideLayout = Pick<
+  EditorSide,
+  "id" | "blockAnchorId" | "spacing" | "placement"
+> & {
   /** Host alignment for this renderer type, or undefined to use the column default. */
   readonly alignment?: EditorSideColumnOptions["alignment"];
   /** Host collision layers, or undefined for the shared default layer. */

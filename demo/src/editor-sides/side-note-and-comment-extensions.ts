@@ -25,7 +25,7 @@ type DemoSideBlockOptions = {
  *
  * @param options - The demo’s comment controls and optional shared registry.
  * @param options.commentsMenuOnly - Limits comments to their renderer and Page menu action.
- * Omit to also install the comment slash command and Edgeless sidebar.
+ * Omit to also install the Page comment slash command.
  * @param options.registry - Shared registry for this demo editor, created by default.
  * @returns Editor sides, editable note storage and commands, and comment registrations.
  */

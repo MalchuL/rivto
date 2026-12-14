@@ -289,7 +289,7 @@ test("mounts existing cards when an extension registers their type and unmounts 
     const { editor, getSideBlockPage, createEditableSideBlock } = demo;
     const pageRoot = getSideBlockPage(editor.getDocument())!.pageRootId;
     return createEditableSideBlock(editor, {
-      anchorId: editor.blocks.getChildIds(pageRoot)[0]!,
+      blockAnchorId: editor.blocks.getChildIds(pageRoot)[0]!,
       type: "test.runtime-note",
       placement: "right",
       container: { type: "demo.side-note-container", children: [] },
@@ -325,7 +325,7 @@ test("treats side-block IDs and renderer types as data rather than object protot
     const demo = (window as SideBlockDemoWindow).__rivtoDemo;
     const editor = demo.editor;
     const { pageRootId, storageRootId } = demo.getSideBlockPage(editor.getDocument())!;
-    const anchorId = editor.blocks.getChildIds(pageRootId)[0]!;
+    const blockAnchorId = editor.blocks.getChildIds(pageRootId)[0]!;
     for (const [id, type] of [
       ["__proto__", "note"],
       ["unknown", "toString"],
@@ -339,8 +339,7 @@ test("treats side-block IDs and renderer types as data rather than object protot
       ).id;
       editor.getDocument().pluginData.set(`rivto.side-blocks.${id}`, {
         id,
-        anchorId,
-        anchorType: "block",
+        blockAnchorId,
         type,
         spacing: "reserve",
         placement: "right",

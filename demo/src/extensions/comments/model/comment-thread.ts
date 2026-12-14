@@ -13,8 +13,6 @@ interface CommentThreadCreator {
   readonly history: Pick<DocumentModel["history"], "batchUpdates">;
   /** Checks block anchors. */
   readonly blocks: Pick<DocumentModel["blocks"], "hasBlock">;
-  /** Checks canvas element anchors. */
-  readonly elements: Pick<DocumentModel["elements"], "hasElement">;
 }
 
 /**
@@ -24,20 +22,17 @@ interface CommentThreadCreator {
  * The caller retains ownership of the document.
  *
  * @param document - Document owning the anchor and comments.
- * @param anchorId - Existing block or element ID.
- * @param anchorType - Family of the anchored object.
+ * @param blockAnchorId - ID of the existing block receiving the thread.
  * @returns The newly persisted thread record.
  * @throws If the anchor does not exist or plugin data cannot be stored.
  */
 export function createCommentThread(
   document: CommentThreadCreator,
-  anchorId: string,
-  anchorType: EditorSide["anchorType"],
+  blockAnchorId: string,
 ): EditorSide {
   return document.history.batchUpdates(() => {
     const thread = createEditorSide(document, {
-      anchorId,
-      anchorType,
+      blockAnchorId,
       type: COMMENT_SIDE_TYPE,
       data: { resolved: false },
     });

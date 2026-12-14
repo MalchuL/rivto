@@ -6,14 +6,12 @@ export type EditorSideSpacing = "reserve" | "flow";
 /** Where the editor side component is displayed relative to the page. */
 export type EditorSidePlacement = "left" | "right" | "full";
 
-/** Persisted, flat side content associated with one document object. */
+/** Persisted, flat side content associated with one document block. */
 export interface EditorSide {
   /** Stable record identity. */
   readonly id: string;
-  /** Document object ID; missing anchors retain their data until restored or removed. */
-  readonly anchorId: string;
-  /** Document object family containing the anchor. */
-  readonly anchorType: "block" | "element";
+  /** Document block ID; the host retains the record while its anchor is missing. */
+  readonly blockAnchorId: string;
   /** Renderer registration selected by the owning extension. */
   readonly type: string;
   /** Whether this side reserves vertical space. */

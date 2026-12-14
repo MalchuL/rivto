@@ -552,7 +552,7 @@ test("adds notes on either side from the block context menu", async ({ page }) =
   await page.goto("/?sideBlocks=1");
   const today = page.locator('[data-journal-document="today"]');
   const anchor = today.locator("[data-block-id]").first();
-  const anchorId = await anchor.getAttribute("data-block-id");
+  const blockAnchorId = await anchor.getAttribute("data-block-id");
   for (const placement of ["left", "right"]) {
     const notes = today.locator(`[data-side-block-placement="${placement}"]`);
     const before = await notes.count();
@@ -581,9 +581,9 @@ test("adds notes on either side from the block context menu", async ({ page }) =
       (noteId) =>
         window.__rivtoDemo.editor
           .getDocument()
-          .pluginData.get<{ anchorId: string }>(`rivto.side-blocks.${noteId}`)?.anchorId,
+          .pluginData.get<{ blockAnchorId: string }>(`rivto.side-blocks.${noteId}`)?.blockAnchorId,
       id,
     );
-    expect(savedAnchor).toBe(anchorId);
+    expect(savedAnchor).toBe(blockAnchorId);
   }
 });

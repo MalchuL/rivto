@@ -27,7 +27,7 @@ interface EditableSideBlockEditor {
 /** Input for a document-owned editable side block. */
 export interface CreateEditableSideBlockInput {
   /** Existing authored block inside the prepared page. */
-  readonly anchorId: string;
+  readonly blockAnchorId: string;
   /** Registered side-block renderer type. */
   readonly type: string;
   /** Vertical spacing policy; defaults to reserve. */
@@ -71,7 +71,7 @@ export function createEditableSideBlock(
   if (!topology) {
     throw new Error("Prepare the side-block page before creating editable side blocks");
   }
-  if (!isAuthoredPageDescendant(editor.blocks, input.anchorId, topology.pageRootId)) {
+  if (!isAuthoredPageDescendant(editor.blocks, input.blockAnchorId, topology.pageRootId)) {
     throw new Error("Editable side blocks require an anchor inside the prepared page");
   }
   assertSideBlockLayout(input);
@@ -79,7 +79,7 @@ export function createEditableSideBlock(
   return editor.history.batchUpdates(() => {
     const root = editor.blocks.insertBlock(input.container, { parentId: topology.storageRootId });
     const sideBlock = createEditorSide(document, {
-      anchorId: input.anchorId,
+      blockAnchorId: input.blockAnchorId,
       type: input.type,
       spacing: input.spacing,
       placement: input.placement,
@@ -94,17 +94,17 @@ export function createEditableSideBlock(
  * Checks whether a block is below the hidden authored-page root.
  *
  * @param blocks - Hierarchy reader for the current document.
- * @param anchorId - Candidate visible page block.
+ * @param blockAnchorId - Candidate visible page block.
  * @param pageRootId - Prepared page boundary that must contain the anchor.
  * @returns Whether walking current parents reaches the page root.
  */
 function isAuthoredPageDescendant(
   blocks: Pick<EditableSideBlockEditor["blocks"], "getParentId">,
-  anchorId: string,
+  blockAnchorId: string,
   pageRootId: string,
 ): boolean {
   const visited = new Set<string>();
-  let current = blocks.getParentId(anchorId);
+  let current = blocks.getParentId(blockAnchorId);
   while (current !== undefined && current !== null && !visited.has(current)) {
     if (current === pageRootId) {
       return true;

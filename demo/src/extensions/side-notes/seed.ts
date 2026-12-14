@@ -20,10 +20,10 @@ export function seedDemoSideBlocks(editor: SideBlockDemoEditor): void {
   if (!topology) {
     throw new Error("Prepare the side-block page before seeding demo side blocks");
   }
-  const anchorId = editor.blocks.getChildIds(topology.pageRootId)[0];
-  if (!anchorId) {
+  const blockAnchorId = editor.blocks.getChildIds(topology.pageRootId)[0];
+  if (!blockAnchorId) {
     return;
   }
-  createSideNote(editor, anchorId, "left", "flow", "A note on the left.");
-  createSideNote(editor, anchorId, "right", "flow", "A note on the right.");
+  createSideNote(editor, blockAnchorId, "left", "flow", "A note on the left.");
+  createSideNote(editor, blockAnchorId, "right", "flow", "A note on the right.");
 }

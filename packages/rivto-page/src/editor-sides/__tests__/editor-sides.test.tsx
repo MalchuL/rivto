@@ -12,8 +12,7 @@ import { TestBlockEditorAdapter } from "../../test-utils/test-block-editor-adapt
 
 const side: EditorSide = {
   id: "note",
-  anchorId: "shared",
-  anchorType: "block",
+  blockAnchorId: "shared",
   type: "test.note",
   placement: "right",
   spacing: "reserve",
@@ -163,7 +162,7 @@ function mountSides(sides: readonly EditorSide[] = [side]) {
 test.each([false, true])(
   "uses only the mounted occurrence, including after virtual remount (multiple anchors %s)",
   async (multiple) => {
-    const sides = multiple ? [side, { ...side, id: "other", anchorId: "other" }] : [side];
+    const sides = multiple ? [side, { ...side, id: "other", blockAnchorId: "other" }] : [side];
     const { adapter, host, root, item, unmount } = mountSides(sides);
     const query = jest.spyOn(root, "querySelectorAll");
     const rows = root.querySelectorAll<HTMLElement>('[data-block-id="shared"] > .rivto-block-row');

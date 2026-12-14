@@ -187,7 +187,7 @@ test("a full-width flow item does not reserve vertical space", async ({ page }) 
     const editor = demo.editor;
     const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
     return demo.createEditableSideBlock(editor, {
-      anchorId: editor.blocks.getChildIds(pageRootId)[0]!,
+      blockAnchorId: editor.blocks.getChildIds(pageRootId)[0]!,
       type: "note",
       spacing: "flow",
       placement: "full",
@@ -249,7 +249,7 @@ test("centers isolated reserve and flow frames on their own anchor rows", async 
         { parentId: pageRootId },
       );
       const note = demo.createEditableSideBlock(editor, {
-        anchorId: anchor.id,
+        blockAnchorId: anchor.id,
         type: "note",
         spacing,
         placement: index === 0 ? "left" : "right",
@@ -258,12 +258,12 @@ test("centers isolated reserve and flow frames on their own anchor rows", async 
           children: [{ type: "paragraph", content: `${spacing} note` }],
         },
       });
-      return { anchorId: anchor.id, noteId: note.id };
+      return { blockAnchorId: anchor.id, noteId: note.id };
     });
   });
 
   for (const fixture of fixtures) {
-    const anchor = today.locator(`[data-block-id="${fixture.anchorId}"]`).first();
+    const anchor = today.locator(`[data-block-id="${fixture.blockAnchorId}"]`).first();
     const row = anchor.locator(":scope > .rivto-block-row");
     const note = today.locator(`[data-side-block-id="${fixture.noteId}"]`);
     await expect(note).toBeVisible();
@@ -312,11 +312,11 @@ test("stacks multiple side blocks without overlap and reserves space for a later
     const demo = (window as SideBlockDemoWindow).__rivtoDemo;
     const editor = demo.editor;
     const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
-    const anchorId = editor.blocks.getChildIds(pageRootId)[0]!;
+    const blockAnchorId = editor.blocks.getChildIds(pageRootId)[0]!;
     return (["flow", "reserve"] as const).map(
       (spacing) =>
         demo.createEditableSideBlock(editor, {
-          anchorId,
+          blockAnchorId,
           type: "note",
           spacing,
           placement: "right",
@@ -358,7 +358,7 @@ test("keeps side content attached when its anchor moves", async ({ page }) => {
     const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
     const [anchor, next] = editor.blocks.getChildIds(pageRootId);
     const note = demo.createEditableSideBlock(editor, {
-      anchorId: anchor!,
+      blockAnchorId: anchor!,
       type: "note",
       spacing: "reserve",
       placement: "right",
@@ -414,9 +414,9 @@ test("places side blocks attached to different anchors without overlap", async (
       .getChildIds(pageRootId)
       .slice(0, 2)
       .map(
-        (anchorId, index) =>
+        (blockAnchorId, index) =>
           demo.createEditableSideBlock(editor, {
-            anchorId,
+            blockAnchorId,
             type: "note",
             spacing: "reserve",
             placement: "right",
@@ -451,7 +451,7 @@ test("hides side content while a virtualized anchor is unmounted and restores it
     const editor = demo.editor;
     const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
     const pageRows = editor.blocks.getChildIds(pageRootId);
-    const anchorId = pageRows[0]!;
+    const blockAnchorId = pageRows[0]!;
     let noteId = "";
     editor.history.batchUpdates(() => {
       let previous = pageRows.at(-1)!;
@@ -462,7 +462,7 @@ test("hides side content while a virtualized anchor is unmounted and restores it
         ).id;
       }
       noteId = demo.createEditableSideBlock(editor, {
-        anchorId,
+        blockAnchorId,
         type: "note",
         spacing: "reserve",
         placement: "right",
@@ -472,10 +472,10 @@ test("hides side content while a virtualized anchor is unmounted and restores it
         },
       }).id;
     });
-    return { anchorId, noteId };
+    return { blockAnchorId, noteId };
   });
   await page.getByRole("checkbox", { name: "Virtualize page" }).check();
-  const anchor = today.locator(`[data-block-id="${fixture.anchorId}"]`);
+  const anchor = today.locator(`[data-block-id="${fixture.blockAnchorId}"]`);
   const side = today.locator(`[data-side-block-id="${fixture.noteId}"]`);
   await anchor.scrollIntoViewIfNeeded();
   await expect(side).toBeVisible();

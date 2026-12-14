@@ -54,7 +54,7 @@ type EditableSideBlockEditor = Parameters<typeof createEditableSideBlock>[0];
  * Creates a note association and its independent document subtree together.
  *
  * @param editor - Editor owning the document and block creation policy.
- * @param anchorId - Document block that anchors the note.
+ * @param blockAnchorId - Document block that anchors the note.
  * @param placement - Requested position relative to its anchor.
  * @param spacing - Whether the note reserves space in the page layout.
  * @param content - Optional initial text for its first block.
@@ -63,14 +63,14 @@ type EditableSideBlockEditor = Parameters<typeof createEditableSideBlock>[0];
  */
 export function createSideNote(
   editor: EditableSideBlockEditor & Pick<ReactEditorApi, "defaultWritingBlockFactory">,
-  anchorId: string,
+  blockAnchorId: string,
   placement: EditorSidePlacement,
   spacing: EditorSideSpacing,
   content?: string,
 ): void {
   const input = editor.defaultWritingBlockFactory.createEmptyBlock();
   createEditableSideBlock(editor, {
-    anchorId,
+    blockAnchorId,
     type: "note",
     placement,
     spacing,

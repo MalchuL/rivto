@@ -1,4 +1,4 @@
-/** Installs a shared thread renderer with Page actions and optional Edgeless presentation. */
+/** Installs the thread renderer and comment actions for Page. */
 import type { ComponentType } from "react";
 import type { EditorSideRegistry, EditorSideRendererProps } from "@chulane/rivto-page";
 import type {
@@ -9,7 +9,6 @@ import type {
 import { COMMENT_SIDE_TYPE } from "./model/constants";
 import { createCommentThread } from "./model/comment-thread";
 import { CommentThread } from "./view/comment-thread-view";
-import { createCanvasCommentsBoundary } from "./view/canvas-comments";
 import type { CommentAuthor } from "./model/types";
 import "./view/comments.css";
 
@@ -17,7 +16,7 @@ import "./view/comments.css";
 type CommentsOptions = {
   /** Registration capability borrowed from the editor sides displayed by this demo. */
   readonly registry: Pick<EditorSideRegistry, "register">;
-  /** Install just the Page context-menu action and renderer on the default journal. */
+  /** Install the Page context-menu action and renderer without the slash command. */
   readonly menuOnly?: boolean;
   /**
    * Resolves the Page occurrence for prepared documents. Unscoped panels are used by default.
@@ -28,7 +27,7 @@ type CommentsOptions = {
   readonly getPageRootId?: EditorSidesExtensionOptions["getPageRootId"];
   /** Optional author for messages created by this editor. */
   readonly author?: CommentAuthor;
-  /** Optional thread renderer used in page and canvas views; defaults to the built-in thread. */
+  /** Optional Page thread renderer; defaults to the built-in editable thread. */
   readonly component?: ComponentType<EditorSideRendererProps>;
 };
 
@@ -87,7 +86,7 @@ function commentPageAction(getPageRootId: CommentsOptions["getPageRootId"]) {
    * @throws If the anchor or comment data cannot be stored.
    */
   const execute = ({ reactPanel, blockId }: SlashCommandContext) => {
-    createCommentThread(reactPanel.editor.getDocument(), blockId, "block");
+    createCommentThread(reactPanel.editor.getDocument(), blockId);
   };
   return { isAvailable, execute };
 }
@@ -95,9 +94,9 @@ function commentPageAction(getPageRootId: CommentsOptions["getPageRootId"]) {
 /**
  * Registers the Page thread renderer and block menu action in the invoking editor.
  *
- * The slash command and canvas sidebar share the same thread storage and renderer.
- * Menu-only installations omit both. Removing this extension releases its commands,
- * surface wrapper and registry entry while preserving document-owned threads.
+ * The menu action and optional slash command share the same Page anchor check
+ * and thread creation operation. Removing this extension releases the actions
+ * and registry entry while preserving document-owned threads.
  *
  * @param options - Shared registry, optional author, renderer and Page scope.
  * @returns The extension that owns the comment presentation and creation actions.
@@ -107,7 +106,7 @@ export function commentsExtension(options: CommentsOptions): ReactEditorExtensio
   return {
     id: "comments",
     /**
-     * Registers this editor’s thread renderer, menu entry and optional canvas and slash actions.
+     * Registers this editor’s Page thread renderer, menu entry and optional slash action.
      *
      * @param editor - Editor whose extension lifecycle owns these registrations.
      * @returns Installs each contribution for this extension’s lifetime.
@@ -130,10 +129,6 @@ export function commentsExtension(options: CommentsOptions): ReactEditorExtensio
       if (options.menuOnly) {
         return;
       }
-      editor.surfaces.registerEditorWrapper(
-        createCanvasCommentsBoundary(CommentComponent),
-        "edgeless",
-      );
       editor.slashCommands.register({
         id: "comment.create",
         title: "Comment",

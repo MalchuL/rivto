@@ -39,7 +39,7 @@ for (const repeat of [1, 200]) {
         window as SideBlockDemoWindow
       ).__rivtoDemo;
       const pageRoot = getSideBlockPage(editor.getDocument())!.pageRootId;
-      const anchorId = editor.blocks.getChildIds(pageRoot)[0]!;
+      const blockAnchorId = editor.blocks.getChildIds(pageRoot)[0]!;
       return (["left", "right"] as const).map((placement) => {
         const type = `test.offset-${placement}`;
         editorSideRegistry.register({
@@ -49,7 +49,7 @@ for (const repeat of [1, 200]) {
         });
         return createEditableSideBlock(editor, {
           type,
-          anchorId,
+          blockAnchorId,
           placement,
           spacing: "flow",
           container: { type: "demo.side-note-container", children: [] },

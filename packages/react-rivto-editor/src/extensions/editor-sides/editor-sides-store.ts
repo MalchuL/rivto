@@ -17,10 +17,8 @@ const EDITOR_SIDE_WIDTHS_PLUGIN_ID = "rivto.side-block-widths.";
 
 /** Fields required to create an editor side. */
 export interface CreateEditorSideInput {
-  /** Existing document block or element to associate with the side content. */
-  readonly anchorId: string;
-  /** Anchor family; defaults to block. */
-  readonly anchorType?: EditorSide["anchorType"];
+  /** Existing document block to associate with the side content. */
+  readonly blockAnchorId: string;
   /** Registered renderer type. */
   readonly type: string;
   /** Side content data accepted by the document's portable-value validation. */
@@ -76,8 +74,10 @@ export function getEditorSide(document: EditorSideLookup, id: string): EditorSid
  * @returns Detached association, or undefined when it is missing or invalid.
  */
 function getEditorSideRecord(document: EditorSideLookup, id: string): EditorSide | undefined {
-  const side = document.pluginData.get<unknown>(`${EDITOR_SIDES_PLUGIN_ID}${id}`);
-  return isEditorSide(side) && side.id === id ? side : undefined;
+  const side = readStoredEditorSide(
+    document.pluginData.get<unknown>(`${EDITOR_SIDES_PLUGIN_ID}${id}`),
+  );
+  return side?.id === id ? side : undefined;
 }
 
 /**
@@ -95,11 +95,15 @@ export function getEditorSides(document: EditorSideReader): EditorSide[] {
       const id = key.startsWith(EDITOR_SIDES_PLUGIN_ID)
         ? key.slice(EDITOR_SIDES_PLUGIN_ID.length)
         : undefined;
-      if (!id || !isEditorSide(value) || value.id !== id) {
+      if (!id) {
+        return [];
+      }
+      const side = readStoredEditorSide(value);
+      if (side?.id !== id) {
         return [];
       }
       const width = namespaces[`${EDITOR_SIDE_WIDTHS_PLUGIN_ID}${id}`];
-      return [isEditorSideWidth(width) ? { ...value, width } : value];
+      return [isEditorSideWidth(width) ? { ...side, width } : side];
     })
     .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
 }
@@ -110,24 +114,18 @@ export function getEditorSides(document: EditorSideReader): EditorSide[] {
  * @param document - Document owning the anchor, history, and plugin data.
  * @param input - Anchor, renderer type, data, and optional layout policies.
  * @returns The detached newly created editor side.
- * @throws If the anchor or type is invalid, or the data is not portable.
+ * @throws If the anchor block is missing, the type or layout is invalid, or the data is not portable.
  */
 export function createEditorSide(
   document: EditorSideDocument,
   input: CreateEditorSideInput,
 ): EditorSide {
-  const anchorType = input.anchorType ?? "block";
-  const exists =
-    anchorType === "block"
-      ? document.blocks.hasBlock(input.anchorId)
-      : document.elements.hasElement(input.anchorId);
-  if (!exists || !input.type.trim()) {
-    throw new Error("Editor sides require an existing anchor and a nonempty type");
+  if (!document.blocks.hasBlock(input.blockAnchorId) || !input.type.trim()) {
+    throw new Error("Editor sides require an existing block anchor and a nonempty type");
   }
   const side: EditorSide = {
     id: crypto.randomUUID(),
-    anchorId: input.anchorId,
-    anchorType,
+    blockAnchorId: input.blockAnchorId,
     type: input.type,
     spacing: input.spacing ?? "reserve",
     placement: input.placement ?? "right",
@@ -214,9 +212,35 @@ export function deleteEditorSide(document: EditorSideDeleter, id: string): boole
 }
 
 /**
- * Checks the structural fields required to safely render a stored record.
+ * Reads both current and older Page associations as block-anchored records.
+ *
+ * Old snapshots identify the anchor with `anchorId` and may include `anchorType`.
+ * Element-anchored records stay in plugin data without entering the Page view,
+ * even when a block has the same ID. Reading does not write a migration.
  *
  * @param value - Detached, untrusted plugin-data value.
+ * @returns A validated Page record, or undefined for unsupported or malformed data.
+ */
+function readStoredEditorSide(value: unknown): EditorSide | undefined {
+  if (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    ("anchorId" in value || "anchorType" in value)
+  ) {
+    const { anchorId, anchorType, ...record } = value as Record<string, unknown>;
+    if (anchorType !== undefined && anchorType !== "block") {
+      return undefined;
+    }
+    value = { blockAnchorId: anchorId, ...record };
+  }
+  return isEditorSide(value) ? value : undefined;
+}
+
+/**
+ * Checks the structural fields required to safely render a Page record.
+ *
+ * @param value - New record or detached plugin data with a block anchor.
  * @returns Whether the value has the supported editor-side structure.
  */
 function isEditorSide(value: unknown): value is EditorSide {
@@ -227,9 +251,8 @@ function isEditorSide(value: unknown): value is EditorSide {
   return (
     typeof side.id === "string" &&
     !!side.id &&
-    typeof side.anchorId === "string" &&
-    !!side.anchorId &&
-    (side.anchorType === "block" || side.anchorType === "element") &&
+    typeof side.blockAnchorId === "string" &&
+    !!side.blockAnchorId &&
     typeof side.type === "string" &&
     !!side.type.trim() &&
     (side.spacing === "reserve" || side.spacing === "flow") &&

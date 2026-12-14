@@ -100,7 +100,7 @@ const DEMO_OPEN_FILE_ROUTE = "/__rivto_demo_open_file";
 
 /**
  * Installs editable notes and Page comments for journals with side blocks enabled.
- * The sideBlocks query parameter also enables the comment slash command and canvas sidebar.
+ * The sideBlocks query parameter also enables the Page comment slash command.
  *
  * @param showExamples - Whether the default journal displays side-note examples.
  * @param registry - Optional registry shared with the demo inspection fixture.

@@ -22,10 +22,8 @@ export interface EditorSideWriter {
   readonly history: Pick<DocumentModel["history"], "batchUpdates">;
 }
 
-/** Anchor lookup and persistence needed to create an editor side. */
+/** Block lookup and persistence needed to create an editor side. */
 export interface EditorSideDocument extends EditorSideWriter {
   /** Checks whether a block anchor exists. */
   readonly blocks: Pick<DocumentModel["blocks"], "hasBlock">;
-  /** Checks whether an element anchor exists. */
-  readonly elements: Pick<DocumentModel["elements"], "hasElement">;
 }

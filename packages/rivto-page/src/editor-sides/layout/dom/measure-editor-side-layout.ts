@@ -77,7 +77,7 @@ function measureEditorSides(
   }
   return sides
     .flatMap((side) => {
-      const anchor = anchors.get(side.anchorId);
+      const anchor = anchors.get(side.blockAnchorId);
       const row = anchor && blockLayoutRegion(anchor, "row");
       const item = items.get(side.id);
       if (!row || !item) {
@@ -139,7 +139,7 @@ function resolveEditorSideAnchors(
   surface: HTMLElement,
   anchors: Map<string, HTMLElement>,
 ): void {
-  const missing = new Set(sides.map((side) => side.anchorId));
+  const missing = new Set(sides.map((side) => side.blockAnchorId));
   for (const [id, anchor] of anchors) {
     if (
       anchor.dataset.blockId === id &&

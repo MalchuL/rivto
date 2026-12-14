@@ -118,7 +118,7 @@ test("keeps full and narrow notes on their host-defined layouts", async ({ page 
     const document = demo.editor.getDocument();
     const { pageRootId } = demo.getSideBlockPage(document)!;
     return demo.createEditableSideBlock(demo.editor, {
-      anchorId: document.blocks.getChildIds(pageRootId)[0]!,
+      blockAnchorId: document.blocks.getChildIds(pageRootId)[0]!,
       type: "note",
       placement: "full",
       width: 400,

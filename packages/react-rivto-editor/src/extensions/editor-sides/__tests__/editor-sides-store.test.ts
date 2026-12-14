@@ -18,10 +18,13 @@ it("reads only the requested valid editor side record", async () => {
   const document = editor.getDocument();
   const anchor = editor.blocks.insertBlock({ type: "paragraph" });
   const side = createEditorSide(document, {
-    anchorId: anchor.id,
+    blockAnchorId: anchor.id,
     type: "note",
     data: { text: "One" },
   });
+  expect(side.blockAnchorId).toBe(anchor.id);
+  expect(side).not.toHaveProperty("anchorId");
+  expect(side).not.toHaveProperty("anchorType");
   document.pluginData.set("unrelated", { large: "x".repeat(10_000) });
   const get = jestApi.spyOn(document.pluginData, "get");
   const getAll = jestApi.spyOn(document.pluginData, "getAll");
@@ -42,12 +45,12 @@ it("lists valid editor sides with one plugin-data snapshot", async () => {
   const document = editor.getDocument();
   const anchor = editor.blocks.insertBlock({ type: "paragraph" });
   const first = createEditorSide(document, {
-    anchorId: anchor.id,
+    blockAnchorId: anchor.id,
     type: "comment",
     data: { text: "One" },
   });
   const second = createEditorSide(document, {
-    anchorId: anchor.id,
+    blockAnchorId: anchor.id,
     type: "note",
     data: { text: "Two" },
     spacing: "flow",
@@ -70,7 +73,7 @@ it("updates and deletes editor sides through history without deleting them with 
   const document = editor.getDocument();
   const anchor = editor.blocks.insertBlock({ type: "paragraph", content: "Anchor" });
   const first = createEditorSide(document, {
-    anchorId: anchor.id,
+    blockAnchorId: anchor.id,
     type: "comment",
     data: { text: "One" },
   });
@@ -98,10 +101,15 @@ it("validates widths and preserves the latest record through resize undo", async
   const document = editor.getDocument();
   const anchor = editor.blocks.insertBlock({ type: "paragraph" });
   expect(() =>
-    createEditorSide(document, { anchorId: anchor.id, type: "note", data: "Side", width: 119 }),
+    createEditorSide(document, {
+      blockAnchorId: anchor.id,
+      type: "note",
+      data: "Side",
+      width: 119,
+    }),
   ).toThrow(/Invalid editor-side layout/);
   const side = createEditorSide(document, {
-    anchorId: anchor.id,
+    blockAnchorId: anchor.id,
     type: "note",
     data: { text: "Initial" },
     width: 220,
@@ -128,7 +136,7 @@ it("round trips editor sides through snapshots without including them in block c
   const document = editor.getDocument();
   const anchor = editor.blocks.insertBlock({ type: "paragraph", content: "Anchor" });
   const side = createEditorSide(document, {
-    anchorId: anchor.id,
+    blockAnchorId: anchor.id,
     type: "note",
     data: "Side",
     width: 320,
@@ -154,8 +162,8 @@ it("merges independently created editor sides when peers start without side data
   const editor = await createTestCoreEditor({ document: left });
   const anchor = editor.blocks.insertBlock({ type: "paragraph", content: "Shared" });
   rightCrdt.applySnapshot(leftCrdt.getSnapshot());
-  const first = createEditorSide(left, { anchorId: anchor.id, type: "note", data: "Left" });
-  const second = createEditorSide(right, { anchorId: anchor.id, type: "note", data: "Right" });
+  const first = createEditorSide(left, { blockAnchorId: anchor.id, type: "note", data: "Left" });
+  const second = createEditorSide(right, { blockAnchorId: anchor.id, type: "note", data: "Right" });
   const leftSnapshot = leftCrdt.getSnapshot();
   const rightSnapshot = rightCrdt.getSnapshot();
   leftCrdt.applySnapshot(rightSnapshot);
@@ -182,7 +190,7 @@ it.each([false, true])(
     try {
       source.blocks.insertBlock({ id: "anchor", type: "paragraph" });
       const side = createEditorSide(source, {
-        anchorId: "anchor",
+        blockAnchorId: "anchor",
         type: "note",
         data: "Before",
         width: 240,
@@ -207,12 +215,11 @@ it.each([false, true])(
   },
 );
 
-it("loads an externally supplied side record and keeps its width override separate from edits", async () => {
+it("loads Page side records and keeps width overrides separate from content edits", async () => {
   const document = new DocumentModelImpl(new YjsDoc("external-side-snapshot"));
   const record = {
     id: "discussion",
-    anchorId: "rectangle",
-    anchorType: "element",
+    blockAnchorId: "paragraph",
     type: "discussion",
     width: 220,
     spacing: "flow",
@@ -237,6 +244,39 @@ it("loads an externally supplied side record and keeps its width override separa
     expect(getEditorSide(document, record.id)).toEqual({ ...record, width: 380 });
     document.history.undo();
     expect(getEditorSide(document, record.id)).toEqual({ ...record, width: 300 });
+  } finally {
+    await document.destroy();
+  }
+});
+
+it("reads legacy block anchors and leaves legacy element records in plugin data", async () => {
+  const document = new DocumentModelImpl(new YjsDoc("legacy-side-snapshot"));
+  const record = {
+    id: "legacy-block",
+    type: "comment",
+    spacing: "reserve",
+    placement: "right",
+    createdAt: 123,
+    data: "Initial",
+  };
+  const block = { ...record, anchorId: "shared", anchorType: "block" };
+  const element = { ...block, id: "legacy-element", anchorType: "element" };
+  const blockKey = "rivto.side-blocks.legacy-block";
+  const elementKey = "rivto.side-blocks.legacy-element";
+  try {
+    document.loadSnapshot({
+      ...document.getSnapshot(),
+      pluginData: { [blockKey]: block, [elementKey]: element },
+    });
+    expect(getEditorSides(document)).toEqual([{ ...record, blockAnchorId: "shared" }]);
+    expect(updateEditorSideData(document, block.id, "Edited")).toBe(true);
+    expect(document.pluginData.get(blockKey)).toEqual({
+      ...record,
+      blockAnchorId: "shared",
+      data: "Edited",
+    });
+    expect(getEditorSide(document, element.id)).toBeUndefined();
+    expect(document.pluginData.get(elementKey)).toEqual(element);
   } finally {
     await document.destroy();
   }

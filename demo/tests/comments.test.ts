@@ -21,7 +21,7 @@ test("creates a shared message map with the thread so concurrent first replies m
   const left = new DocumentModelImpl(leftCrdt);
   const right = new DocumentModelImpl(rightCrdt);
   const anchor = left.blocks.insertBlock({ type: "paragraph" });
-  const thread = createCommentThread(left, anchor.id, "block");
+  const thread = createCommentThread(left, anchor.id);
   const messagesNamespace = `rivto.comment-messages.${thread.id}`;
   rightCrdt.applySnapshot(leftCrdt.getSnapshot());
   left.pluginData.setField(messagesNamespace, "left", { content: "Left" });
@@ -44,7 +44,7 @@ test("keeps the first comment and replies independent through edit and deletion"
   const document = new DocumentModelImpl(new YjsDoc("comment-history"));
   try {
     const anchor = document.blocks.insertBlock({ type: "paragraph" });
-    const thread = createCommentThread(document, anchor.id, "block");
+    const thread = createCommentThread(document, anchor.id);
     const messagesNamespace = `rivto.comment-messages.${thread.id}`;
     const args = { document, threadId: thread.id, author: { id: "demo", name: "Demo" } };
     let rootId: string | undefined;

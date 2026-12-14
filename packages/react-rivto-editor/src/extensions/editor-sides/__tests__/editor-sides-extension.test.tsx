@@ -69,7 +69,11 @@ test("installs on an ordinary Page without preparing the document or remounting 
   });
   const doc = core.getDocument();
   const anchor = core.blocks.insertBlock({ type: "paragraph" });
-  const record = createEditorSide(doc, { anchorId: anchor.id, type: "label", data: "Initial" });
+  const record = createEditorSide(doc, {
+    blockAnchorId: anchor.id,
+    type: "label",
+    data: "Initial",
+  });
   registry.register({
     type: "label",
     render: ({ side, update }: EditorSideRendererProps) => (

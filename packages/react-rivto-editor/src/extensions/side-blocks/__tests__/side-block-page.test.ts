@@ -98,7 +98,7 @@ test("runs creation processors once and bypasses interactive move rejection duri
   expect(editor.blocks.getBlockNode(topology.storageRootId)?.content).toBe("!");
 
   const sideBlock = createEditableSideBlock(panel.editor, {
-    anchorId: authored.id,
+    blockAnchorId: authored.id,
     type: "note",
     container: {
       id: "note-root",
@@ -123,7 +123,7 @@ test("rejects editable creation before every write when page, anchor, or contain
 
   expect(() =>
     createEditableSideBlock(panel.editor, {
-      anchorId: authored.id,
+      blockAnchorId: authored.id,
       type: "note",
       container: { id: "note-root", type: "paragraph" },
     }),
@@ -135,14 +135,14 @@ test("rejects editable creation before every write when page, anchor, or contain
   const batchUpdates = jestApi.spyOn(editor.history, "batchUpdates");
   expect(() =>
     createEditableSideBlock(panel.editor, {
-      anchorId: topology.storageRootId,
+      blockAnchorId: topology.storageRootId,
       type: "note",
       container: { id: "note-root", type: "paragraph" },
     }),
   ).toThrow(/anchor inside/);
   expect(() =>
     createEditableSideBlock(panel.editor, {
-      anchorId: authored.id,
+      blockAnchorId: authored.id,
       type: "note",
       container: { id: "note-root", type: "missing.type" },
     }),
@@ -150,7 +150,7 @@ test("rejects editable creation before every write when page, anchor, or contain
   batchUpdates.mockClear();
   expect(() =>
     createEditableSideBlock(panel.editor, {
-      anchorId: authored.id,
+      blockAnchorId: authored.id,
       type: "note",
       width: 100,
       container: { id: "invalid-width-note", type: "paragraph" },
@@ -172,7 +172,7 @@ test("creates exact note identities with one-step undo and ordinary nested editi
   editor.history.clear();
 
   const sideBlock = createEditableSideBlock(panel.editor, {
-    anchorId: authored.id,
+    blockAnchorId: authored.id,
     type: "note",
     placement: "left",
     spacing: "flow",

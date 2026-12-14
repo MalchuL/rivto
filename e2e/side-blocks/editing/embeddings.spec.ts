@@ -73,8 +73,8 @@ test("copies an embedding of a side block and edits its original through the ref
     const editor = window.__rivtoDemo.editor;
     const note = editor
       .getDocument()
-      .pluginData.get<{ anchorId: string }>(`rivto.side-blocks.${id}`)!;
-    editor.blocks.removeBlock(note.anchorId);
+      .pluginData.get<{ blockAnchorId: string }>(`rivto.side-blocks.${id}`)!;
+    editor.blocks.removeBlock(note.blockAnchorId);
   }, noteId);
   await expect(side).toBeHidden();
   await expect(target).toHaveText("Edited through reference");
@@ -109,9 +109,9 @@ test("resolves a side-block reference in its source document when another docume
     const blockId = "side-reference-collision";
     const sourcePage = demo.getSideBlockPage(source.getDocument())!;
     const targetPage = demo.getSideBlockPage(target.getDocument())!;
-    const anchorId = source.blocks.getChildIds(sourcePage.pageRootId)[0]!;
+    const blockAnchorId = source.blocks.getChildIds(sourcePage.pageRootId)[0]!;
     demo.createEditableSideBlock(source, {
-      anchorId,
+      blockAnchorId,
       type: "note",
       spacing: "flow",
       placement: "left",
@@ -250,9 +250,9 @@ test("does not render an anchor's side content in its embedding", async ({ page 
       .getChildIds(pageRootId)
       .map((id) => editor.blocks.getBlockNode(id))
       .find((block) => block?.type === "embedding")!;
-    const anchorId = String(embedding.props.targetBlockId);
+    const blockAnchorId = String(embedding.props.targetBlockId);
     const note = demo.createEditableSideBlock(editor, {
-      anchorId,
+      blockAnchorId,
       type: "note",
       spacing: "reserve",
       placement: "right",
@@ -261,10 +261,10 @@ test("does not render an anchor's side content in its embedding", async ({ page 
         children: [{ type: "paragraph", content: "outside embedding" }],
       },
     });
-    return { anchorId, noteId: note.id };
+    return { blockAnchorId, noteId: note.id };
   });
   await expect(today.locator(`[data-side-block-id="${fixture.noteId}"]`)).toBeVisible();
-  await expect(today.locator(`[data-block-id="${fixture.anchorId}"]`).first()).toBeVisible();
+  await expect(today.locator(`[data-block-id="${fixture.blockAnchorId}"]`).first()).toBeVisible();
   await expect(embedded.locator("[data-side-block-id]")).toHaveCount(0);
   await expect(embedded.locator("[data-side-layout]")).toHaveCount(0);
   await embedded.locator("[data-block-content]").first().click();

@@ -12,7 +12,7 @@ For a document-backed Page, create one `EditorSideRegistry` and install
 subscribes to document plugin data and installs the Page wrapper automatically.
 Extensions register content types with that same registry. A lightweight card
 can store its content directly in its record. The demo discussion extension
-stores messages separately and renders element discussions on the canvas.
+stores messages separately and displays a thread beside its block on Page.
 Block clipboard payloads exclude these document plugin records.
 
 ## Page setup for editable block content
@@ -181,14 +181,14 @@ const anchor = reactEditor.blocks.insertBlock(
 );
 
 createEditorSide(reactEditor.getDocument(), {
-  anchorId: anchor.id,
+  blockAnchorId: anchor.id,
   type: LIGHTWEIGHT_NOTE_TYPE,
   data: "A lightweight note",
   spacing: "flow",
 });
 
 const note = createEditableSideBlock(reactEditor, {
-  anchorId: anchor.id,
+  blockAnchorId: anchor.id,
   type: EDITABLE_NOTE_TYPE,
   placement: "right",
   spacing: "reserve",
@@ -353,7 +353,7 @@ reactEditor.history.batchUpdates(() => {
 });
 ```
 
-The persisted association fields are `id`, `anchorId`, `anchorType`, `type`,
+The persisted association fields are `id`, `blockAnchorId`, `type`,
 `spacing`, `placement`, optional `width`, `createdAt`, and portable `data`. For
 editable records, `data` contains `rootBlockId`. The page descriptor persists `pageRootId` and
 `storageRootId`; the reserved document roots use the
@@ -364,8 +364,8 @@ fields. A schema-v9 snapshot therefore contains both complete root trees in
 
 The demo's comments extension registers the `comment` renderer on the shared
 registry. The regular journal exposes **Add comment** in the block menu.
-With `?sideBlocks`, the demo also installs the discussion commands and the
-Edgeless sidebar. A thread can be attached to a block on an ordinary,
+With `?sideBlocks`, the demo also installs the Page comment slash command.
+A thread can be attached to a block on an ordinary,
 unprepared Page. Its renderer receives `EditorSideRendererProps`; each
 message occupies a separate collaborative field in the thread's namespace.
 Concurrent changes to distinct messages merge. Edits to the same message use

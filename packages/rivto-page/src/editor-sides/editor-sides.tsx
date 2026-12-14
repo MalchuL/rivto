@@ -162,9 +162,6 @@ function useRegisteredSides(sides: readonly EditorSide[], registry: EditorSidesP
   const registeredSides = useMemo(
     () =>
       sides.flatMap((side) => {
-        if (side.anchorType !== "block") {
-          return [];
-        }
         const registration = registry.get(side.type);
         return registration ? [{ side, registration }] : [];
       }),
@@ -172,9 +169,9 @@ function useRegisteredSides(sides: readonly EditorSide[], registry: EditorSidesP
   );
   // Content edits must not tear down row reservations when geometry is unchanged.
   const layoutSnapshot = JSON.stringify(
-    registeredSides.map(({ side: { id, anchorId, spacing, placement }, registration }) => ({
+    registeredSides.map(({ side: { id, blockAnchorId, spacing, placement }, registration }) => ({
       id,
-      anchorId,
+      blockAnchorId,
       spacing,
       placement,
       alignment: registration.layout?.alignment,
