@@ -131,40 +131,135 @@ container also works. Supply CSS lengths with units or CSS expressions. CSS cust
 properties are presentation details, not persisted block data. The provider does not
 bridge variables into detached portals.
 
-## Cards beside Page rows
+## Side columns on Page
 
-`EditorSides` can display a host-provided React component beside a block in a
-standalone `BlockEditor`. Create one `EditorSideRegistry` outside render and
-register each card type with its renderer. Pass the current records and the
-element exposed by the editor ref to the layout.
+Give each mounted Page its own `SideLayoutController`. The host creates it,
+borrows its columns in extensions, and calls `layout.destroy()` on permanent
+disposal. The view subscribes to the controller and measures the surface
+exposed by the editor ref. Components own their content and can render
+arbitrary React nodes, including plain text.
+
+A layout works with temporary React nodes alone. To persist nodes, inject a
+[SideNodeStore](src/editor-sides/side-node-store.ts) and give the column a
+stable `id`. The host owns the store and defines its data, transactions and
+history. Here a temporary hint and a stored task share the same column.
 
 ```tsx
-const [root, setRoot] = useState<HTMLElement | null>(null);
+import { useState } from "react";
+import {
+  BlockEditor,
+  EditorSides,
+  SideLayoutController,
+  useSideNode,
+  type BlockEditorController,
+  type SideColumn,
+  type SideNodeStore,
+} from "@chulane/rivto-page";
 
-return (
-  <EditorSides
-    root={root}
-    sides={sides}
-    registry={registry}
-    onUpdateData={updateData}
-    onUpdateWidth={updateWidth}
-    onRemove={remove}
-  >
-    <BlockEditor editor={editor} ref={setRoot} />
-  </EditorSides>
-);
+function Task({ id }: { id: string }) {
+  const { node, operations } = useSideNode<{ done: boolean }>(id);
+  if (!node) {
+    return null;
+  }
+  return (
+    <button onClick={() => operations.setData("done", !node.data.done)}>
+      {node.data.done ? "Reopen" : "Complete"}
+    </button>
+  );
+}
+
+function createLayout(store: SideNodeStore) {
+  const layout = new SideLayoutController({ store });
+  const column = layout.addColumn({
+    id: "tasks",
+    position: "right",
+    width: 280,
+    offset: 16,
+    gap: 8,
+    alignment: "top",
+    spacing: "reserve",
+    resize: "item",
+  });
+  const unregister = column.register({ type: "task", render: Task, resizable: true });
+  return { layout, column, unregister };
+}
+
+// Invoke on a user action so mounting a view never creates duplicate tasks.
+function addTask(column: SideColumn, blockAnchorId: string) {
+  const hintId = column.append(blockAnchorId, <span>Check this paragraph</span>);
+  const taskId = column.append(blockAnchorId, { type: "task", data: { done: false } });
+  return { hintId, taskId };
+}
+
+function Page({ layout, editor }: { layout: SideLayoutController; editor: BlockEditorController }) {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  return (
+    <EditorSides root={root} controller={layout}>
+      <BlockEditor editor={editor} ref={setRoot} />
+    </EditorSides>
+  );
+}
 ```
 
-Each callback receives the card ID and returns whether the host applied the
-change. A pointer drag previews width locally and calls `onUpdateWidth` on
-release. A horizontal arrow key commits one adjustment. The host supplies the
-updated records to reflect a committed change. Release the disposer returned by
-`registry.register` when its renderer is removed. Cards whose anchors are
-unmounted by virtualization become visible again when their own row returns.
+Use `append`, `prepend` or `insert(blockAnchorId, index, content)` to control a
+block's list order. Indices include temporary nodes and stored entries whose
+renderer is currently absent. When the host changes the list, each temporary
+node stays before its next surviving stored sibling or at the end of the list.
+The layout generates item IDs and unnamed column IDs with `crypto.randomUUID()`.
+A host can supply `generateId` to the controller. IDs must be unique and nonblank.
+
+Use `column.remove(itemId)` for one item, `column.clear(blockAnchorId)` for one
+block and `column.clear()` for all items. These operations remove stored entries
+through the host, including entries without a registered renderer.
+Calling the registration disposer, `layout.removeColumn(column)` or
+`layout.destroy()` leaves stored content intact. A virtualized anchor hides its
+items until its own row returns. `layout.getColumn(id)` finds a mounted column
+without creating it. Each column accepts one registration per type. Adding a
+renderer later reveals previously unknown entries in their saved order.
+
+The registered component receives its node ID. `useSideNode<Data>(id)` reads
+that one snapshot and returns `operations.setData(key, value)` and
+`operations.remove()` bound to the ID. The generic describes the expected
+data shape. The host should validate untrusted data and return a stable
+`getNode(id)` snapshot until the record changes. Payload edits notify that
+node's subscribers. The column subscription covers order, membership, renderer
+names and shared width.
+
+- `position` selects the physical left or right edge, or the center line.
+  A positive `offset` in CSS pixels moves an outer column away from the Page
+  and a center column to the right. The default is zero.
+- `width` accepts a positive CSS pixel count (default 280) or percentage of
+  the Page. For an insertion spanning the Page use `position: "center"`,
+  `width: "100%"` and `alignment: "after"`.
+- `alignment` aligns the entire list to the row's `top`, `center` (default)
+  or `bottom`. Use `before` or `after` for the edges of the visible subtree.
+- `gap` defaults to 8 CSS pixels. `overlap` moves later groups `down` by
+  default. Use `uniform` to redistribute them or `allow` to allow overlap
+  between groups. Columns are independent, even when they share an edge.
+- `spacing` defaults to `reserve`, which makes room outside the full visible
+  subtree. Use `flow` to keep surrounding document content in place.
+- `resize` defaults to `"none"`. With `"item"`, only registrations that set
+  `resizable: true` receive a handle and use their individual saved width.
+  Other entries, including temporary JSX, retain the shared width. With
+  `"column"`, dragging any handle previews the same width on all items and
+  commits one shared preference. Unnamed columns and layouts without a store
+  keep this preference only for their mounted lifetime.
+
+An enabled individual preference takes precedence over a saved column width,
+then the configured width, then 280 CSS pixels. Manual resize controls use
+120–960 CSS pixels and account for the available viewport. Outer columns keep
+their Page-facing edge fixed. Pixel-sized center columns resize on both sides
+of their center line. Percentage-based center columns always retain their
+configured width and have no resize controls.
+
+Dragging previews width locally until release. Escape, lost capture, window
+blur and unmount cancel the preview. Horizontal arrow keys commit a 10-pixel
+adjustment or 50 pixels with Shift. The store supplies the new preference to
+all participating views on commit and restores it on undo when supported.
 The package stylesheet includes the layout, connectors and resize controls.
 
-Document-backed hosts can install an extension that supplies these props for
-each eligible Page. [Document integration and editable notes](../react-rivto-editor/docs/side-blocks.md)
+The React Page surface can supply a host-owned store and manage one layout per
+mounted Page. [Document integration and editable notes](../react-rivto-editor/docs/side-blocks.md)
 
 ## Tailwind CSS and shadcn/ui
 

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { getSideBlockPage as readSideBlockPage } from "@chulane/rivto-react";
+import type { getSideBlockPage as readSideBlockPage } from "../../demo/src/editor-sides/side-block-page";
 
 /**
  * Replaces the authored Page content with the fixture blocks and shows them together in an Edgeless card.

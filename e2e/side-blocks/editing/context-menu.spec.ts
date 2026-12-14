@@ -47,8 +47,10 @@ test("does not intercept context-menu input inside an embedded document", async 
       .find((blockId) =>
         editor.blocks.getBlockNode(blockId)?.content.startsWith("A few plans for slowing down"),
       )!;
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const existing = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     editor.blocks.removeBlock(existing);
     editor.blocks.insertBlock(
@@ -114,8 +116,10 @@ test("collapses and expands a nested side subtree from its context menu", async 
   const noteId = await side.getAttribute("data-side-block-id");
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const parentId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.insertBlock(
       {
@@ -148,8 +152,10 @@ test("targets nested side blocks with dynamically registered context actions", a
   const noteId = await side.getAttribute("data-side-block-id");
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const parentId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.insertBlock(
       {
@@ -219,8 +225,10 @@ test("runs a registered clear action on a side subtree and undoes it", async ({ 
   const noteId = await side.getAttribute("data-side-block-id");
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const parentId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.insertBlock(
       {
@@ -285,9 +293,10 @@ test("runs registered property processors for side context actions and undo", as
   const value = () =>
     page.evaluate((id) => {
       const doc = window.__rivtoDemo.editor.getDocument();
-      const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(
-        `rivto.side-blocks.${id}`,
-      )!;
+      const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+        "nodes",
+        id!,
+      ])!;
       return doc.blocks.getBlockNode(doc.blocks.getChildIds(note.data.rootBlockId)[0]!)?.props
         .value;
     }, noteId);
@@ -360,8 +369,10 @@ test("updates a registered menu action when the side collection revision changes
   await expect(page.getByRole("menuitem", { name: "Side collection changed" })).toHaveCount(0);
   await page.evaluate((id) => {
     const document = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = document.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = document.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const blockId = document.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.updateBlock(blockId, { content: "Changed externally" });
   }, noteId);
@@ -387,16 +398,20 @@ test("updates an open side context menu when the target changes", async ({ page 
   await expect(action).toHaveCount(0);
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const blockId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.updateBlock(blockId, { content: "Ready" });
   }, noteId);
   await expect(action).toBeVisible();
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const blockId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.updateBlock(blockId, { content: "Not ready" });
   }, noteId);
@@ -410,8 +425,10 @@ test("refreshes an open side context menu when a nested block changes", async ({
   const noteId = await side.getAttribute("data-side-block-id");
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const parentId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.insertBlock(
       {
@@ -443,8 +460,10 @@ test("refreshes an open side context menu when a nested block changes", async ({
   await expect(action).toHaveCount(0);
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const parent = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     const child = doc.blocks.getChildIds(parent)[0]!;
     window.__rivtoDemo.editor.blocks.updateBlock(child, { content: "Ready" });
@@ -461,8 +480,10 @@ test("targets the containing side block when its content has a block ID attribut
   const noteId = await side.getAttribute("data-side-block-id");
   const rootId = await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const rootId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.insertBlock(
       {
@@ -507,9 +528,10 @@ test("applies side context menu list and background properties", async ({ page }
   const properties = () =>
     page.evaluate((id) => {
       const doc = window.__rivtoDemo.editor.getDocument();
-      const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(
-        `rivto.side-blocks.${id}`,
-      )!;
+      const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+        "nodes",
+        id!,
+      ])!;
       return doc.blocks.getBlockNode(doc.blocks.getChildIds(note.data.rootBlockId)[0]!)?.listProps;
     }, noteId);
   const card = side.locator("[data-side-block-card]");
@@ -581,7 +603,8 @@ test("adds notes on either side from the block context menu", async ({ page }) =
       (noteId) =>
         window.__rivtoDemo.editor
           .getDocument()
-          .pluginData.get<{ blockAnchorId: string }>(`rivto.side-blocks.${noteId}`)?.blockAnchorId,
+          .pluginData.getField<{ id: string; blockAnchorId: string }[]>("editor_sides", "order")
+          ?.find((item) => item.id === noteId)?.blockAnchorId,
       id,
     );
     expect(savedAnchor).toBe(blockAnchorId);

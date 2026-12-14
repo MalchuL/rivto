@@ -1,5 +1,5 @@
 import { commentsExtension } from "./extensions/comments/comments";
-import { EditorSideRegistry } from "@chulane/rivto-page";
+import { getDemoSideStore, type DemoLayoutRef } from "./editor-sides/side-columns";
 import { DocumentHtmlPermissionToggle } from "./extensions/html-surface/document-permissions";
 import { BLOCK_HANDLE_SELECTOR } from "../../packages/react-rivto-editor/src/components/block-handle/constants";
 import { paragraphBlockFactory, separatorBlockFactory } from "@chulane/rivto-react/block-factories";
@@ -12,7 +12,13 @@ import {
   DemoEditorSideConnectorModeProvider,
 } from "./editor-sides/side-connector-mode";
 import { demoSideBlockExtensions } from "./editor-sides/side-note-and-comment-extensions";
-import { waitForSideBlockPage } from "./editor-sides/side-block-page";
+import { createEditableSideBlock } from "./editor-sides/create-editable-side-block";
+import type { SideBlockPage } from "./editor-sides/side-node-store";
+import {
+  getSideBlockPage,
+  prepareSideBlockPage,
+  waitForSideBlockPage,
+} from "./editor-sides/side-block-page";
 import { seedDemoSideBlocks } from "./extensions/side-notes/seed";
 import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
 import { DocumentStorage } from "@chulane/document-model";
@@ -31,9 +37,7 @@ import {
   COLUMNS_BLOCK_TYPE,
   createBentoBlockInput,
   createColumnsBlockInput,
-  createEditableSideBlock,
   createReactEditor,
-  editorSidesExtension,
   createKanbanBlockInput,
   createTableBlockInput,
   edgelessPreset,
@@ -45,13 +49,9 @@ import {
   KANBAN_BLOCK_TYPE,
   KEYBOARD_BINDING_IDS,
   pageDragExtension,
-  PageSurface,
   standardPreset,
   fileExtension,
-  getEditorSide,
-  getSideBlockPage,
   imageExtension,
-  prepareSideBlockPage,
   type ReactEditorExtension,
   type BinaryProvider,
   type BlockExternalDrop,
@@ -63,7 +63,6 @@ import {
   useEditorMode,
   type ReactEditorApi,
   type MarkdownLinkClick,
-  type SideBlockPage,
 } from "@chulane/rivto-react";
 import {
   createContext,
@@ -82,7 +81,7 @@ import {
 } from "./blocks/custom-blocks";
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DocumentsDemo } from "./DocumentsDemo";
-import { DemoEditorSurface } from "./editor-surface";
+import { DemoPageSurface, DemoEditorSurface } from "./editor-surface";
 import { seedJournalDemo } from "./journal-content";
 import { blockIdExtension, BlockIdsVisibleProvider } from "./extensions/block-id";
 import { blockNumberExtension, BlockNumbersVisibleProvider } from "./extensions/block-number";
@@ -103,18 +102,18 @@ const DEMO_OPEN_FILE_ROUTE = "/__rivto_demo_open_file";
  * The sideBlocks query parameter also enables the Page comment slash command.
  *
  * @param showExamples - Whether the default journal displays side-note examples.
- * @param registry - Optional registry shared with the demo inspection fixture.
+ * @param inspection - Live handle to the Page layout shared with the demo inspection fixture.
  * @returns Side-block extensions for the demo, or an empty list.
  */
 function enabledSideBlockExtensions(
   showExamples = false,
-  registry?: EditorSideRegistry,
+  inspection?: DemoLayoutRef,
 ): ReactEditorExtension[] {
   if (!demoSideBlocksEnabled(showExamples)) {
     return [];
   }
   const commentsMenuOnly = !new URLSearchParams(window.location.search).has("sideBlocks");
-  return demoSideBlockExtensions({ commentsMenuOnly, registry });
+  return demoSideBlockExtensions({ commentsMenuOnly, inspection });
 }
 
 /**
@@ -458,7 +457,7 @@ async function createDemoEditor() {
     !fileOnly;
   // Hand the already-open journal model to the editor cache exactly once.
   const prepared = new Map([[resources.document.id, resources.document]]);
-  const editorSideRegistry = new EditorSideRegistry();
+  const pageLayout: DemoLayoutRef = {};
   const editorStorage = new EditorStorage({
     openDocument: async (id) => {
       const document = prepared.get(id);
@@ -485,9 +484,7 @@ async function createDemoEditor() {
           standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
           ...enabledSideBlockExtensions(
             showSideExamples,
-            documentEditor.getDocument().id === resources.document.id
-              ? editorSideRegistry
-              : undefined,
+            documentEditor.getDocument().id === resources.document.id ? pageLayout : undefined,
           ),
           todoItemExtension({ prompts: { todo: ["task"] } }),
           pageDragExtension(),
@@ -521,9 +518,16 @@ async function createDemoEditor() {
       token: demoToken,
       editor,
       reactEditor: editor,
-      editorSideRegistry,
-      ...(demoParams.has("test_features") ? { commentsExtension, editorSidesExtension } : {}),
-      getEditorSide,
+      /**
+       * Exposes only the active journal Page's column operations for browser inspection.
+       *
+       * @returns Mounted column manager or undefined while the Page is detached.
+       */
+      get sideLayout() {
+        return pageLayout.current;
+      },
+      ...(demoParams.has("test_features") ? { commentsExtension } : {}),
+      sideNodeStore: getDemoSideStore(editor),
       getSideBlockPage,
       createEditableSideBlock,
     },
@@ -1552,7 +1556,7 @@ function JournalDemoApp() {
               rootBlockId={yesterdayEditor.pageRootId}
             >
               <JournalDate date={dates.yesterday} />
-              <PageSurface />
+              <DemoPageSurface />
             </EditorPanel>
           </section>
         </div>
@@ -1892,6 +1896,8 @@ async function createSyncedPeer(
     }
     let page: SideBlockPage | undefined;
     if (demoSideBlocksEnabled()) {
+      // Only the left peer creates editor_sides. The right peer waits for the same
+      // CRDT collections so the two peers' first cards can merge.
       if (side === "left") {
         page = getSideBlockPage(editor.getDocument()) ?? prepareSideBlockPage(editor);
       } else {

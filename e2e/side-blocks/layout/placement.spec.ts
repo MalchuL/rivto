@@ -156,7 +156,7 @@ test("lets flow notes grow without moving following blocks and reserves a full-w
   await page.keyboard.press("End");
   await page.keyboard.type(" /full");
   await page.locator('[data-slash-command="side-note.full"]').click();
-  const full = document.locator('[data-side-block-placement="full"]');
+  const full = document.locator('[data-side-block-placement="center"]');
   await expect(full).toBeVisible();
   await expect
     .poll(async () => {
@@ -187,8 +187,7 @@ test("a full-width flow item does not reserve vertical space", async ({ page }) 
     return demo.createEditableSideBlock(editor, {
       blockAnchorId: editor.blocks.getChildIds(pageRootId)[0]!,
       type: "note",
-      spacing: "flow",
-      placement: "full",
+      columnId: "overlay",
       container: {
         type: "demo.side-note-container",
         children: [{ type: "paragraph", content: "Full-width flow" }],
@@ -250,8 +249,7 @@ function createParentWithNote(placement: "right" | "full"): string {
   createEditableSideBlock(editor, {
     blockAnchorId: parent.id,
     type: "note",
-    spacing: "reserve",
-    placement,
+    columnId: placement === "full" ? "after" : "right",
     container: {
       type: "demo.side-note-container",
       children: [{ type: "paragraph", content: "Note" }],
@@ -288,12 +286,20 @@ for (const placement of ["right", "full"] as const) {
       const card = (await note.boundingBox())!;
       return next.y - card.y - card.height;
     };
+    await row.evaluate((element) => {
+      element.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    await expect(row).toBeInViewport({ ratio: 1 });
     await expect.poll(checkReservation).toBeCloseTo(4, 0);
     const bounds = (await row.boundingBox())!;
     expect((await children.boundingBox())!.y - bounds.y - bounds.height).toBeLessThan(10);
     if (placement === "full") {
-      const block = (await anchor.boundingBox())!;
-      expect((await note.boundingBox())!.y).toBeCloseTo(block.y + block.height, 0);
+      await expect
+        .poll(async () => {
+          const block = (await anchor.boundingBox())!;
+          return (await note.boundingBox())!.y - block.y - block.height;
+        })
+        .toBeCloseTo(0, 0);
     }
     await row.locator("[data-collapse-toggle]").click();
     await expect(children).toBeHidden();
@@ -325,8 +331,7 @@ test("centers isolated reserve and flow frames on their own anchor rows", async 
       const note = demo.createEditableSideBlock(editor, {
         blockAnchorId: anchor.id,
         type: "note",
-        spacing,
-        placement: index === 0 ? "left" : "right",
+        columnId: index === 0 ? "left" : "right-notes",
         container: {
           type: "demo.side-note-container",
           children: [{ type: "paragraph", content: `${spacing} note` }],
@@ -387,16 +392,15 @@ test("stacks multiple side blocks without overlap and reserves space for a later
     const editor = demo.editor;
     const { pageRootId } = demo.getSideBlockPage(editor.getDocument())!;
     const blockAnchorId = editor.blocks.getChildIds(pageRootId)[0]!;
-    return (["flow", "reserve"] as const).map(
-      (spacing) =>
+    return ["First", "Second"].map(
+      (text) =>
         demo.createEditableSideBlock(editor, {
           blockAnchorId,
           type: "note",
-          spacing,
-          placement: "right",
+          columnId: "right",
           container: {
             type: "demo.side-note-container",
-            children: [{ type: "paragraph", content: spacing }],
+            children: [{ type: "paragraph", content: text }],
           },
         }).id,
     );
@@ -434,8 +438,7 @@ test("keeps side content attached when its anchor moves", async ({ page }) => {
     const note = demo.createEditableSideBlock(editor, {
       blockAnchorId: anchor!,
       type: "note",
-      spacing: "reserve",
-      placement: "right",
+      columnId: "right",
       container: {
         type: "demo.side-note-container",
         children: [{ type: "paragraph", content: "Move with anchor" }],
@@ -492,8 +495,7 @@ test("places side blocks attached to different anchors without overlap", async (
           demo.createEditableSideBlock(editor, {
             blockAnchorId,
             type: "note",
-            spacing: "reserve",
-            placement: "right",
+            columnId: "right",
             container: {
               type: "demo.side-note-container",
               children: [{ type: "paragraph", content: `distinct-${index}` }],
@@ -538,8 +540,7 @@ test("hides side content while a virtualized anchor is unmounted and restores it
       noteId = demo.createEditableSideBlock(editor, {
         blockAnchorId,
         type: "note",
-        spacing: "reserve",
-        placement: "right",
+        columnId: "right",
         container: {
           type: "demo.side-note-container",
           children: [{ type: "paragraph", content: "virtual side note" }],

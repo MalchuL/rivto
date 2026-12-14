@@ -1,10 +1,8 @@
 /** Editing and resolving references to side blocks across editor occurrences and documents. */
 import { expect, test } from "@playwright/test";
-import type {
-  EditorStorage,
-  createEditableSideBlock,
-  getSideBlockPage,
-} from "@chulane/rivto-react";
+import type { EditorStorage } from "@chulane/rivto-react";
+import type { getSideBlockPage } from "../../../demo/src/editor-sides/side-block-page";
+import type { createEditableSideBlock } from "../../../demo/src/editor-sides/create-editable-side-block";
 import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
 
 /** Inspection handle exposed by the multi-document browser fixture. */
@@ -54,8 +52,10 @@ test("copies an embedding of a side block and edits its original through the ref
   await expect(original).toHaveText("Edited through reference");
   await page.evaluate((id) => {
     const document = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = document.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = document.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     window.__rivtoDemo.editor.blocks.removeBlock(
       document.blocks.getChildIds(note.data.rootBlockId)[0]!,
     );
@@ -73,7 +73,8 @@ test("copies an embedding of a side block and edits its original through the ref
     const editor = window.__rivtoDemo.editor;
     const note = editor
       .getDocument()
-      .pluginData.get<{ blockAnchorId: string }>(`rivto.side-blocks.${id}`)!;
+      .pluginData.getField<{ id: string; blockAnchorId: string }[]>("editor_sides", "order")!
+      .find((item) => item.id === id)!;
     editor.blocks.removeBlock(note.blockAnchorId);
   }, noteId);
   await expect(side).toBeHidden();
@@ -83,8 +84,9 @@ test("copies an embedding of a side block and edits its original through the ref
     .poll(() =>
       page.evaluate((id) => {
         const document = window.__rivtoDemo.editor.getDocument();
-        const note = document.pluginData.get<{ data: { rootBlockId: string } }>(
-          `rivto.side-blocks.${id}`,
+        const note = document.pluginData.getField<{ data: { rootBlockId: string } }>(
+          "editor_sides",
+          ["nodes", id!],
         )!;
         return document.blocks.getBlockNode(document.blocks.getChildIds(note.data.rootBlockId)[0]!)
           ?.content;
@@ -113,8 +115,7 @@ test("resolves a side-block reference in its source document when another docume
     demo.createEditableSideBlock(source, {
       blockAnchorId,
       type: "note",
-      spacing: "flow",
-      placement: "left",
+      columnId: "left-notes",
       container: {
         id: "side-reference-root",
         type: "demo.side-note-container",
@@ -176,8 +177,10 @@ test("rejects a recursive reference to a side-owned block", async ({ page }) => 
   const noteId = await side.getAttribute("data-side-block-id");
   await page.evaluate((id) => {
     const document = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = document.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = document.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const editor = window.__rivtoDemo.editor;
     editor.blocks.removeBlock(document.blocks.getChildIds(note.data.rootBlockId)[0]!);
     editor.blocks.insertBlock(
@@ -219,8 +222,10 @@ test("reports a missing side reference and renders it when its target appears", 
   await expect(reference.getByRole("status")).toHaveText("Referenced block is unavailable.");
   await page.evaluate((id) => {
     const document = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = document.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = document.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     window.__rivtoDemo.editor.blocks.insertBlock(
       {
         id: "late-side-target",
@@ -254,8 +259,7 @@ test("does not render an anchor's side content in its embedding", async ({ page 
     const note = demo.createEditableSideBlock(editor, {
       blockAnchorId,
       type: "note",
-      spacing: "reserve",
-      placement: "right",
+      columnId: "right",
       container: {
         type: "demo.side-note-container",
         children: [{ type: "paragraph", content: "outside embedding" }],

@@ -15,27 +15,6 @@ export type { DefaultWritingBlockOptions } from "./extensions/built-ins/page/def
 export * from "./extensions/built-ins/separator/separator-block";
 export * from "./extensions/bullet-threading/bullet-threading";
 export * from "./extensions/nesting-lines/nesting-lines";
-export { editorSidesExtension } from "./extensions/editor-sides/editor-sides-extension";
-export type { EditorSidesExtensionOptions } from "./extensions/editor-sides/editor-sides-extension";
-export {
-  createEditorSide,
-  deleteEditorSide,
-  getEditorSide,
-  getEditorSides,
-  updateEditorSideData,
-  updateEditorSideWidth,
-} from "./extensions/editor-sides/editor-sides-store";
-export type { CreateEditorSideInput } from "./extensions/editor-sides/editor-sides-store";
-export { useEditorSides } from "./extensions/editor-sides/view/use-editor-sides";
-export { createEditableSideBlock } from "./extensions/side-blocks/create-editable-side-block";
-export type {
-  CreateEditableSideBlockInput,
-  EditableSideBlock,
-} from "./extensions/side-blocks/create-editable-side-block";
-export { sideBlocksExtension } from "./extensions/side-blocks/side-blocks-extension";
-export { getSideBlockPage, prepareSideBlockPage } from "./extensions/side-blocks/side-block-page";
-export { SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE } from "./extensions/side-blocks/constants";
-export type { SideBlockPage } from "./extensions/side-blocks/side-block-page";
 export * from "./extensions/edgeless";
 export * from "./extensions/todo-item/todo-item";
 export type {

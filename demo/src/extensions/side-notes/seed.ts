@@ -1,5 +1,6 @@
 /** Seeds example notes in the default journal after its host has prepared the Page root. */
-import { getSideBlockPage, type ReactEditorApi } from "@chulane/rivto-react";
+import { getSideBlockPage } from "../../editor-sides/side-block-page";
+import type { ReactEditorApi } from "@chulane/rivto-react";
 import { createSideNote } from "./side-note-model";
 
 /** Operations used to create the note association and its document subtree. */
@@ -24,6 +25,6 @@ export function seedDemoSideBlocks(editor: SideBlockDemoEditor): void {
   if (!blockAnchorId) {
     return;
   }
-  createSideNote(editor, blockAnchorId, "left", "flow", "A note on the left.");
-  createSideNote(editor, blockAnchorId, "right", "flow", "A note on the right.");
+  createSideNote(editor, blockAnchorId, "left-notes", { content: "A note on the left." });
+  createSideNote(editor, blockAnchorId, "right-notes", { content: "A note on the right." });
 }

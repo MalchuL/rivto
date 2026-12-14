@@ -204,18 +204,18 @@ export {
 
 export { EditorSides, EditorSideConnectorModeContext } from "./editor-sides/editor-sides";
 export type { EditorSidesProps } from "./editor-sides/editor-sides";
-export { EditorSideRegistry } from "./editor-sides/registry";
+export {
+  SideLayoutController,
+  type SideLayoutControllerOptions,
+} from "./editor-sides/side-layout-controller";
 export type {
-  EditorSide,
-  EditorSidePlacement,
-  EditorSideSpacing,
-  EditorSideRendererProps,
-  EditorSideRegistration,
-  EditorSideLayoutOptions,
-  EditorSideColumnOptions,
-  EditorSideConnectorMode,
-} from "./editor-sides/types";
-export { assertEditorSideLayoutOptions } from "./editor-sides/layout/editor-side-offset";
+  SideColumn,
+  SideColumnOptions,
+  SideNodeRegistration,
+} from "./editor-sides/side-column";
+export type { SideColumnData, SideNode, SideNodeStore } from "./editor-sides/side-node-store";
+export { useSideNode, type UseSideNodeResult } from "./editor-sides/use-side-node";
+export type { EditorSideConnectorMode } from "./editor-sides/types";
 export {
   assertEditorSideWidth,
   isEditorSideWidth,

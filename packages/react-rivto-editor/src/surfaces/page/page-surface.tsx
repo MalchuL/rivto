@@ -1,5 +1,6 @@
 import { BlockEditor, BlockEditorEnd, type BlockVirtualizationOptions } from "@chulane/rivto-page";
 import type { HTMLAttributes, ReactNode } from "react";
+import { PageSideLayout, type PageSideLayoutOptions } from "./page-side-layout";
 import { SurfaceBoundary } from "../surface";
 import { useReactPanelContext } from "../../hooks/editor/use-react-panel-context";
 import { ESTIMATED_ROOT_HEIGHT } from "./page-virtualization-context";
@@ -7,6 +8,12 @@ import { usePageVirtualization } from "../../hooks/editor/use-page-virtualizatio
 import { useEditorRoot, useRootBlockIds } from "../../hooks";
 
 const PAGE_SURFACE_CLASS = "page-surface";
+
+/** Host configuration for the current Page occurrence. */
+export type PageSurfaceProps = {
+  /** Optional per-Page column layout and borrowed persistence adapter. */
+  readonly sideLayout?: PageSideLayoutOptions;
+};
 
 /**
  * Renders the collaborative document as a nested writing page.
@@ -18,11 +25,14 @@ const PAGE_SURFACE_CLASS = "page-surface";
  * Page-end insertion is available only for complete-document views or a hidden
  * subtree root whose insertion commands remain bounded to that root's children.
  *
+ * @param props - Host settings for this Page instance.
+ * @param props.sideLayout - Optional column layout restricted to the configured Page root.
  * @returns The sole Page surface implementation inside the existing extension boundary.
  * @throws Propagates host-context, attachment and rendering failures.
  */
-export function PageSurface() {
-  return (
+export function PageSurface({ sideLayout }: PageSurfaceProps = {}) {
+  const panel = useReactPanelContext().reactPanel;
+  const content = (
     <SurfaceBoundary type="block">
       <PageSurfaceContent
         className={PAGE_SURFACE_CLASS}
@@ -33,6 +43,10 @@ export function PageSurface() {
       />
     </SurfaceBoundary>
   );
+  if (!sideLayout || panel.blocks.includeRoot || panel.rootBlockId !== sideLayout.rootBlockId) {
+    return content;
+  }
+  return <PageSideLayout options={sideLayout}>{content}</PageSideLayout>;
 }
 
 /** Native root attributes used by the document and embedded Page presentations. */

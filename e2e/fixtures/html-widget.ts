@@ -1,6 +1,6 @@
 import type { Frame, Locator, Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { getSideBlockPage as readSideBlockPage } from "@chulane/rivto-react";
+import type { getSideBlockPage as readSideBlockPage } from "../../demo/src/editor-sides/side-block-page";
 import { blockIdSelector } from "../dom-markers";
 
 /**

@@ -1,14 +1,15 @@
 # Чеклист ревью `vs/sidebars`
 
 База сравнения — общий предок с `main` (`66fc2c3713453578ab20ce6ab2e181bed547c1c0`).
-Вершина ветки — `e09c44b7210099f66f4960072f81f2792d45cddb`.
-В списке 88 изменённых файлов с учётом рабочих правок по комментариям.
+Вершина ветки — `8492cf82`.
+В списке 94 файлов с учётом рабочих изменений Side Layout.
 Тесты, их фикстуры и документация исключены.
 
 Отмечаем файл после того, как полностью его просмотрим.
 
 ```sh
 git diff --name-status -M 66fc2c37
+git ls-files --others --exclude-standard
 ```
 
 - `.agents/`
@@ -19,8 +20,13 @@ git diff --name-status -M 66fc2c37
 - `demo/`
   - `src/`
     - `editor-sides/`
+      - [ ] [column-options.ts](../demo/src/editor-sides/column-options.ts)
+      - [ ] [create-editable-side-block.ts](../demo/src/editor-sides/create-editable-side-block.ts)
       - [ ] [side-block-page.ts](../demo/src/editor-sides/side-block-page.ts)
+      - [ ] [side-blocks-extension.ts](../demo/src/editor-sides/side-blocks-extension.ts)
+      - [ ] [side-columns.ts](../demo/src/editor-sides/side-columns.ts)
       - [ ] [side-connector-mode.tsx](../demo/src/editor-sides/side-connector-mode.tsx)
+      - [ ] [side-node-store.ts](../demo/src/editor-sides/side-node-store.ts)
       - [ ] [side-note-and-comment-extensions.ts](../demo/src/editor-sides/side-note-and-comment-extensions.ts)
     - `extensions/`
       - `comments/`
@@ -47,9 +53,19 @@ git diff --name-status -M 66fc2c37
     - [ ] [App.tsx](../demo/src/App.tsx)
     - [ ] [DocumentsDemo.tsx](../demo/src/DocumentsDemo.tsx)
     - [ ] [editor-panels.tsx](../demo/src/editor-panels.tsx)
+    - [ ] [editor-surface.tsx](../demo/src/editor-surface.tsx)
     - [ ] [styles.css](../demo/src/styles.css)
   - [ ] [package.json](../demo/package.json)
 - `packages/`
+  - `document-model/`
+    - `src/`
+      - `core/`
+        - `managers/`
+          - `plugin-data-manager/`
+            - [ ] [plugin-data-manager.ts](../packages/document-model/src/core/managers/plugin-data-manager/plugin-data-manager.ts)
+        - `types/`
+          - [ ] [document.ts](../packages/document-model/src/core/types/document.ts)
+        - [ ] [document-model.ts](../packages/document-model/src/core/document-model.ts)
   - `react-rivto-editor/`
     - `src/`
       - `blocks/`
@@ -76,13 +92,6 @@ git diff --name-status -M 66fc2c37
           - `columns/`
             - [ ] [columns-layout.tsx](../packages/react-rivto-editor/src/extensions/containers/columns/columns-layout.tsx)
             - [ ] [columns.css](../packages/react-rivto-editor/src/extensions/containers/columns/columns.css)
-        - `editor-sides/`
-          - `view/`
-            - [ ] [document-editor-sides.tsx](../packages/react-rivto-editor/src/extensions/editor-sides/view/document-editor-sides.tsx)
-            - [ ] [use-editor-sides.ts](../packages/react-rivto-editor/src/extensions/editor-sides/view/use-editor-sides.ts)
-          - [ ] [editor-sides-extension.tsx](../packages/react-rivto-editor/src/extensions/editor-sides/editor-sides-extension.tsx)
-          - [ ] [editor-sides-store.ts](../packages/react-rivto-editor/src/extensions/editor-sides/editor-sides-store.ts)
-          - [ ] [types.ts](../packages/react-rivto-editor/src/extensions/editor-sides/types.ts)
         - `file/`
           - `ingestion/`
             - [ ] [file-upload-status.tsx](../packages/react-rivto-editor/src/extensions/file/ingestion/file-upload-status.tsx)
@@ -95,24 +104,23 @@ git diff --name-status -M 66fc2c37
             - [ ] [side-block-content.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-content.tsx)
             - [ ] [side-block-editor.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-editor.tsx)
             - [ ] [side-blocks.css](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-blocks.css)
-          - [ ] [constants.ts](../packages/react-rivto-editor/src/extensions/side-blocks/constants.ts)
-          - [ ] [create-editable-side-block.ts](../packages/react-rivto-editor/src/extensions/side-blocks/create-editable-side-block.ts)
-          - [ ] [side-block-page.ts](../packages/react-rivto-editor/src/extensions/side-blocks/side-block-page.ts)
-          - [ ] [side-blocks-extension.ts](../packages/react-rivto-editor/src/extensions/side-blocks/side-blocks-extension.ts)
         - `todo-item/`
           - [ ] [todo-item.css](../packages/react-rivto-editor/src/extensions/todo-item/todo-item.css)
       - `hooks/`
         - `blocks/`
           - [ ] [block-editing-controller.ts](../packages/react-rivto-editor/src/hooks/blocks/block-editing-controller.ts)
           - [ ] [use-block-editing.ts](../packages/react-rivto-editor/src/hooks/blocks/use-block-editing.ts)
+      - `panels/`
+        - [ ] [react-panel.ts](../packages/react-rivto-editor/src/panels/react-panel.ts)
+        - [ ] [types.ts](../packages/react-rivto-editor/src/panels/types.ts)
       - `styles/`
         - [ ] [index.css](../packages/react-rivto-editor/src/styles/index.css)
       - `surfaces/`
         - `page/`
+          - [ ] [page-side-layout.tsx](../packages/react-rivto-editor/src/surfaces/page/page-side-layout.tsx)
           - [ ] [page-surface.css](../packages/react-rivto-editor/src/surfaces/page/page-surface.css)
           - [ ] [page-surface.tsx](../packages/react-rivto-editor/src/surfaces/page/page-surface.tsx)
         - [ ] [surface.tsx](../packages/react-rivto-editor/src/surfaces/surface.tsx)
-      - [ ] [extensions.ts](../packages/react-rivto-editor/src/extensions.ts)
       - [ ] [index.ts](../packages/react-rivto-editor/src/index.ts)
   - `rivto-editor-core/`
     - `src/`
@@ -127,6 +135,7 @@ git diff --name-status -M 66fc2c37
       - `editor-sides/`
         - `layout/`
           - `dom/`
+            - [ ] [block-boundary.ts](../packages/rivto-page/src/editor-sides/layout/dom/block-boundary.ts)
             - [ ] [editor-side-inline-style.ts](../packages/rivto-page/src/editor-sides/layout/dom/editor-side-inline-style.ts)
             - [ ] [editor-side-reservations.ts](../packages/rivto-page/src/editor-sides/layout/dom/editor-side-reservations.ts)
             - [ ] [measure-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/dom/measure-editor-side-layout.ts)
@@ -134,9 +143,7 @@ git diff --name-status -M 66fc2c37
           - `geometry/`
             - [ ] [editor-side-connector.ts](../packages/rivto-page/src/editor-sides/layout/geometry/editor-side-connector.ts)
             - [ ] [editor-side-tops.ts](../packages/rivto-page/src/editor-sides/layout/geometry/editor-side-tops.ts)
-            - [ ] [layers.ts](../packages/rivto-page/src/editor-sides/layout/geometry/layers.ts)
             - [ ] [types.ts](../packages/rivto-page/src/editor-sides/layout/geometry/types.ts)
-          - [ ] [editor-side-offset.ts](../packages/rivto-page/src/editor-sides/layout/editor-side-offset.ts)
           - [ ] [observe-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/observe-editor-side-layout.ts)
           - [ ] [types.ts](../packages/rivto-page/src/editor-sides/layout/types.ts)
           - [ ] [use-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/use-editor-side-layout.ts)
@@ -144,10 +151,15 @@ git diff --name-status -M 66fc2c37
           - [ ] [editor-side-width-controller.ts](../packages/rivto-page/src/editor-sides/resize/editor-side-width-controller.ts)
           - [ ] [editor-side-width-handle.tsx](../packages/rivto-page/src/editor-sides/resize/editor-side-width-handle.tsx)
           - [ ] [editor-side-width-value.ts](../packages/rivto-page/src/editor-sides/resize/editor-side-width-value.ts)
+          - [ ] [resizable-side-content.tsx](../packages/rivto-page/src/editor-sides/resize/resizable-side-content.tsx)
         - [ ] [editor-sides.css](../packages/rivto-page/src/editor-sides/editor-sides.css)
         - [ ] [editor-sides.tsx](../packages/rivto-page/src/editor-sides/editor-sides.tsx)
-        - [ ] [registry.ts](../packages/rivto-page/src/editor-sides/registry.ts)
+        - [ ] [side-column-order.ts](../packages/rivto-page/src/editor-sides/side-column-order.ts)
+        - [ ] [side-column.ts](../packages/rivto-page/src/editor-sides/side-column.ts)
+        - [ ] [side-layout-controller.ts](../packages/rivto-page/src/editor-sides/side-layout-controller.ts)
+        - [ ] [side-node-store.ts](../packages/rivto-page/src/editor-sides/side-node-store.ts)
         - [ ] [types.ts](../packages/rivto-page/src/editor-sides/types.ts)
+        - [ ] [use-side-node.tsx](../packages/rivto-page/src/editor-sides/use-side-node.tsx)
       - `presentation/`
         - `drag-and-drop/`
           - [ ] [block-drag.css](../packages/rivto-page/src/presentation/drag-and-drop/block-drag.css)

@@ -29,8 +29,10 @@ test("renders editable Bento children in a side card", async ({ page }) => {
   const noteId = await side.getAttribute("data-side-block-id");
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const parentId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.insertBlock(
       {
@@ -112,9 +114,10 @@ test("expands a side Bento and edits its existing child", async ({ page }) => {
     .poll(() =>
       page.evaluate((id) => {
         const doc = window.__rivtoDemo.editor.getDocument();
-        const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(
-          `rivto.side-blocks.${id}`,
-        )!;
+        const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+          "nodes",
+          id!,
+        ])!;
         const board = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
         return doc.blocks.getBlockNode(doc.blocks.getChildIds(board)[0]!)?.content;
       }, noteId),
@@ -319,8 +322,10 @@ test("removes a side column without losing its nested blocks", async ({ page }) 
   await expect(columns).toHaveCount(2);
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const boardId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     const parentId = doc.blocks.getChildIds(boardId)[1]!;
     window.__rivtoDemo.editor.blocks.insertBlock(

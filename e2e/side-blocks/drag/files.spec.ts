@@ -37,9 +37,10 @@ async function readLeftSideRow(page: Page): Promise<SideRowState> {
     const editor = window.__rivtoDemo.editor;
     const record = editor
       .getDocument()
-      .pluginData.get<{ data: { rootBlockId: string } }>(
-        `rivto.side-blocks.${side.dataset.sideBlockId}`,
-      )!;
+      .pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+        "nodes",
+        side.dataset.sideBlockId!,
+      ])!;
     const childIds = editor.blocks.getChildIds(record.data.rootBlockId);
     return {
       rootId: record.data.rootBlockId,
@@ -277,9 +278,10 @@ async function createSideTargets(side: Locator): Promise<SideTargetIds> {
     const factory = window.__rivtoDemo.reactEditor.defaultWritingBlockFactory;
     const record = editor
       .getDocument()
-      .pluginData.get<{ data: { rootBlockId: string } }>(
-        `rivto.side-blocks.${(element as HTMLElement).dataset.sideBlockId}`,
-      )!;
+      .pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+        "nodes",
+        (element as HTMLElement).dataset.sideBlockId!,
+      ])!;
     const nestedParentId = editor.blocks.insertBlock(
       { ...factory.createEmptyBlock(), content: "Nested parent" },
       { parentId: record.data.rootBlockId },
@@ -430,7 +432,7 @@ test("drops a PNG into an empty side note and restores its add control on undo",
   const add = surface.getByRole("button", { name: /add (?:a )?block/i });
   await expect(add).toHaveCSS("border-top-style", "dashed");
   await expect(add).toHaveAccessibleName("Press to add a block or drop a block or file here");
-  const grip = side.getByRole("separator", { name: "Resize left side note" });
+  const grip = side.getByRole("separator", { name: "Resize left side content" });
   await grip.press("Shift+ArrowRight");
   await grip.press("Shift+ArrowRight");
   await expect(grip).toHaveAttribute("aria-valuenow", (await grip.getAttribute("aria-valuemin"))!);

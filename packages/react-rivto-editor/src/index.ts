@@ -59,31 +59,10 @@ export {
 } from "./extensions/built-ins/separator/separator-block";
 export { bulletThreadingExtension } from "./extensions/bullet-threading/bullet-threading";
 export { nestingLinesExtension } from "./extensions/nesting-lines/nesting-lines";
-export { editorSidesExtension } from "./extensions/editor-sides/editor-sides-extension";
-export type { EditorSidesExtensionOptions } from "./extensions/editor-sides/editor-sides-extension";
-export {
-  createEditorSide,
-  deleteEditorSide,
-  getEditorSide,
-  getEditorSides,
-  updateEditorSideData,
-  updateEditorSideWidth,
-} from "./extensions/editor-sides/editor-sides-store";
-export type { CreateEditorSideInput } from "./extensions/editor-sides/editor-sides-store";
-export { useEditorSides } from "./extensions/editor-sides/view/use-editor-sides";
 export { useEdgelessSelection } from "./extensions/built-ins/selection/edgeless-runtime";
-export { createEditableSideBlock } from "./extensions/side-blocks/create-editable-side-block";
-export type {
-  CreateEditableSideBlockInput,
-  EditableSideBlock,
-} from "./extensions/side-blocks/create-editable-side-block";
-export { sideBlocksExtension } from "./extensions/side-blocks/side-blocks-extension";
 export { SideBlockCard } from "./extensions/side-blocks/view/side-block-card";
 export { SideBlockContent } from "./extensions/side-blocks/view/side-block-content";
 export { SideBlockEditor } from "./extensions/side-blocks/view/side-block-editor";
-export { getSideBlockPage, prepareSideBlockPage } from "./extensions/side-blocks/side-block-page";
-export { SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE } from "./extensions/side-blocks/constants";
-export type { SideBlockPage } from "./extensions/side-blocks/side-block-page";
 export type {
   BulletThreadingAnchor,
   BulletThreadingOptions,
@@ -256,7 +235,8 @@ export {
 } from "./extensions/embedding/embedding";
 
 export { EdgelessSurface } from "./surfaces/edgeless/edgeless-surface";
-export { PageSurface } from "./surfaces/page/page-surface";
+export { PageSurface, type PageSurfaceProps } from "./surfaces/page/page-surface";
+export type { PageSideLayoutOptions } from "./surfaces/page/page-side-layout";
 export { PageAddBlockButton } from "./components/page-add-block-button";
 export type { PageAddBlockButtonProps } from "./components/page-add-block-button";
 export { SurfaceContext } from "./surfaces/surface";

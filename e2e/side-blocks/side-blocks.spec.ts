@@ -15,9 +15,10 @@ test("stores each side note in its own document container", async ({ page }) => 
     const doc = demo.editor.getDocument();
     const roots = demo.getSideBlockPage(doc)!;
     return noteIds.map((id) => {
-      const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(
-        `rivto.side-blocks.${id}`,
-      )!;
+      const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+        "nodes",
+        id!,
+      ])!;
       const root = doc.blocks.getBlock(note.data.rootBlockId)!;
       return {
         id: root.id,
@@ -189,9 +190,10 @@ test("adds and removes independent blocks on both sides without moving the page"
     const id = await side.getAttribute("data-side-block-id");
     const originalId = await page.evaluate((blockId) => {
       const doc = window.__rivtoDemo.editor.getDocument();
-      const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(
-        `rivto.side-blocks.${blockId}`,
-      );
+      const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+        "nodes",
+        blockId!,
+      ]);
       return note && doc.blocks.getChildIds(note.data.rootBlockId)[0];
     }, id);
     await addSideBlock(page, side);
@@ -216,9 +218,10 @@ test("adds and removes independent blocks on both sides without moving the page"
       .toBeLessThanOrEqual(secondCard.y + 1);
     const saved = await page.evaluate((blockId) => {
       const doc = window.__rivtoDemo.editor.getDocument();
-      const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(
-        `rivto.side-blocks.${blockId}`,
-      )!;
+      const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+        "nodes",
+        blockId!,
+      ])!;
       return {
         rootBlockId: note.data.rootBlockId,
         blocks: doc.blocks.getBlock(note.data.rootBlockId)?.children,
@@ -248,9 +251,19 @@ test("adds and removes independent blocks on both sides without moving the page"
     expect(saved!.blocks![0]!.id).toBe(originalId);
     const snapshotData = await page.evaluate((blockId) => {
       const snapshot = window.__rivtoDemo.editor.getDocument().getSnapshot();
-      return (snapshot.pluginData?.[`rivto.side-blocks.${blockId}`] as { data: unknown }).data;
+      const sides = snapshot.pluginData?.editor_sides as {
+        nodes: Record<string, { data: unknown }>;
+        order: { id: string; columnId: string }[];
+      };
+      return {
+        data: sides.nodes[blockId!].data,
+        columnId: sides.order.find((item) => item.id === blockId)?.columnId,
+      };
     }, id);
-    expect(snapshotData).toEqual({ rootBlockId: saved.rootBlockId });
+    expect(snapshotData).toEqual({
+      data: { rootBlockId: saved.rootBlockId },
+      columnId: `${placement}-notes`,
+    });
     const snapshotBlocks = await page.evaluate((rootId) => {
       const demo = (window as SideBlockDemoWindow).__rivtoDemo;
       const document = demo.editor.getDocument();
@@ -277,7 +290,7 @@ test("adds and removes independent blocks on both sides without moving the page"
   });
 });
 
-test("mounts existing cards when an extension registers their type and unmounts on cleanup", async ({
+test("mounts existing data in a runtime column and removes that column on extension cleanup", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -291,31 +304,35 @@ test("mounts existing cards when an extension registers their type and unmounts 
     return createEditableSideBlock(editor, {
       blockAnchorId: editor.blocks.getChildIds(pageRoot)[0]!,
       type: "test.runtime-note",
-      placement: "right",
       container: { type: "demo.side-note-container", children: [] },
     }).id;
   });
-  const card = today.locator(`[data-side-block-id="${id}"]`);
+  const card = today.getByText(`Mounted ${id}`, { exact: true });
   await expect(card).toHaveCount(0);
   const dispose = await page.evaluateHandle(() => {
-    const { reactEditor, editorSideRegistry } = (window as SideBlockDemoWindow).__rivtoDemo;
+    const { reactEditor, sideLayout } = (window as SideBlockDemoWindow).__rivtoDemo;
     return reactEditor.extensions.install({
       id: "test.runtime-notes",
       setup: () =>
-        editorSideRegistry.register({
+        sideLayout.getColumn("right")!.register({
           type: "test.runtime-note",
-          render: () => "Registered after mounting",
-          layout: { layers: ["notes", "comments"], offset: 40 },
+          render: ({ id }) => `Mounted ${id}`,
         }),
     });
   });
-  await expect(card).toHaveText("Registered after mounting");
-  await expect(card).toHaveCSS("--rivto-side-block-offset", "40px");
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("data-side-block-id", id);
   await dispose.evaluate((remove) => remove());
   await expect(card).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      (id) => (window as SideBlockDemoWindow).__rivtoDemo.sideNodeStore.getNode(id)?.type,
+      id,
+    ),
+  ).toBe("test.runtime-note");
 });
 
-test("treats side-block IDs and renderer types as data rather than object prototypes", async ({
+test("treats side-block IDs and content kinds as data even when they match object prototype properties", async ({
   page,
 }) => {
   await page.goto("/?test_features=1&sideBlocks=1");
@@ -327,7 +344,7 @@ test("treats side-block IDs and renderer types as data rather than object protot
     const { pageRootId, storageRootId } = demo.getSideBlockPage(editor.getDocument())!;
     const blockAnchorId = editor.blocks.getChildIds(pageRootId)[0]!;
     for (const [id, type] of [
-      ["__proto__", "note"],
+      ["toString", "note"],
       ["unknown", "toString"],
     ]) {
       const rootBlockId = editor.blocks.insertBlock(
@@ -337,17 +354,13 @@ test("treats side-block IDs and renderer types as data rather than object protot
         },
         { parentId: storageRootId },
       ).id;
-      editor.getDocument().pluginData.set(`rivto.side-blocks.${id}`, {
+      demo.sideNodeStore.insert("right", blockAnchorId, 0, {
         id,
-        blockAnchorId,
         type,
-        spacing: "reserve",
-        placement: "right",
-        createdAt: 1,
         data: { rootBlockId },
       });
     }
   });
-  await expect(today.locator('[data-side-block-id="__proto__"]')).toBeVisible();
+  await expect(today.locator('[data-side-block-id="toString"]')).toBeVisible();
   await expect(today.locator('[data-side-block-id="unknown"]')).toHaveCount(0);
 });

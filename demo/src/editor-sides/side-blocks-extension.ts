@@ -1,6 +1,6 @@
 /** Registers the document containers used by editable side blocks. */
-import type { ReactEditorExtension } from "../../managers";
-import { SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE } from "./constants";
+import type { ReactEditorExtension } from "@chulane/rivto-react";
+import { SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE } from "./side-block-page.ts";
 
 /**
  * Leaves extension-owned topology containers contentless when rendered directly.

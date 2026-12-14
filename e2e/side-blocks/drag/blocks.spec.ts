@@ -384,7 +384,7 @@ test("moves a page block into a side note and restores it with undo", async ({ p
     )!.dataset.sideBlockId;
     const note = editor
       .getDocument()
-      .pluginData.get<{ data: { rootBlockId: string } }>(`rivto.side-blocks.${noteId}`)!;
+      .pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", ["nodes", noteId!])!;
     return {
       source: editor.blocks.getChildIds(pageRootId)[1]!,
       root: note.data.rootBlockId,

@@ -1,23 +1,11 @@
 /** Reads and mutates independently collaborative message fields in document history. */
-import type { DocumentModel } from "@chulane/document-model";
-import { COMMENT_MESSAGES_PLUGIN_ID } from "./constants.ts";
+import type { SideNodeStore } from "../../../editor-sides/side-node-store.ts";
 import type { CommentAuthor, CommentMessage } from "./types";
 
-/** Writes one message through document history. */
-interface CommentMessageWriter {
-  /** Replaces one independently collaborative message field. */
-  readonly pluginData: Pick<DocumentModel["pluginData"], "setField">;
-  /** Groups changes in document history. */
-  readonly history: Pick<DocumentModel["history"], "batchUpdates">;
-}
-
-/** Deletes individual replies in document history. */
-interface CommentReplyDeleter {
-  /** Deletes one reply field without replacing the message map. */
-  readonly pluginData: Pick<DocumentModel["pluginData"], "deleteField">;
-  /** Groups reply deletion in document history. */
-  readonly history: Pick<DocumentModel["history"], "batchUpdates">;
-}
+/** Writes one message through the owning document's history. */
+type CommentMessageWriter = Pick<SideNodeStore, "setData"> & {
+  readonly history: Pick<SideNodeStore["history"], "batchUpdates">;
+};
 
 /**
  * Moves the identified root ahead of replies while preserving reply ordering.
@@ -38,8 +26,8 @@ export function orderCommentMessages(
 type CreateCommentMessageArgs = {
   /** Optional author copied onto the submitted message. */
   readonly author?: CommentAuthor;
-  /** Document receiving the message. */
-  readonly document: CommentMessageWriter;
+  /** Adapter writing a single message into the thread's shared map. */
+  readonly store: CommentMessageWriter;
   /** Editor-side identity of the thread. */
   readonly threadId: string;
   /**
@@ -63,8 +51,7 @@ export function createCommentMessage(args: CreateCommentMessageArgs, text: strin
   if (!content) {
     return false;
   }
-  const { document, threadId, author, onFirstMessage } = args;
-  const messagesNamespace = getCommentMessagesNamespace(threadId);
+  const { store, threadId, author, onFirstMessage } = args;
   const message: CommentMessage = {
     id: crypto.randomUUID(),
     threadId,
@@ -72,22 +59,21 @@ export function createCommentMessage(args: CreateCommentMessageArgs, text: strin
     createdAt: Date.now(),
     ...(author ? { author } : {}),
   };
-  document.history.batchUpdates(() => {
-    document.pluginData.setField(messagesNamespace, message.id, message);
+  store.history.batchUpdates(() => {
+    store.setData(threadId, ["messages", message.id], message);
     onFirstMessage?.(message.id);
   });
   return true;
 }
 
 /**
- * Reads structurally valid messages for a thread from a serialized snapshot.
+ * Reads structurally valid messages for a thread from the detached message map.
  *
- * @param snapshot - Serialized detached message namespace.
+ * @param records - Detached fields of this node's message map.
  * @param threadId - Editor-side identity to select.
  * @returns Messages ordered by creation time and stable ID.
  */
-export function readMessages(snapshot: string, threadId: string): CommentMessage[] {
-  const records: unknown = JSON.parse(snapshot);
+export function readMessages(records: unknown, threadId: string): CommentMessage[] {
   if (!records || typeof records !== "object" || Array.isArray(records)) {
     return [];
   }
@@ -136,48 +122,18 @@ export function readMessages(snapshot: string, threadId: string): CommentMessage
 /**
  * Replaces the content of one existing message, preserving its identity and author.
  *
- * @param document - Document owning the message and its history.
- * @param messagesNamespace - Thread-specific message namespace.
+ * @param store - Adapter writing one message field through its document's history.
  * @param message - Detached message being edited.
  * @param text - Replacement content, trimmed before persistence.
  * @returns Completes the edit as one history operation.
  */
 export function editCommentMessage(
-  document: CommentMessageWriter,
-  messagesNamespace: string,
+  store: Pick<SideNodeStore, "setData">,
   message: CommentMessage,
   text: string,
 ): void {
-  document.history.batchUpdates(() =>
-    document.pluginData.setField(messagesNamespace, message.id, {
-      ...message,
-      content: text.trim(),
-    }),
-  );
-}
-
-/**
- * Removes one reply from the thread's message map.
- *
- * @param document - Document owning the message and its history.
- * @param messagesNamespace - Thread-specific message namespace.
- * @param id - Stable reply identity.
- * @returns Completes the deletion as one history operation.
- */
-export function deleteCommentReply(
-  document: CommentReplyDeleter,
-  messagesNamespace: string,
-  id: string,
-): void {
-  document.history.batchUpdates(() => document.pluginData.deleteField(messagesNamespace, id));
-}
-
-/**
- * Selects the plugin-data namespace shared by all messages in a thread.
- *
- * @param threadId - Stable editor-side identity of the thread.
- * @returns Persisted key for the thread's message map.
- */
-export function getCommentMessagesNamespace(threadId: string): string {
-  return `${COMMENT_MESSAGES_PLUGIN_ID}${threadId}`;
+  store.setData(message.threadId, ["messages", message.id], {
+    ...message,
+    content: text.trim(),
+  });
 }

@@ -131,7 +131,7 @@ async function expectMatchingSpacingAndHitTargets(page: Page): Promise<void> {
 
   const blockHandle = (await blocks[1]!.locator(".block-handle").boundingBox())!;
   const resizeHandle = (await page
-    .getByRole("separator", { name: "Resize left side note" })
+    .getByRole("separator", { name: "Resize left side content" })
     .boundingBox())!;
   expect(blockHandle.x).toBeGreaterThanOrEqual(resizeHandle.x + resizeHandle.width);
   await expect(
@@ -257,9 +257,10 @@ test("styles a side note and restores its empty state and deleted container", as
     const editor = window.__rivtoDemo.editor;
     const note = editor
       .getDocument()
-      .pluginData.get<{ data: { rootBlockId: string } }>(
-        `rivto.side-blocks.${side.dataset.sideBlockId}`,
-      )!;
+      .pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+        "nodes",
+        side.dataset.sideBlockId!,
+      ])!;
     const parentId = editor.blocks.getChildIds(note.data.rootBlockId)[0]!;
     const nested = editor.blocks.insertBlock(
       { type: "paragraph", content: "Nested inherited background" },
@@ -323,9 +324,10 @@ test("styles a side note and restores its empty state and deleted container", as
       '[data-journal-document="today"] [data-side-block-placement="left"]',
     )!.dataset.sideBlockId;
     const doc = editor.getDocument();
-    const record = doc.pluginData.get<{ data: { rootBlockId: string } }>(
-      `rivto.side-blocks.${noteId}`,
-    )!;
+    const record = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      noteId!,
+    ])!;
     const props = doc.blocks.getBlockNode(record.data.rootBlockId)!.props;
     editor.load(editor.dump());
     return props;

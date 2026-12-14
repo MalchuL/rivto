@@ -67,6 +67,8 @@ export class ReactPanel implements ReactPanelApi {
   readonly editor: ReactEditorApi;
   /** Occurrence-owned Page runtime; the mounted surface borrows only its attachment. */
   readonly page: BlockEditorController;
+  /** Borrowed from the current PageSurface only while its side layout is mounted. */
+  sideLayout?: ReactPanelApi["sideLayout"];
   /** Optional feature coordinator shared by this occurrence's independent selection extensions. */
   readonly pageSelectionFeatures = new BlockSelectionExtensions(PAGE_SELECTION_BINDINGS);
   private readonly pageSelection: PageSelection;

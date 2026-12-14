@@ -1,13 +1,18 @@
 import { YjsDoc } from "@chulane/crdt-doc";
 import { DocumentModelImpl } from "../document-model";
-import * as Y from "yjs";
 
-const sync = (left: YjsDoc, right: YjsDoc): void => {
-  const leftUpdate = Y.encodeStateAsUpdate(left.doc);
-  const rightUpdate = Y.encodeStateAsUpdate(right.doc);
-  Y.applyUpdate(left.doc, rightUpdate);
-  Y.applyUpdate(right.doc, leftUpdate);
-};
+/**
+ * Applies pending changes from both documents through their public CRDT adapters.
+ *
+ * @param left - First peer with local changes.
+ * @param right - Second peer edited independently.
+ * @returns Both clients have received the other peer's captured state.
+ */
+function sync(left: YjsDoc, right: YjsDoc): void {
+  const update = left.getSnapshot();
+  left.applySnapshot(right.getSnapshot());
+  right.applySnapshot(update);
+}
 
 describe("DocumentPluginDataManager", () => {
   test("keeps CRDT runtime state outside the public model", () => {
@@ -116,4 +121,119 @@ describe("DocumentPluginDataManager", () => {
     expect(document.pluginData.deleteField("visual", "missing")).toBe(false);
     expect(document.pluginData.get("visual")).toEqual({ one: { x: 1 } });
   });
+});
+
+test("emits changed namespace IDs and deep paths once per plugin transaction", async () => {
+  const document = new DocumentModelImpl(new YjsDoc("path-edits"));
+  const { pluginData, history } = document;
+  const namespaces = jest.fn();
+  const subscription = jest.fn();
+  const stop = pluginData.subscribeChanges(namespaces);
+  const stopVisual = pluginData.subscribe("visual", subscription);
+  pluginData.set("visual", { nodes: { a: { data: { color: "green" } } }, order: [] });
+  expect(subscription).toHaveBeenLastCalledWith({ pluginId: "visual", paths: [[]] });
+  document.blocks.insertBlock({ type: "paragraph" });
+  expect(namespaces).toHaveBeenCalledTimes(1);
+  history.batchUpdates(() => {
+    pluginData.setField("visual", ["nodes", "a", "data", "color"], "red");
+    pluginData.setField("visual", ["nodes", "a", "width"], 120);
+    pluginData.splice("visual", "order", 0, 0, "a");
+    pluginData.set("other", 42);
+  });
+  expect(namespaces).toHaveBeenCalledTimes(2);
+  expect(new Set(namespaces.mock.calls[1]![0])).toEqual(new Set(["visual", "other"]));
+  expect(subscription).toHaveBeenCalledTimes(2);
+  expect(subscription).toHaveBeenLastCalledWith({
+    pluginId: "visual",
+    paths: expect.arrayContaining([
+      ["nodes", "a", "data", "color"],
+      ["nodes", "a", "width"],
+      ["order"],
+    ]),
+  });
+  history.undo();
+  expect(subscription).toHaveBeenCalledTimes(3);
+  history.redo();
+  expect(subscription).toHaveBeenCalledTimes(4);
+  expect(pluginData.getField("visual", "order")).toEqual(["a"]);
+  stop();
+  stopVisual();
+  pluginData.delete("visual");
+  expect(namespaces).toHaveBeenCalledTimes(4);
+  expect(subscription).toHaveBeenCalledTimes(4);
+  await document.destroy();
+});
+
+test("restores shared nested lists and maps and rejects unsafe edits before any mutation", async () => {
+  const document = new DocumentModelImpl(new YjsDoc("nested-fields"));
+  const { pluginData } = document;
+  const before = {
+    scalar: 42,
+    list: [1, 2, { value: "test" }],
+    nested: { a: { entries: [{ b: 1 }] } },
+  };
+  document.loadSnapshot({ version: 9, pluginData: before });
+  const detached = pluginData.getField<{ b: number }[]>("nested", ["a", "entries"])!;
+  detached[0]!.b = 100;
+  expect(() => pluginData.splice("nested", ["a", "entries"], 0, 1, NaN)).toThrow(TypeError);
+  expect(() => pluginData.splice("nested", ["a", "entries"], 0, 2, "bad")).toThrow(RangeError);
+  expect(() => pluginData.setField("nested", ["missing", "a"], "bad")).toThrow();
+  expect(() => pluginData.setField("nested", ["a", "__proto__"], {})).toThrow(TypeError);
+  expect(() => pluginData.setField("nested", [], {})).toThrow(TypeError);
+  expect(() => pluginData.set("constructor", false)).toThrow();
+  expect(pluginData.getField("list", "yjsObj")).toBeUndefined();
+  expect(pluginData.getAll()).toEqual(before);
+  pluginData.splice("nested", ["a", "entries"], 1, 0, "new");
+  expect(pluginData.getField("nested", ["a", "entries"])).toEqual([{ b: 1 }, "new"]);
+  expect(pluginData.deleteField("nested", ["a", "entries"])).toBe(true);
+  expect(pluginData.deleteField("nested", ["a", "entries"])).toBe(false);
+  expect(pluginData.get("nested")).toEqual({ a: {} });
+  await document.destroy();
+});
+
+test("a peer receives addressed updates after a portable restore and preceding deletes win", async () => {
+  const a = new YjsDoc("shared-a");
+  const b = new YjsDoc("shared-b");
+  const left = new DocumentModelImpl(a);
+  const right = new DocumentModelImpl(b);
+  left.loadSnapshot({
+    version: 9,
+    pluginData: { shared: { order: [], items: { x: { count: 1 } } } },
+  });
+  sync(a, b);
+  const listener = jest.fn();
+  right.pluginData.subscribe("shared", listener);
+  left.pluginData.splice("shared", "order", 0, 0, "a");
+  right.pluginData.splice("shared", "order", 0, 0, "b");
+  left.pluginData.deleteField("shared", ["items", "x"]);
+  right.pluginData.setField("shared", ["items", "x", "count"], 2);
+  sync(a, b);
+  expect(listener).toHaveBeenLastCalledWith({
+    pluginId: "shared",
+    paths: expect.arrayContaining([["order"], ["items", "x"]]),
+  });
+  expect(right.pluginData.get("shared")).toEqual(left.pluginData.get("shared"));
+  expect(right.pluginData.getField("shared", ["items", "x"])).toBeUndefined();
+  expect(right.pluginData.getField<string[]>("shared", "order")!.sort()).toEqual(["a", "b"]);
+  await Promise.all([left.destroy(), right.destroy()]);
+});
+
+test("releases both subscriptions when storage outlives the model", async () => {
+  const storage = new YjsDoc("long-lived-storage");
+  const document = new DocumentModelImpl(storage);
+  const namespace = jest.fn();
+  const field = jest.fn();
+  document.pluginData.subscribeChanges(namespace);
+  document.pluginData.subscribe("shared", field);
+  const release = jest.spyOn(storage, "destroy").mockResolvedValueOnce(undefined);
+  await document.destroy();
+  release.mockRestore();
+  const next = new DocumentModelImpl(storage);
+  try {
+    next.pluginData.set("shared", { value: 1 });
+    expect(namespace).not.toHaveBeenCalled();
+    expect(field).not.toHaveBeenCalled();
+  } finally {
+    await next.destroy();
+  }
 });

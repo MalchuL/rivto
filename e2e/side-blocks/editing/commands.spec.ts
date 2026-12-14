@@ -259,8 +259,10 @@ test("outdents a nested side block with Backspace at its start", async ({ page }
   const noteId = await side.getAttribute("data-side-block-id");
   await page.evaluate((id) => {
     const doc = window.__rivtoDemo.editor.getDocument();
-    const key = `rivto.side-blocks.${id}`;
-    const note = doc.pluginData.get<{ data: { rootBlockId: string } }>(key)!;
+    const note = doc.pluginData.getField<{ data: { rootBlockId: string } }>("editor_sides", [
+      "nodes",
+      id!,
+    ])!;
     const parentId = doc.blocks.getChildIds(note.data.rootBlockId)[0]!;
     window.__rivtoDemo.editor.blocks.insertBlock(
       {

@@ -14,7 +14,7 @@ async function readRecord(
 ): Promise<{ readonly width?: number; readonly data: unknown } | undefined> {
   return page.evaluate((sideBlockId) => {
     const demo = (window as SideBlockDemoWindow).__rivtoDemo;
-    return demo.getEditorSide(demo.editor.getDocument(), sideBlockId);
+    return demo.sideNodeStore.getNode(sideBlockId);
   }, id);
 }
 
@@ -37,7 +37,7 @@ for (const placement of ["left", "right"]) {
     const note = page.locator(
       `[data-journal-document="today"] [data-side-block-placement="${placement}"]`,
     );
-    const handle = note.getByRole("separator", { name: `Resize ${placement} side note` });
+    const handle = note.getByRole("separator", { name: `Resize ${placement} side content` });
     await expect(note).toBeVisible();
     await expect(handle).toHaveAttribute("aria-valuenow", "220");
     await expect.poll(() => renderedWidth(note)).toBeCloseTo(220, 0);
@@ -120,7 +120,7 @@ test("keeps full and narrow notes on their host-defined layouts", async ({ page 
     return demo.createEditableSideBlock(demo.editor, {
       blockAnchorId: document.blocks.getChildIds(pageRootId)[0]!,
       type: "note",
-      placement: "full",
+      columnId: "after",
       width: 400,
       container: {
         type: "demo.side-note-container",
@@ -149,7 +149,7 @@ test("keeps full and narrow notes on their host-defined layouts", async ({ page 
     );
     await expect(note).toHaveCSS("width", "343px");
     await expect(
-      note.getByRole("separator", { name: `Resize ${placement} side note` }),
+      note.getByRole("separator", { name: `Resize ${placement} side content` }),
     ).toBeHidden();
   }
 });
@@ -164,8 +164,8 @@ test("uses each side's actual viewport space in an offset host", async ({ page }
   });
   const left = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
   const right = page.locator('[data-journal-document="today"] [data-side-block-placement="right"]');
-  const leftHandle = left.getByRole("separator", { name: "Resize left side note" });
-  const rightHandle = right.getByRole("separator", { name: "Resize right side note" });
+  const leftHandle = left.getByRole("separator", { name: "Resize left side content" });
+  const rightHandle = right.getByRole("separator", { name: "Resize right side content" });
   await expect.poll(() => renderedWidth(left)).toBeLessThan(220);
   await expect.poll(async () => (await left.boundingBox())?.x).toBeCloseTo(0, 0);
   await expect.poll(() => renderedWidth(right)).toBeCloseTo(220, 0);
@@ -182,4 +182,71 @@ test("uses each side's actual viewport space in an offset host", async ({ page }
   await rightHandle.focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => renderedWidth(right)).toBeCloseTo(230, 0);
+});
+
+/**
+ * Adds a note to the same discussion column and block as an existing comment.
+ *
+ * @param id - Stable ID of the mounted comment in the demo's active document.
+ * @returns The persisted identity of the newly created note.
+ */
+function addDiscussionNote(id: string): string {
+  const demo = (window as SideBlockDemoWindow).__rivtoDemo;
+  const [blockAnchorId] = Array.from(demo.sideNodeStore.getColumn("discussion").blocks).find(
+    ([, nodes]) => nodes.some((node) => node.id === id),
+  )!;
+  return demo.createEditableSideBlock(demo.editor, {
+    type: "note",
+    columnId: "discussion",
+    blockAnchorId,
+    container: {
+      type: "demo.side-note-container",
+      children: [{ type: "paragraph", content: "Same column" }],
+    },
+  }).id;
+}
+
+test("persists individual comment and note widths in one shared column across Page remount", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/?sideBlocks=1");
+  const today = page.locator('[data-journal-document="today"]');
+  const content = today.locator(".page-surface [data-block-content]").first();
+  await content.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" /comment");
+  await page.locator('[data-slash-command="comment.create"]').click();
+  const comment = today.locator("[data-side-block-id]").filter({
+    has: page.locator("[data-comment-thread-id]"),
+  });
+  await expect(comment).toBeVisible();
+  const commentId = (await comment.getAttribute("data-side-block-id"))!;
+  const noteId = await page.evaluate(addDiscussionNote, commentId);
+  const note = today.locator(`[data-side-block-id="${noteId}"]`);
+  await expect(note).toBeVisible();
+  /**
+   * Measures the shared-column gap, preserving the original comment-first order.
+   *
+   * @returns Signed vertical distance in CSS pixels from the comment to the later note.
+   */
+  const discussionGap = async () => {
+    const thread = (await comment.boundingBox())!;
+    const card = (await note.boundingBox())!;
+    return card.y - thread.y - thread.height;
+  };
+  await expect.poll(discussionGap).toBeCloseTo(8, 0);
+  const initial = await renderedWidth(note);
+  await comment.getByRole("separator", { name: /Resize/ }).press("ArrowRight");
+  await expect.poll(async () => (await readRecord(page, commentId))?.width).toBe(initial + 10);
+  expect(await renderedWidth(note)).toBe(initial);
+  expect((await readRecord(page, noteId))?.width).toBeUndefined();
+  await note.getByRole("separator", { name: /Resize/ }).press("ArrowLeft");
+  await expect.poll(async () => (await readRecord(page, noteId))?.width).toBe(initial - 10);
+  await page.locator('[data-editor-mode="edgeless"]').click();
+  await expect(note).toHaveCount(0);
+  await page.locator('[data-editor-mode="block"]').click();
+  await expect.poll(() => renderedWidth(note)).toBe(initial - 10);
+  await expect.poll(() => renderedWidth(comment)).toBe(initial + 10);
+  await expect.poll(discussionGap).toBeCloseTo(8, 0);
 });

@@ -1,4 +1,4 @@
-import type { EditorSidePlacement } from "../types";
+import type { SideColumnOptions } from "../side-column";
 import { clampEditorSideWidth } from "./editor-side-width-value";
 
 /** Width adjustment in local CSS pixels for one unmodified arrow press. */
@@ -7,6 +7,7 @@ const KEYBOARD_RESIZE_STEP = 10;
 /** Active pointer resize with the inline preference restored on cancellation. */
 type EditorSideWidthGesture = {
   readonly pointerId: number;
+  readonly targets: readonly HTMLElement[];
   readonly handle: HTMLElement;
   readonly startX: number;
   readonly startWidth: number;
@@ -28,7 +29,7 @@ export class EditorSideWidthController {
    */
   constructor(
     private readonly item: HTMLElement,
-    private readonly placement: Exclude<EditorSidePlacement, "full">,
+    private readonly placement: SideColumnOptions["position"],
     private readonly maximumWidth: number,
     private readonly updateWidth: (width: number) => void,
   ) {}
@@ -50,6 +51,7 @@ export class EditorSideWidthController {
     const startWidth = this.item.offsetWidth;
     this.gesture = {
       pointerId: event.pointerId,
+      targets: this.previewTargets(),
       handle,
       startX: event.clientX,
       startWidth,
@@ -81,8 +83,11 @@ export class EditorSideWidthController {
     }
     const delta = (event.clientX - active.startX) / active.scale;
     const directedDelta = this.placement === "left" ? -delta : delta;
-    active.width = this.normalize(active.startWidth + directedDelta);
-    this.preview(active.width);
+    const multiplier = this.placement === "center" ? 2 : 1;
+    active.width = this.normalize(active.startWidth + directedDelta * multiplier);
+    for (const target of active.targets) {
+      target.style.setProperty("--rivto-side-block-resize-width", `${active.width}px`);
+    }
   }
 
   /**
@@ -122,7 +127,7 @@ export class EditorSideWidthController {
     event.stopPropagation();
     const movesOutward =
       (this.placement === "left" && event.key === "ArrowLeft") ||
-      (this.placement === "right" && event.key === "ArrowRight");
+      (this.placement !== "left" && event.key === "ArrowRight");
     const step = event.shiftKey ? KEYBOARD_RESIZE_STEP * 5 : KEYBOARD_RESIZE_STEP;
     const width = this.normalize(this.item.offsetWidth + (movesOutward ? step : -step));
     if (width !== this.item.offsetWidth) {
@@ -145,20 +150,33 @@ export class EditorSideWidthController {
     view?.removeEventListener("blur", this.cancel);
     view?.removeEventListener("keydown", this.cancelOnEscape, true);
     active.handle.removeAttribute("data-resizing");
-    this.item.style.removeProperty("--rivto-side-block-resize-width");
+    for (const target of active.targets) {
+      target.style.removeProperty("--rivto-side-block-resize-width");
+    }
     if (active.handle.hasPointerCapture(active.pointerId)) {
       active.handle.releasePointerCapture(active.pointerId);
     }
   };
 
   /**
-   * Applies one preview value while CSS retains viewport and host constraints.
+   * Selects frames for a local preview while CSS retains viewport and host constraints.
    *
-   * @param width - Preferred width in local CSS pixels.
-   * @returns Updates the item without triggering React or document history.
+   * Only direct siblings in this Page layer share a column. Nested occurrences
+   * can legitimately reuse the same column ID without participating in this drag.
+   *
+   * @returns This frame or all mounted frames of the same column at pointer down.
    */
-  private preview(width: number): void {
-    this.item.style.setProperty("--rivto-side-block-resize-width", `${width}px`);
+  private previewTargets(): readonly HTMLElement[] {
+    const { sideResize, sideColumnId } = this.item.dataset;
+    const layer = this.item.parentElement;
+    if (sideResize !== "column" || !layer) {
+      return [this.item];
+    }
+    return Array.from(layer.children).filter(
+      (child): child is HTMLElement =>
+        child instanceof this.item.ownerDocument.defaultView!.HTMLElement &&
+        child.dataset.sideColumnId === sideColumnId,
+    );
   }
 
   /**

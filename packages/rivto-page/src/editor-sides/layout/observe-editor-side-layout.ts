@@ -1,24 +1,25 @@
 import { BLOCK_EDITOR_CLASSES } from "../../presentation/block-editor-classes";
-import type { EditorSideLayoutOptions } from "../types";
+import type { EditorSideConnectorMode } from "../types";
+import type { SideColumnSnapshot } from "../side-layout-controller";
 import { measureEditorSideLayout } from "./dom/measure-editor-side-layout";
 import { EditorSideReservations } from "./dom/editor-side-reservations";
-import type { EditorSideLayout, EditorSideMeasurement, EditorSidePosition } from "./types";
+import type { EditorSideMeasurement, EditorSidePosition } from "./types";
 
 /**
  * Observes one mounted page and releases its temporary layout changes on disposal.
  *
  * @param container - Positioning boundary owned by this view.
  * @param surface - Mounted page surface whose rows serve as anchors.
- * @param sides - Current editor side layout descriptors.
- * @param layout - Optional positioning rules for each side column.
+ * @param columns - Snapshot of column geometry and ordered items.
+ * @param connectors - Shared connector presentation for the side columns.
  * @param setPositions - Publishes current mounted positions.
  * @returns Disposer for observers, event listeners, and temporary block margins.
  */
 export function observeEditorSideLayout(
   container: HTMLDivElement,
   surface: HTMLElement,
-  sides: readonly EditorSideLayout[],
-  layout: EditorSideLayoutOptions | undefined,
+  columns: readonly SideColumnSnapshot[],
+  connectors: EditorSideConnectorMode | undefined,
   setPositions: (positions: Record<string, EditorSidePosition>) => void,
 ): () => void {
   const reservations = new EditorSideReservations(container);
@@ -37,7 +38,7 @@ export function observeEditorSideLayout(
    */
   function measure() {
     frame = 0;
-    const { measured, positions: next } = measureEditorSideLayout(sides, context, layout);
+    const { measured, positions: next } = measureEditorSideLayout(columns, context, connectors);
     const changed = reservations.apply(measured, next);
     observeMeasuredElements(resize, observed, container, surface, measured);
     if (!lastPositions || !samePositions(lastPositions, next)) {
@@ -108,10 +109,8 @@ function observeMeasuredElements(
   if (tree) {
     next.add(tree);
   }
-  for (const { anchor, reservation, row, item, connectorCards } of measurements) {
-    if (reservation) {
-      next.add(anchor);
-    }
+  for (const { anchor, row, item, connectorCards } of measurements) {
+    next.add(anchor);
     next.add(row);
     next.add(item);
     for (const card of connectorCards) {

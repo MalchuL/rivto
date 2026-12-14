@@ -1,94 +1,50 @@
-/** Stores each comment thread and its independently collaborative message namespace. */
-import type { DocumentModel } from "@chulane/document-model";
-import type { EditorSide } from "@chulane/rivto-page";
-import { createEditorSide } from "@chulane/rivto-react";
+/** Stores each comment thread and its independently collaborative message fields. */
+import type { SideColumn } from "@chulane/rivto-page";
 import { COMMENT_SIDE_TYPE } from "./constants.ts";
-import { getCommentMessagesNamespace } from "./comment-messages.ts";
-
-/** Anchor and storage operations needed to create a thread. */
-interface CommentThreadCreator {
-  /** Reads and writes side records and initializes the message map. */
-  readonly pluginData: Pick<DocumentModel["pluginData"], "get" | "set" | "setField">;
-  /** Groups thread and message-map creation in document history. */
-  readonly history: Pick<DocumentModel["history"], "batchUpdates">;
-  /** Checks block anchors. */
-  readonly blocks: Pick<DocumentModel["blocks"], "hasBlock">;
-}
 
 /**
  * Creates a thread and its shared message map as one history operation.
  *
- * The thread is placed on the right and reserves vertical space in page views.
- * The caller retains ownership of the document.
+ * The host chooses the column and reserves vertical space for the thread.
+ * Materializing the map with the thread lets concurrent first replies merge.
  *
- * @param document - Document owning the anchor and comments.
+ * @param column - Discussion column in the invoking Page.
  * @param blockAnchorId - ID of the existing block receiving the thread.
- * @returns The newly persisted thread record.
- * @throws If the anchor does not exist or plugin data cannot be stored.
+ * @returns The unique identity of the newly persisted thread.
+ * @throws If the column is detached or the document rejects the insert.
  */
 export function createCommentThread(
-  document: CommentThreadCreator,
+  column: Pick<SideColumn, "append">,
   blockAnchorId: string,
-): EditorSide {
-  return document.history.batchUpdates(() => {
-    const thread = createEditorSide(document, {
-      blockAnchorId,
-      type: COMMENT_SIDE_TYPE,
-      data: { resolved: false },
-    });
-    // Materialize this map with the thread so concurrent first replies merge.
-    document.pluginData.setField(getCommentMessagesNamespace(thread.id), "created", true);
-    return thread;
+): string {
+  return column.append(blockAnchorId, {
+    type: COMMENT_SIDE_TYPE,
+    data: { resolved: false, messages: {} },
   });
 }
 
-/** Removes a thread's message namespace through document history. */
-interface CommentThreadDeleter {
-  /** Deletes the thread's message namespace. */
-  readonly pluginData: Pick<DocumentModel["pluginData"], "delete">;
-  /** Groups thread and message removal in document history. */
-  readonly history: Pick<DocumentModel["history"], "batchUpdates">;
-}
-
-/**
- * Removes a thread and its message namespace in one history operation.
- *
- * @param document - Document owning the messages and history.
- * @param messagesNamespace - Thread-specific message namespace.
- * @param remove - Deletes the thread's editor-side record.
- * @returns Deletes the thread and its messages.
- */
-export function deleteCommentThread(
-  document: CommentThreadDeleter,
-  messagesNamespace: string,
-  remove: () => boolean,
-): void {
-  document.history.batchUpdates(() => {
-    document.pluginData.delete(messagesNamespace);
-    remove();
-  });
-}
-
-/** Persistent thread state, separate from its independently stored messages. */
-type CommentThreadData = {
+/** Persistent thread state including a map of independently stored messages. */
+export type CommentThreadData = {
   /** Whether replies and editing are disabled. */
   readonly resolved: boolean;
   /** Stable first-message identity, omitted before the first submission. */
   readonly rootMessageId?: string;
+  /** Detached message fields checked individually before rendering. */
+  readonly messages?: unknown;
 };
 
 /**
  * Reads supported thread state without trusting plugin data.
  *
- * @param side - Current detached editor-side record.
+ * @param data - Current detached thread data from the column node.
  * @returns Resolution and optional root identity, defaulting to an open thread.
  */
-export function readThreadData(side: EditorSide): CommentThreadData {
-  if (!side.data || typeof side.data !== "object") {
+export function readThreadData(data: unknown): CommentThreadData {
+  if (!data || typeof data !== "object") {
     return { resolved: false };
   }
-  const data = side.data;
   return {
+    messages: "messages" in data ? data.messages : undefined,
     resolved: "resolved" in data && data.resolved === true,
     ...("rootMessageId" in data && typeof data.rootMessageId === "string"
       ? { rootMessageId: data.rootMessageId }

@@ -1,3 +1,4 @@
+import { blockBoundaryAfter } from "./block-boundary";
 import {
   captureInlineStyle,
   restoreInlineStyle,
@@ -40,7 +41,7 @@ export class EditorSideReservations {
    * extra space. The boundary reclaims its original minimum height when the
    * occupied bottom edge no longer requires a reservation.
    *
-   * @param measurements - Mounted editor sides in visual anchor order.
+   * @param measurements - Mounted items in their column and anchor list order.
    * @param positions - Absolute offsets computed for the same set of mounted sides.
    * @returns Whether a block margin changed and another measurement is needed.
    */
@@ -54,18 +55,23 @@ export class EditorSideReservations {
     let reservedBottom = 0;
 
     for (const measured of measurements) {
-      const { id, anchor: block, reservation, height } = measured;
+      const { id, anchor: block, options, height, blockTop, blockBottom } = measured;
       mountedBlocks.add(block);
-      if (reservation) {
-        const { top, bottom } = reservation;
+      if (options.spacing === "reserve") {
         const itemTop = positions[id]!.top;
         const itemBottom = itemTop + height;
         // Cards on the same block share the space beyond each edge.
-        requiredTop.set(block, Math.max(requiredTop.get(block) ?? 0, top - itemTop));
-        requiredBottom.set(block, Math.max(requiredBottom.get(block) ?? 0, itemBottom - bottom));
+        requiredTop.set(block, Math.max(requiredTop.get(block) ?? 0, blockTop - itemTop));
+        requiredBottom.set(
+          block,
+          Math.max(requiredBottom.get(block) ?? 0, itemBottom - blockBottom),
+        );
         reservedBottom = Math.max(reservedBottom, itemBottom);
       }
     }
+    shareBoundarySpace(requiredTop, requiredBottom, mountedBlocks);
+    this.captureMargins("margin-top", requiredTop);
+    this.captureMargins("margin-bottom", requiredBottom);
     const topChanged = this.applyMargins("margin-top", requiredTop, mountedBlocks);
     const bottomChanged = this.applyMargins("margin-bottom", requiredBottom, mountedBlocks);
     if (reservedBottom > 0) {
@@ -96,6 +102,28 @@ export class EditorSideReservations {
   }
 
   /**
+   * Reads authored margins before either edge writes a generated style.
+   *
+   * @param property - CSS property for the requested block edge.
+   * @param required - Needed overflow by mounted margin owner.
+   * @returns Saves each original inline value, priority and computed margin once.
+   */
+  private captureMargins(
+    property: keyof EditorSideMargins,
+    required: Map<HTMLElement, number>,
+  ): void {
+    const margins = this.margins[property];
+    for (const [block, margin] of required) {
+      if (margin > 0 && !margins.has(block)) {
+        margins.set(block, {
+          ...captureInlineStyle(block.style, property),
+          computed: parseFloat(getComputedStyle(block).getPropertyValue(property)) || 0,
+        });
+      }
+    }
+  }
+
+  /**
    * Applies reserved space while retaining and restoring each block's original margin.
    *
    * The active layout retains each original inline margin for restoration.
@@ -112,15 +140,7 @@ export class EditorSideReservations {
   ): boolean {
     const margins = this.margins[property];
     let changed = false;
-    for (const block of new Set([...margins.keys(), ...required.keys()])) {
-      let original = margins.get(block);
-      if (!original) {
-        original = {
-          ...captureInlineStyle(block.style, property),
-          computed: parseFloat(getComputedStyle(block).getPropertyValue(property)) || 0,
-        };
-        margins.set(block, original);
-      }
+    for (const [block, original] of margins) {
       const margin = required.get(block) ?? 0;
       if (margin > 0) {
         const value = original.computed + margin;
@@ -135,5 +155,38 @@ export class EditorSideReservations {
       }
     }
     return changed;
+  }
+}
+
+/**
+ * Combines lower and upper demands that occupy a single visible gap.
+ *
+ * An inserted sibling changes adjacency on the next pass. The original items
+ * stay attached to their own blocks even when a shared gap is reserved once.
+ *
+ * @param top - Upper overflow per anchor, consumed when the preceding shell owns the gap.
+ * @param bottom - Lower overflow per anchor, merged onto the outermost boundary owner.
+ * @param mounted - Active block shells, extended with ancestor margin owners.
+ * @returns Updates both maps to charge only the largest reservation at each boundary.
+ */
+function shareBoundarySpace(
+  top: Map<HTMLElement, number>,
+  bottom: Map<HTMLElement, number>,
+  mounted: Set<HTMLElement>,
+): void {
+  for (const [block, margin] of bottom) {
+    if (margin <= 0) {
+      continue;
+    }
+    const { after, before } = blockBoundaryAfter(block);
+    mounted.add(after);
+    if (after !== block) {
+      bottom.delete(block);
+    }
+    const shared = before ? (top.get(before) ?? 0) : 0;
+    bottom.set(after, Math.max(bottom.get(after) ?? 0, margin, shared));
+    if (before) {
+      top.delete(before);
+    }
   }
 }

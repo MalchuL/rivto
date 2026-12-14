@@ -1,19 +1,17 @@
-import type { EditorSidePlacement, EditorSideColumnOptions } from "../../types";
-
-/** Geometry needed to place one item relative to its anchor row and reserve space in its collision layers. */
-export type EditorSideLayoutItem = {
+/** Pure vertical geometry for components anchored to a block in one side column. */
+export interface EditorSideLayoutItem {
   /** Stable item ID used in the resulting position map. */
   readonly id: string;
-  /** Physical side, or full width across both sides. */
-  readonly placement: EditorSidePlacement;
+  /** Original block ID used to collect one ordered group of components. */
+  readonly blockAnchorId: string;
   /** Item height in CSS pixels. */
   readonly height: number;
-  /** Nonempty list of host-defined layers, or undefined for the implicit layer. */
-  readonly layers?: readonly string[];
-  /** Optional alignment overriding the column default. */
-  readonly alignment?: EditorSideColumnOptions["alignment"];
-  /** Alignment top, or the end of the visible block for a reserved full-width item. */
+  /** Anchor row's top offset. */
   readonly top: number;
-  /** Alignment bottom, or the end of the visible block for a reserved full-width item. */
+  /** Anchor row's bottom offset. */
   readonly bottom: number;
-};
+  /** Top of the owning block shell including its visible descendants. */
+  readonly blockTop: number;
+  /** End of the owning block shell including its visible descendants. */
+  readonly blockBottom: number;
+}

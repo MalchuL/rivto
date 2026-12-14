@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import type { EditorSidePlacement } from "../types";
+import type { SideColumnOptions } from "../side-column";
 import { MIN_EDITOR_SIDE_WIDTH } from "./editor-side-width-value";
 import { EditorSideWidthController } from "./editor-side-width-controller";
 
@@ -7,8 +7,8 @@ import { EditorSideWidthController } from "./editor-side-width-controller";
 type EditorSideWidthHandleProps = {
   /** Positioned side item receiving the live preview. */
   readonly item: HTMLElement;
-  /** Side whose outer edge moves while its page-facing edge remains pinned. */
-  readonly placement: Exclude<EditorSidePlacement, "full">;
+  /** Side whose outer edge moves, or the center whose two edges move together. */
+  readonly placement: SideColumnOptions["position"];
   /** Current rendered width exposed to assistive technology. */
   readonly width: number;
   /** Current side-specific viewport limit in local CSS pixels. */
@@ -23,11 +23,11 @@ type EditorSideWidthHandleProps = {
 };
 
 /**
- * Renders one discoverable separator on a editor side's moving outer edge.
+ * Renders one discoverable separator on the moving outer edge of an individual resizable item.
  *
  * @param props - Mounted item, side, current preference, and commit callback.
  * @param props.item - Positioned side item receiving transient width previews.
- * @param props.placement - Left or right side determining physical direction.
+ * @param props.placement - Placement determining physical direction and the pinned edge or center.
  * @param props.width - Current rendered width exposed as the separator value.
  * @param props.maximumWidth - Current side-specific viewport limit.
  * @param props.updateWidth - Callback persisting one completed adjustment.
@@ -57,7 +57,7 @@ export function EditorSideWidthHandle({
       data-side-block-resize={placement}
       role="separator"
       tabIndex={0}
-      aria-label={`Resize ${placement} side note`}
+      aria-label={`Resize ${placement} side content`}
       aria-orientation="vertical"
       aria-valuemin={MIN_EDITOR_SIDE_WIDTH}
       aria-valuemax={maximumWidth}

@@ -1,12 +1,10 @@
 /** Defines the document container, palette and creation rules for editable demo notes. */
 import { z } from "zod";
 import type { BlockNode } from "@chulane/document-model";
-import type { EditorSidePlacement, EditorSideSpacing } from "@chulane/rivto-page";
-import {
-  createEditableSideBlock,
-  getSideBlockPage,
-  type ReactEditorApi,
-} from "@chulane/rivto-react";
+import type { NoteColumnId } from "../../editor-sides/column-options";
+import { createEditableSideBlock } from "../../editor-sides/create-editable-side-block";
+import { getSideBlockPage } from "../../editor-sides/side-block-page";
+import type { ReactEditorApi } from "@chulane/rivto-react";
 import { DEFAULT_BLOCK_BACKGROUND_COLORS } from "../../../../packages/react-rivto-editor/src/blocks/style/background-color-constants";
 
 /** Stable persisted block background tokens; empty means the theme default. */
@@ -55,28 +53,38 @@ type EditableSideBlockEditor = Parameters<typeof createEditableSideBlock>[0];
  *
  * @param editor - Editor owning the document and block creation policy.
  * @param blockAnchorId - Document block that anchors the note.
- * @param placement - Requested position relative to its anchor.
- * @param spacing - Whether the note reserves space in the page layout.
- * @param content - Optional initial text for its first block.
+ * @param columnId - User-selected column, shared across views of this document.
+ * The host determines whether it reserves space in the Page layout.
+ * @param options - Content and presentation available at creation.
+ * @param options.content - Optional initial text for its first block.
+ * @param options.layout - Active Page layout for commands. Omit for initial document seeding.
  * @returns Creates the note and its subtree in one history batch.
  * @throws If the page is unprepared, the anchor is outside the authored page, or persistence fails.
  */
 export function createSideNote(
   editor: EditableSideBlockEditor & Pick<ReactEditorApi, "defaultWritingBlockFactory">,
   blockAnchorId: string,
-  placement: EditorSidePlacement,
-  spacing: EditorSideSpacing,
-  content?: string,
+  columnId: NoteColumnId,
+  {
+    content,
+    layout,
+  }: {
+    readonly content?: string;
+    readonly layout?: Parameters<typeof createEditableSideBlock>[2];
+  } = {},
 ): void {
   const input = editor.defaultWritingBlockFactory.createEmptyBlock();
-  createEditableSideBlock(editor, {
-    blockAnchorId,
-    type: "note",
-    placement,
-    spacing,
-    container: {
-      type: SIDE_NOTE_CONTAINER_TYPE,
-      children: [{ ...input, content: content ?? input.content }],
+  createEditableSideBlock(
+    editor,
+    {
+      blockAnchorId,
+      type: "note",
+      columnId,
+      container: {
+        type: SIDE_NOTE_CONTAINER_TYPE,
+        children: [{ ...input, content: content ?? input.content }],
+      },
     },
-  });
+    layout,
+  );
 }

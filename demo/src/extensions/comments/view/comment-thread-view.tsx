@@ -1,36 +1,22 @@
-/** Renders a Page or canvas thread, binding its controls to the invoking document. */
-import { useCallback, useMemo, useSyncExternalStore } from "react";
-import type { DocumentModel } from "@chulane/document-model";
-import type { EditorSideRendererProps } from "@chulane/rivto-page";
+/** Renders a Page comment thread, binding its controls to the invoking document. */
+import { useSideNode } from "@chulane/rivto-page";
+import { getDemoSideStore } from "../../../editor-sides/side-columns";
 import { useReactPanel } from "@chulane/rivto-react";
 import { Check, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
-import { deleteCommentThread, readThreadData } from "../model/comment-thread";
+import { type CommentThreadData, readThreadData } from "../model/comment-thread";
 import {
   createCommentMessage,
-  deleteCommentReply,
   editCommentMessage,
-  getCommentMessagesNamespace,
   orderCommentMessages,
   readMessages,
 } from "../model/comment-messages";
 import { CommentComposer, CommentMessageView } from "./message-controls";
-import type { CommentAuthor, CommentMessage } from "../model/types";
-
-/** Reads a thread's messages and observes document changes. */
-interface CommentMessageReader {
-  /** Reads one detached message namespace. */
-  readonly pluginData: Pick<DocumentModel["pluginData"], "get">;
-  /**
-   * Observes document changes while this reader is mounted.
-   *
-   * @param listener - Callback invoked after document data changes.
-   * @returns Disposer removing this listener.
-   */
-  readonly subscribe: DocumentModel["subscribe"];
-}
+import type { CommentAuthor } from "../model/types";
 
 /** Props for a comment editor-side component. */
-type CommentThreadProps = EditorSideRendererProps & {
+type CommentThreadProps = {
+  /** Stable node in the shared discussion column. */
+  readonly id: string;
   /** Optional identity copied to new messages. */
   readonly author?: CommentAuthor;
 };
@@ -39,52 +25,49 @@ type CommentThreadProps = EditorSideRendererProps & {
  * Shows one thread and edits its independent message records.
  *
  * The thread displays the stored root first and replies by creation time and ID. Deleting
- * the first displayed message removes the thread and its whole message namespace in one
+ * the first displayed message removes the thread and its whole message map in one
  * history operation. Deleting another message removes just that reply's field.
  *
- * @param props - Editor-side operations and optional author.
- * @param props.side - Persisted thread anchor and state.
- * @param props.update - Replaces the thread state.
- * @param props.remove - Removes the thread record.
+ * @param props - Identity supplied by the discussion column and optional author.
+ * @param props.id - Persisted thread identity for subscribing to its data and editing messages.
  * @param props.author - Identity copied onto new messages.
  * @returns A thread with message, reply, resolve, and delete controls.
  */
-export function CommentThread({ side, update, remove, author }: CommentThreadProps) {
+export function CommentThread({ id, author }: CommentThreadProps) {
   const { editor } = useReactPanel();
-  const document = editor.getDocument();
-  const messagesNamespace = getCommentMessagesNamespace(side.id);
-  const thread = readThreadData(side);
-  const messages = useCommentMessages(document, messagesNamespace, side.id);
+  const { node, operations } = useSideNode<CommentThreadData>(id);
+  if (!node) {
+    return null;
+  }
+  const store = getDemoSideStore(editor);
+  const thread = readThreadData(node.data);
+  const messages = readMessages(thread.messages, id);
   const ordered = orderCommentMessages(messages, thread.rootMessageId);
   const resolved = thread.resolved;
   const onFirstMessage = messages.length
     ? undefined
-    : (id: string) => update({ ...thread, rootMessageId: id });
-
-  const deleteThread = () => deleteCommentThread(document, messagesNamespace, remove);
+    : (messageId: string) => operations.setData("rootMessageId", messageId);
 
   return (
     <section
       className="rivto-comment"
-      data-comment-thread-id={side.id}
+      data-comment-thread-id={id}
       data-comment-resolved={resolved}
       aria-label="Comment thread"
     >
       <CommentHeader
         resolved={resolved}
-        onToggle={() => update({ ...thread, resolved: !resolved })}
-        onDelete={deleteThread}
+        onToggle={() => operations.setData("resolved", !resolved)}
+        onDelete={operations.remove}
       />
       {ordered.map((message, index) => (
         <CommentMessageView
           key={message.id}
           message={message}
           resolved={resolved}
-          onSave={(text) => editCommentMessage(document, messagesNamespace, message, text)}
+          onSave={(text) => editCommentMessage(store, message, text)}
           onDelete={
-            index === 0
-              ? deleteThread
-              : () => deleteCommentReply(document, messagesNamespace, message.id)
+            index === 0 ? operations.remove : () => store.deleteData(id, ["messages", message.id])
           }
         />
       ))}
@@ -92,7 +75,7 @@ export function CommentThread({ side, update, remove, author }: CommentThreadPro
         <CommentComposer
           hasMessages={messages.length > 0}
           onSubmit={(text) =>
-            createCommentMessage({ document, threadId: side.id, author, onFirstMessage }, text)
+            createCommentMessage({ store, threadId: id, author, onFirstMessage }, text)
           }
         />
       )}
@@ -143,26 +126,4 @@ function CommentHeader({ resolved, onToggle, onDelete }: CommentHeaderProps) {
       </button>
     </header>
   );
-}
-
-/**
- * Subscribes to one thread's independently stored messages.
- *
- * @param document - Borrowed document containing the message namespace.
- * @param messagesNamespace - Thread-specific plugin namespace.
- * @param threadId - Thread identity used to validate stored messages.
- * @returns Current detached messages in creation order.
- */
-function useCommentMessages(
-  document: CommentMessageReader,
-  messagesNamespace: string,
-  threadId: string,
-): CommentMessage[] {
-  const subscribe = useCallback((listener: () => void) => document.subscribe(listener), [document]);
-  const getSnapshot = useCallback(
-    () => JSON.stringify(document.pluginData.get(messagesNamespace) ?? {}),
-    [document, messagesNamespace],
-  );
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  return useMemo(() => readMessages(snapshot, threadId), [snapshot, threadId]);
 }

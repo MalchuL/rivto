@@ -1,4 +1,5 @@
-import type { EditorSide, EditorSideColumnOptions } from "../types";
+import type { SideColumnOptions } from "../side-column";
+import type { EditorSideLayoutItem } from "./geometry/types";
 
 /** Absolute position of a mounted editor side in its editor occurrence. */
 export type EditorSidePosition = {
@@ -12,39 +13,28 @@ export type EditorSidePosition = {
   readonly maximumWidth: number;
 };
 
-/** Fields that affect the placement of one editor side component. */
-export type EditorSideLayout = Pick<
-  EditorSide,
-  "id" | "blockAnchorId" | "spacing" | "placement"
+/** Measurements shared by items and columns anchored to one visible block. */
+export type EditorSideAnchor = Pick<
+  EditorSideLayoutItem,
+  "top" | "bottom" | "blockTop" | "blockBottom"
 > & {
-  /** Host alignment for this renderer type, or undefined to use the column default. */
-  readonly alignment?: EditorSideColumnOptions["alignment"];
-  /** Host collision layers, or undefined for the shared default layer. */
-  readonly layers?: readonly string[];
-  /** Type-specific horizontal offset tracked because it changes connector geometry. */
-  readonly offset?: number;
-};
-
-/** Measured geometry for one visible editor side layout descriptor. */
-export type EditorSideMeasurement = EditorSideLayout & {
   /** Block shell containing the row and its visible descendants. */
   readonly anchor: HTMLElement;
-  /** Block edges relative to the boundary in CSS pixels, measured only for reserved space. */
-  readonly reservation: { readonly top: number; readonly bottom: number } | undefined;
   /** Anchor's own row, excluding its descendants. */
   readonly row: HTMLElement;
-  /** Side component whose height is measured. */
-  readonly item: HTMLElement;
-  /** Alignment top (subtree end for reserved full-width items) relative to the boundary, in CSS pixels. */
-  readonly top: number;
-  /** Alignment bottom (subtree end for reserved full-width items) relative to the boundary, in CSS pixels. */
-  readonly bottom: number;
-  /** Side component's height in CSS pixels. */
-  readonly height: number;
-  /** Anchor row bounds from the current layout pass. */
+  /** Anchor row bounds from the current layout pass in viewport coordinates. */
   readonly rowBounds: DOMRect;
-  /** Side component bounds from the current layout pass. */
-  readonly itemBounds: DOMRect;
-  /** Cards whose size can affect the selected connector mode. */
-  readonly connectorCards: readonly HTMLElement[];
 };
+
+/** Measured geometry for one visible side component in its column. */
+export type EditorSideMeasurement = EditorSideLayoutItem &
+  EditorSideAnchor & {
+    /** Physical column and its reservation policy during this measurement. */
+    readonly options: Required<SideColumnOptions>;
+    /** Side component whose height is measured. */
+    readonly item: HTMLElement;
+    /** Side component bounds from the current layout pass. */
+    readonly itemBounds: DOMRect;
+    /** Cards whose size can affect the selected connector mode. */
+    readonly connectorCards: readonly HTMLElement[];
+  };

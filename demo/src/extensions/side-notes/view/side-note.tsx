@@ -1,6 +1,6 @@
-/** Renders one registered side note with an editor scoped to its bound document container. */
+/** Renders one mounted side note with an editor scoped to its bound document container. */
 import { useCallback, useMemo, useSyncExternalStore, type CSSProperties } from "react";
-import type { EditorSideRendererProps } from "@chulane/rivto-page";
+import { useSideNode } from "@chulane/rivto-page";
 import {
   editorControlProps,
   PageAddBlockButton,
@@ -42,14 +42,17 @@ function resolveSideNoteColor(value: SideNoteAppearance["fill"], fallback: strin
 /**
  * Displays the document-owned children associated with a side note.
  *
- * @param props - Side record and its removal callback.
- * @param props.side - Persisted note association.
- * @param props.remove - Removes the note association.
+ * @param props - Identity supplied by the mounted column.
+ * @param props.id - Persisted note association used to subscribe to its current data.
  * @returns A scoped editor and note controls, or an error for invalid data.
  */
-export function SideNote({ side, remove }: EditorSideRendererProps) {
+export function SideNote({ id }: { readonly id: string }) {
+  const { node, operations } = useSideNode(id);
   const panel = useReactPanel();
-  const parsed = sideNoteDataSchema.safeParse(side.data);
+  if (!node) {
+    return null;
+  }
+  const parsed = sideNoteDataSchema.safeParse(node.data);
   if (!parsed.success) {
     return <div role="alert">Invalid side note data</div>;
   }
@@ -66,10 +69,7 @@ export function SideNote({ side, remove }: EditorSideRendererProps) {
     if (!getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)) {
       return;
     }
-    panel.batchUpdates(() => {
-      panel.editor.blocks.removeBlock(rootBlockId);
-      return remove();
-    });
+    operations.remove();
     panel.getRoot()?.focus({ preventScroll: true });
   };
   return <SideNoteView rootBlockId={rootBlockId} onDelete={onDelete} />;

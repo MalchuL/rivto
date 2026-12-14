@@ -1,14 +1,17 @@
 /** Registers the side-note renderer, document container and Page creation actions. */
+import { useLayoutEffect } from "react";
 import type { BlockInput } from "@chulane/document-model";
-import type { BlockRendererProps, EditorSideRegistry } from "@chulane/rivto-page";
+import type { BlockRendererProps } from "@chulane/rivto-page";
 import {
   ContainerBlockBehavior,
   useBlockSelectionAnchor,
+  useReactPanel,
   type ReactEditorApi,
   type ReactEditorExtension,
   type SlashCommandContext,
 } from "@chulane/rivto-react";
-import { getDemoPageRootId } from "../../editor-sides/side-block-page";
+import { getDemoSideStore } from "../../editor-sides/side-columns";
+import { getDemoColumn, type NoteColumnId } from "../../editor-sides/column-options";
 import { SideNote } from "./view/side-note";
 import { appearanceSchema, createSideNote, SIDE_NOTE_CONTAINER_TYPE } from "./side-note-model";
 
@@ -42,17 +45,28 @@ function SideNoteContainer({ blockId }: BlockRendererProps) {
 /**
  * Reports whether the captured block can anchor a note in the current page occurrence.
  *
- * Prepared documents use their explicit page root. Unprepared documents retain
- * the original unscoped top-level behavior used by lightweight side renderers.
+ * Only the mounted authored Page has a layout. Its nested note editors and
+ * embedded block occurrences have no access to those column registrations.
  *
  * @param context - Current panel, its fixed document editor, and the captured block identity.
  * @returns Whether side-block creation UI may appear in this occurrence.
  */
 function canAnchorSideNote({ reactPanel, blockId }: SlashCommandContext): boolean {
-  const document = reactPanel.editor.getDocument();
-  return (
-    reactPanel.rootBlockId === getDemoPageRootId(document) && document.blocks.hasBlock(blockId)
-  );
+  return !!reactPanel.sideLayout && reactPanel.editor.getDocument().blocks.hasBlock(blockId);
+}
+
+/**
+ * Adds a note through the column of the Page where the command was invoked.
+ *
+ * @param context - Invoking panel and captured block.
+ * @param columnId - Stable column key selected by the command.
+ * @returns Creates the note and its document container together if the Page is still mounted.
+ * @throws If the anchor is stale or the document rejects a write.
+ */
+function addNote({ reactPanel, blockId }: SlashCommandContext, columnId: NoteColumnId) {
+  if (reactPanel.sideLayout) {
+    createSideNote(reactPanel.editor, blockId, columnId, { layout: reactPanel.sideLayout });
+  }
 }
 
 /**
@@ -89,9 +103,7 @@ function registerSideNoteMenu(menu: Pick<ReactEditorApi["blockContextMenu"], "re
        * @returns Creates a flowing note in the invoking document.
        * @throws If the document rejects the side-block data.
        */
-      execute: ({ reactPanel, blockId }) => {
-        createSideNote(reactPanel.editor, blockId, placement, "flow");
-      },
+      execute: (context) => addNote(context, `${placement}-notes`),
     });
   }
   menu.register({
@@ -110,30 +122,69 @@ function registerSideNoteMenu(menu: Pick<ReactEditorApi["blockContextMenu"], "re
 }
 
 /**
- * Registers the demo note renderer and container alongside the commands and menu actions that create notes.
+ * Registers the note renderer in the Page's active columns, including shared discussions.
  *
- * @param registry - Registration capability shared with the side-block view.
+ * Extra reserve and overlay columns have no creation menu. Wait for their first
+ * stored item before mounting them, including items loaded from another peer.
+ * Removing the extension releases only its renderers and pending subscriptions.
+ *
+ * @returns No direct markup. The column mounts each note by its stored ID.
+ */
+function NoteColumns() {
+  const panel = useReactPanel();
+  useLayoutEffect(() => {
+    const { sideLayout, editor } = panel;
+    if (!sideLayout) {
+      return;
+    }
+    const store = getDemoSideStore(editor);
+    const register = (id: NoteColumnId) =>
+      getDemoColumn(sideLayout, id).register({
+        type: "note",
+        render: SideNote,
+        resizable: true,
+      });
+    const dispose = (["discussion", "left-notes", "right-notes", "after"] as const).map(register);
+    for (const id of ["left", "right", "overlay"] as const) {
+      if (store.getColumn(id).blocks.size) {
+        dispose.push(register(id));
+        continue;
+      }
+      const unsubscribe = store.subscribeColumn(id, () => {
+        if (store.getColumn(id).blocks.size) {
+          unsubscribe();
+          dispose.push(register(id));
+        }
+      });
+      dispose.push(unsubscribe);
+    }
+    return () => {
+      for (const release of dispose) {
+        release();
+      }
+    };
+  }, [panel]);
+  return null;
+}
+
+/**
+ * Installs the demo note renderer and container alongside the commands and menu actions that create notes.
+ *
+ * The displayed locations are borrowed from the host's Page columns.
+ *
  * @returns The extension owning the note renderer, container, command and menu registrations.
  */
-export function demoSideNotesExtension(
-  registry: Pick<EditorSideRegistry, "register">,
-): ReactEditorExtension {
+export function demoSideNotesExtension(): ReactEditorExtension {
   return {
     id: "demo.side-notes",
     /**
      * Registers note presentation and creation actions for this editor.
      *
      * @param editor - Editor whose active extension captures the manager registrations.
-     * @returns Binds the external side registration to the same extension lifetime.
+     * @returns Binds mounted note contributions to the same extension lifetime.
      */
     setup: (editor) => {
-      editor.extensions.registerCleanup(
-        registry.register({
-          type: "note",
-          render: SideNote,
-          layout: { layers: ["notes"], offset: 0 },
-        }),
-      );
+      editor.extensions.mount(NoteColumns, "afterSurface");
       editor.blockTypes.register({
         definition: {
           type: SIDE_NOTE_CONTAINER_TYPE,
@@ -148,18 +199,14 @@ export function demoSideNotesExtension(
         title: "Side note (flow)",
         group: "Actions",
         isAvailable: canAnchorSideNote,
-        execute: ({ reactPanel, blockId }) => {
-          createSideNote(reactPanel.editor, blockId, "right", "flow");
-        },
+        execute: (context) => addNote(context, "right-notes"),
       });
       editor.slashCommands.register({
         id: "side-note.full",
         title: "Full-width note",
         group: "Actions",
         isAvailable: canAnchorSideNote,
-        execute: ({ reactPanel, blockId }) => {
-          createSideNote(reactPanel.editor, blockId, "full", "reserve");
-        },
+        execute: (context) => addNote(context, "after"),
       });
       registerSideNoteMenu(editor.blockContextMenu);
     },

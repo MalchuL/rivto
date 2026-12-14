@@ -1,22 +1,19 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { EditorSideRegistry, EditorSideRendererProps } from "@chulane/rivto-page";
-import type { editorSidesExtension, getSideBlockPage, ReactEditorApi } from "@chulane/rivto-react";
+import type { ReactEditorApi } from "@chulane/rivto-react";
+import type { getSideBlockPage } from "../demo/src/editor-sides/side-block-page";
+import type { SideNodeStore } from "../demo/src/editor-sides/side-node-store";
 import type { commentsExtension } from "../demo/src/extensions/comments/comments";
 import { expectAligned } from "./fixtures/side-blocks/side-block";
 
 /** Test-feature journal's live editor and optional extensions. */
-interface CommentsDemoWindow extends Window {
+type CommentsDemoWindow = typeof window & {
   readonly __rivtoDemo: {
     readonly reactEditor: ReactEditorApi;
-    readonly editorSideRegistry: Pick<
-      EditorSideRegistry,
-      "register" | "get" | "revision" | "subscribe"
-    >;
-    readonly editorSidesExtension: typeof editorSidesExtension;
+    readonly sideNodeStore: Pick<SideNodeStore, "remove" | "getNode">;
     readonly commentsExtension: typeof commentsExtension;
     readonly getSideBlockPage: typeof getSideBlockPage;
   };
-}
+};
 
 /**
  * Installs comment rendering independently of editable side blocks in the live test journal.
@@ -26,43 +23,37 @@ interface CommentsDemoWindow extends Window {
  */
 function installCustomComments(page: Page) {
   return page.evaluateHandle(() => {
-    const {
-      reactEditor,
-      editorSideRegistry,
-      editorSidesExtension,
-      commentsExtension,
-      getSideBlockPage,
-    } = (window as unknown as CommentsDemoWindow).__rivtoDemo;
+    const { reactEditor, sideNodeStore, commentsExtension, getSideBlockPage } = (
+      window as CommentsDemoWindow
+    ).__rivtoDemo;
     const wasUnprepared = getSideBlockPage(reactEditor.getDocument()) === undefined;
     const pageWrappers = reactEditor.surfaces.getEditorWrappers("block").length;
     const canvasWrappers = reactEditor.surfaces.getEditorWrappers("edgeless").length;
-    let removeThread: EditorSideRendererProps["remove"] | undefined;
+    let removeThread: (() => boolean) | undefined;
     /**
      * Displays a persisted thread using the host renderer on Page.
      *
-     * @param props - Thread and operations supplied by the mounted surface.
+     * @param props - Thread identity supplied by the mounted column.
+     * @param props.id - Current persisted node ID used to remove this thread.
      * @returns The thread identity inspected by the browser test.
      */
-    function CustomComment({ side, remove }: EditorSideRendererProps) {
-      removeThread = remove;
-      return `Custom ${side.id}`;
+    function CustomComment({ id }: { id: string }) {
+      removeThread = () => sideNodeStore.remove(id);
+      return `Custom ${id}`;
     }
-    const removePage = reactEditor.extensions.install(
-      editorSidesExtension({ registry: editorSideRegistry }),
-    );
     const removeComments = reactEditor.extensions.install(
-      commentsExtension({ registry: editorSideRegistry, component: CustomComment }),
+      commentsExtension({ component: CustomComment }),
     );
     return {
       wasUnprepared,
       canvasUnchanged: reactEditor.surfaces.getEditorWrappers("edgeless").length === canvasWrappers,
       removeThread: () => removeThread?.(),
+      restoreThread: () => reactEditor.history.undo(),
+      hasThread: (id: string) => !!sideNodeStore.getNode(id),
       dispose: () => {
         removeComments();
-        removePage();
         return {
           pageReleased: reactEditor.surfaces.getEditorWrappers("block").length === pageWrappers,
-          rendererReleased: !editorSideRegistry.get("comment"),
           commandReleased: !reactEditor.slashCommands.get("comment.create"),
           menuReleased: !reactEditor.blockContextMenu.get("demo.add-comment"),
         };
@@ -89,17 +80,21 @@ test("renders a custom comment on an ordinary Page and releases its registration
   await page.locator('[data-slash-command="comment.create"]').click();
   const thread = journal.locator("[data-side-block-id]");
   await expect(thread).toHaveCount(1);
-  const threadText = `Custom ${await thread.getAttribute("data-side-block-id")}`;
+  const id = (await thread.getAttribute("data-side-block-id"))!;
+  const threadText = `Custom ${id}`;
   await expect(thread).toHaveText(threadText);
   expect(await fixture.evaluate((state) => state.removeThread())).toBe(true);
   await expect(thread).toHaveCount(0);
+  await fixture.evaluate((state) => state.restoreThread());
+  await expect(thread).toHaveText(threadText);
   expect(await fixture.evaluate((state) => state.dispose())).toEqual({
     pageReleased: true,
-    rendererReleased: true,
     commandReleased: true,
     menuReleased: true,
   });
-  await expect(journal.locator("[data-side-layout]")).toHaveCount(0);
+  await expect(thread).toHaveCount(0);
+  expect(await fixture.evaluate((state, id) => state.hasThread(id), id)).toBe(true);
+  await expect(journal.locator("[data-side-layout]")).toHaveCount(1);
 });
 
 test("edits a comment alongside its anchor and keeps it outside the page surface", async ({
@@ -177,7 +172,9 @@ test("reserves space for multiple comments on the same block", async ({ page }) 
     .toBeGreaterThanOrEqual(-1);
 });
 
-test("overlaps independently registered comments and notes on the same side", async ({ page }) => {
+test("allows independent comment and note columns to overlap on the same side", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   const today = page.locator('[data-journal-document="today"]');

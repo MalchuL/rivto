@@ -1,11 +1,11 @@
-/** Minimum preferred side-column width accepted from records and extension options. */
+/** Minimum preferred individual width accepted from persisted records and resize controls. */
 export const MIN_EDITOR_SIDE_WIDTH = 120;
 
-/** Maximum preferred side-column width accepted from records and extension options. */
+/** Maximum preferred individual width accepted from persisted records and resize controls. */
 export const MAX_EDITOR_SIDE_WIDTH = 960;
 
 /**
- * Reports whether an untrusted value is a supported side-column width.
+ * Reports whether an untrusted value is a supported width for a manually resizable item.
  *
  * @param value - Persisted or configured value to inspect.
  * @returns Whether value is a finite number within the CSS-pixel width range.

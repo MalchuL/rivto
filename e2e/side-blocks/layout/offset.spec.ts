@@ -27,44 +27,33 @@ async function sideGaps(
 }
 
 for (const repeat of [1, 200]) {
-  test(`keeps configured and host side-block offsets independent with ${repeat} section(s)`, async ({
+  test(`keeps default and configured column offsets independent with ${repeat} section(s)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(repeat === 1 ? "/" : `/?repeat=${repeat}`);
     const editor = page.locator('[data-journal-document="today"] [data-side-layout]');
     await expect(editor).toBeVisible();
-    const [leftId, rightId] = await page.evaluate(() => {
-      const { editor, editorSideRegistry, createEditableSideBlock, getSideBlockPage } = (
-        window as SideBlockDemoWindow
-      ).__rivtoDemo;
+    const fixture = await page.evaluateHandle(() => {
+      const { editor, sideLayout, getSideBlockPage } = (window as SideBlockDemoWindow).__rivtoDemo;
       const pageRoot = getSideBlockPage(editor.getDocument())!.pageRootId;
       const blockAnchorId = editor.blocks.getChildIds(pageRoot)[0]!;
-      return (["left", "right"] as const).map((placement) => {
-        const type = `test.offset-${placement}`;
-        editorSideRegistry.register({
-          type,
-          render: () => "Offset fixture",
-          layout: placement === "right" ? { offset: 24 } : undefined,
-        });
-        return createEditableSideBlock(editor, {
-          type,
-          blockAnchorId,
-          placement,
-          spacing: "flow",
-          container: { type: "demo.side-note-container", children: [] },
-        }).id;
-      });
+      const left = sideLayout.addColumn({ position: "left", spacing: "flow" });
+      const right = sideLayout.addColumn({ position: "right", spacing: "flow", offset: 24 });
+      left.append(blockAnchorId, "Left fixture");
+      right.append(blockAnchorId, "Right fixture");
+      return () => {
+        sideLayout.removeColumn(left);
+        const replacement = sideLayout.addColumn({ position: "left", spacing: "flow", offset: 40 });
+        replacement.append(blockAnchorId, "Left fixture");
+      };
     });
-    const left = editor.locator(`[data-side-block-id="${leftId}"]`);
-    const right = editor.locator(`[data-side-block-id="${rightId}"]`);
+    const left = editor.getByText("Left fixture", { exact: true });
+    const right = editor.getByText("Right fixture", { exact: true });
     await expect(left).toBeVisible();
     await expect(right).toBeVisible();
-    await expect.poll(() => sideGaps(editor, left, right)).toEqual({ left: 16, right: 24 });
-
-    await editor.evaluate((element) => {
-      (element as HTMLElement).style.setProperty("--rivto-side-block-gap", "40px");
-    });
+    await expect.poll(() => sideGaps(editor, left, right)).toEqual({ left: 0, right: 24 });
+    await fixture.evaluate((replaceLeft) => replaceLeft());
     await expect.poll(() => sideGaps(editor, left, right)).toEqual({ left: 40, right: 24 });
   });
 }
