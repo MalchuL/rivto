@@ -7,6 +7,7 @@ interface MovementFrame {
   readonly width: number;
   readonly height: number;
   readonly moving: boolean;
+  readonly inlineMotion: boolean;
 }
 
 /**
@@ -36,17 +37,19 @@ async function sampleMovement(
             const last = surface.querySelector<HTMLElement>('[data-block-id="resize-last"]')!;
             const a = first.getBoundingClientRect();
             const b = last.getBoundingClientRect();
+            const keyframes = first
+              .getAnimations()
+              .flatMap(({ effect }) =>
+                effect instanceof KeyframeEffect ? effect.getKeyframes() : [],
+              );
             frames.push({
               gap: b.top - a.top,
               width: a.width,
               height: a.height,
-              moving: first
-                .getAnimations()
-                .some((animation) =>
-                  (animation.effect as KeyframeEffect)
-                    .getKeyframes()
-                    .some((frame) => "transform" in frame),
-                ),
+              inlineMotion: [first, last].some(({ style }) =>
+                Boolean(style.width || style.height || style.boxSizing || style.transform),
+              ),
+              moving: keyframes.some((frame) => "transform" in frame),
             });
             if (performance.now() - started < 450) {
               requestAnimationFrame(sample);
@@ -79,6 +82,7 @@ function expectStableMovement(
 ): void {
   const moving = frames.filter((frame) => frame.moving);
   expect(moving.length).toBeGreaterThan(2);
+  expect(frames.some((frame) => frame.inlineMotion)).toBe(false);
   for (const field of ["gap", "width", "height"] as const) {
     const values = moving.map((frame) => frame[field]);
     expect(Math.max(...values) - Math.min(...values), field).toBeLessThan(2);

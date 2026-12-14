@@ -251,11 +251,24 @@ test("interrupts an indent when the same block is immediately outdented", async 
   await expect
     .poll(() => child.evaluate((element) => element.getAnimations().length))
     .toBeGreaterThan(0);
+  const interrupted = await child.evaluateHandle((element) => {
+    const move = element.getAnimations()[0]!;
+    move.pause();
+    move.currentTime = 100;
+    const host = element.animate({ opacity: [1, 0.95] }, 1000);
+    host.pause();
+    return { move, host };
+  });
   await page.keyboard.press("Shift+Tab");
   await expect(
     surface.locator('[data-virtual-block-id="rapid-child"] > [data-block-id="rapid-child"]'),
   ).toHaveCount(1);
   await expect(content).toBeFocused();
+  expect(await interrupted.evaluate(({ move, host }) => [move.playState, host.playState])).toEqual([
+    "idle",
+    "paused",
+  ]);
+  await interrupted.dispose();
   await expect
     .poll(() => child.evaluate((element) => getComputedStyle(element).transform))
     .toBe("none");
