@@ -23,7 +23,7 @@ type EditorSideLayoutContext = {
 /**
  * Measures editor sides and positions their components and connectors within one occurrence.
  *
- * Every anchor and item is read before row reservations and overflow sizing can
+ * Every anchor and item is read before block reservations and overflow sizing can
  * change their bounds. The caller retains the anchor cache across layout passes.
  *
  * @param sides - Persisted layout descriptors in creation order.
@@ -32,7 +32,7 @@ type EditorSideLayoutContext = {
  * @param context.container - Positioning boundary holding the side components.
  * @param context.anchors - Cached mounted anchor shells for this page occurrence.
  * @param layout - Optional positioning rules for each side column.
- * @returns Mounted measurements and their collision-adjusted positions, used to reserve row spacing.
+ * @returns Mounted measurements and their collision-adjusted positions, used to reserve block spacing.
  */
 export function measureEditorSideLayout(
   sides: readonly EditorSideLayout[],
@@ -80,19 +80,25 @@ function measureEditorSides(
       const anchor = anchors.get(side.blockAnchorId);
       const row = anchor && blockLayoutRegion(anchor, "row");
       const item = items.get(side.id);
-      if (!row || !item) {
+      if (!anchor || !row || !item) {
         return [];
       }
       const rowBounds = row.getBoundingClientRect();
+      const block = side.spacing === "reserve" ? anchor.getBoundingClientRect() : undefined;
+      const reservation = block && { top: block.top - origin, bottom: block.bottom - origin };
+      // Place and sort full-width reservations after all visible descendant rows.
+      const below = side.placement === "full" ? reservation?.bottom : undefined;
       const itemBounds = item.getBoundingClientRect();
       const connectorCards = getConnectorCards(item, side.placement, connectorMode);
       return [
         {
           ...side,
+          anchor,
+          reservation,
           row,
           item,
-          top: rowBounds.top - origin,
-          bottom: rowBounds.bottom - origin,
+          top: below ?? rowBounds.top - origin,
+          bottom: below ?? rowBounds.bottom - origin,
           height: itemBounds.height,
           rowBounds,
           itemBounds,

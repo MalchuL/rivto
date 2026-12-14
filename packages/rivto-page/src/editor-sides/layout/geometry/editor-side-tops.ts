@@ -22,12 +22,13 @@ type UniformGroup = {
  *
  * Left and right columns are independent except for full-width items. With
  * downward collision handling, items only displace one another in shared layers.
- * A full-width item follows its anchor row and earlier items in its layers,
+ * A full-width item follows its anchor (including visible descendants when reserving space)
+ * and earlier items in its layers,
  * then prevents later items in those layers from crossing it. Uniform layouts
  * use one shared layer and retain their existing full-width barriers. Explicit
  * layers use downward collision handling even when the host defaults to uniform.
  *
- * @param items - Items sorted by visual anchor row and stable record order.
+ * @param items - Items sorted by visual alignment position and stable record order.
  * @param layout - Per-column alignment and collision policies.
  * @returns Top offsets keyed by stable item identity.
  */

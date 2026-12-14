@@ -27,13 +27,17 @@ export type EditorSideLayout = Pick<
 
 /** Measured geometry for one visible editor side layout descriptor. */
 export type EditorSideMeasurement = EditorSideLayout & {
+  /** Block shell containing the row and its visible descendants. */
+  readonly anchor: HTMLElement;
+  /** Block edges relative to the boundary in CSS pixels, measured only for reserved space. */
+  readonly reservation: { readonly top: number; readonly bottom: number } | undefined;
   /** Anchor's own row, excluding its descendants. */
   readonly row: HTMLElement;
   /** Side component whose height is measured. */
   readonly item: HTMLElement;
-  /** Anchor row's top relative to the boundary, in CSS pixels. */
+  /** Alignment top (subtree end for reserved full-width items) relative to the boundary, in CSS pixels. */
   readonly top: number;
-  /** Anchor row's bottom relative to the boundary, in CSS pixels. */
+  /** Alignment bottom (subtree end for reserved full-width items) relative to the boundary, in CSS pixels. */
   readonly bottom: number;
   /** Side component's height in CSS pixels. */
   readonly height: number;

@@ -228,7 +228,8 @@ const editableNotes = getEditorSides(document).flatMap((listed) => {
 ```
 
 `spacing: "reserve"` is the default and reserves vertical room above and below
-the anchor row where the component extends past it. With `"flow"`, the
+the entire anchor block, including visible descendants. Side cards stay aligned
+to the parent row. Only the part extending beyond the block adds space. With `"flow"`, the
 component can extend beside neighboring document rows.
 `placement: "right"` is the default; `"left"` places a component on the other
 side. Left and right components sit outside the page column and do not narrow it;
@@ -263,15 +264,16 @@ Different layers can overlap in the same physical area. A card participates in
 every listed layer at a single position determined by the largest required
 shift. Types without an assignment share an implicit layer. When the page
 displays any explicit layers, it uses downward collision handling. The page
-reserves space from the largest overflow at each edge of an anchor row.
+reserves space from the largest overflow at each edge of an anchor block.
 
 The signed offset is in CSS pixels. Zero meets the editor edge and negative
 values overlap it. A card without a type offset uses its side's shared offset,
 then `--rivto-side-block-gap`, which defaults to 16px. Full-width cards start
 at the editor edge.
 
-`placement: "full"` spans the editor width below the anchor row rather than
-using either side's alignment setting. It participates in collision avoidance
+`placement: "full"` spans the editor width below the last visible descendant of the
+anchor block with `"reserve"`, or below the anchor row with `"flow"`. It ignores
+both side alignment settings. It participates in collision avoidance
 across both side columns in its layers. Full-width content with `"flow"` can cover subsequent
 document content; use `"reserve"` when it must push content down.
 

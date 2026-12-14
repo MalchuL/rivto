@@ -147,7 +147,7 @@ export function EditorSides({
  * Subscribes to registrations and separates renderer data from layout inputs.
  *
  * The layout snapshot keeps its identity across content-only edits so active
- * row reservations and observers survive until geometry or membership changes.
+ * block reservations and observers survive until geometry or membership changes.
  *
  * @param sides - Current records supplied by the host.
  * @param registry - Borrowed lookups and notifications for side renderer types.
@@ -167,7 +167,7 @@ function useRegisteredSides(sides: readonly EditorSide[], registry: EditorSidesP
       }),
     [registry, revision, sides],
   );
-  // Content edits must not tear down row reservations when geometry is unchanged.
+  // Content edits must not tear down block reservations when geometry is unchanged.
   const layoutSnapshot = JSON.stringify(
     registeredSides.map(({ side: { id, blockAnchorId, spacing, placement }, registration }) => ({
       id,

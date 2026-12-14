@@ -12,8 +12,8 @@ export type EditorSideLayoutItem = {
   readonly layers?: readonly string[];
   /** Optional alignment overriding the column default. */
   readonly alignment?: EditorSideColumnOptions["alignment"];
-  /** Anchor row's top offset. */
+  /** Alignment top, or the end of the visible block for a reserved full-width item. */
   readonly top: number;
-  /** Anchor row's bottom offset. */
+  /** Alignment bottom, or the end of the visible block for a reserved full-width item. */
   readonly bottom: number;
 };

@@ -168,11 +168,9 @@ test("lets flow notes grow without moving following blocks and reserves a full-w
   await full.locator("[data-side-note]").hover();
   await full.getByRole("button", { name: "Delete note" }).click();
   await expect(full).toHaveCount(0);
-  const row = first.locator(
-    "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' rivto-block-row ')][1]",
-  );
+  const block = first.locator("xpath=ancestor::*[@data-block-id][1]");
   await expect
-    .poll(() => row.evaluate((element: HTMLElement) => element.style.marginBottom))
+    .poll(() => block.evaluate((element: HTMLElement) => element.style.marginBottom))
     .toBe("");
 });
 
@@ -227,6 +225,82 @@ test("a full-width flow item does not reserve vertical space", async ({ page }) 
   await expect(following).toHaveText(followingText!);
 });
 
+/**
+ * Creates an expanded parent with one child, a note anchored to the parent and a following sibling.
+ *
+ * @param placement - Position of the note relative to the expanded block.
+ * @returns ID of the new parent in the demo page.
+ */
+function createParentWithNote(placement: "right" | "full"): string {
+  const { editor, getSideBlockPage, createEditableSideBlock } = (window as SideBlockDemoWindow)
+    .__rivtoDemo;
+  const { pageRootId } = getSideBlockPage(editor.getDocument())!;
+  const parent = editor.blocks.insertBlock(
+    {
+      type: "paragraph",
+      content: "Parent",
+      children: [{ type: "paragraph", content: "Child" }],
+    },
+    { parentId: pageRootId },
+  );
+  editor.blocks.insertBlock(
+    { type: "paragraph", content: "Following sibling" },
+    { parentId: pageRootId },
+  );
+  createEditableSideBlock(editor, {
+    blockAnchorId: parent.id,
+    type: "note",
+    spacing: "reserve",
+    placement,
+    container: {
+      type: "demo.side-note-container",
+      children: [{ type: "paragraph", content: "Note" }],
+    },
+  });
+  return parent.id;
+}
+
+for (const placement of ["right", "full"] as const) {
+  test(`reserves space after the complete subtree for a ${placement} note`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/?sideBlocks=1");
+    const today = page.locator('[data-journal-document="today"]');
+    await expect(today.locator(".page-surface [data-block-content]").first()).toBeVisible();
+    const id = await page.evaluate(createParentWithNote, placement);
+    const anchor = today.locator(`[data-block-id="${id}"]`).first();
+    const row = anchor.locator(":scope > .rivto-block-row");
+    const children = anchor.locator(":scope > .rivto-block-children");
+    const note = today.locator("[data-side-block-id]");
+    const following = today
+      .getByText("Following sibling", { exact: true })
+      .locator("xpath=ancestor::*[@data-block-id][1]");
+    await expect(note).toBeVisible();
+    await note.evaluate((item) => {
+      item.style.height = "300px";
+    });
+    /**
+     * Measures the gap between the following sibling and the tall card's bottom.
+     *
+     * @returns Signed gap in CSS pixels after the current layout pass.
+     */
+    const checkReservation = async () => {
+      const next = (await following.boundingBox())!;
+      const card = (await note.boundingBox())!;
+      return next.y - card.y - card.height;
+    };
+    await expect.poll(checkReservation).toBeCloseTo(4, 0);
+    const bounds = (await row.boundingBox())!;
+    expect((await children.boundingBox())!.y - bounds.y - bounds.height).toBeLessThan(10);
+    if (placement === "full") {
+      const block = (await anchor.boundingBox())!;
+      expect((await note.boundingBox())!.y).toBeCloseTo(block.y + block.height, 0);
+    }
+    await row.locator("[data-collapse-toggle]").click();
+    await expect(children).toBeHidden();
+    await expect.poll(checkReservation).toBeCloseTo(4, 0);
+  });
+}
+
 test("centers isolated reserve and flow frames on their own anchor rows", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/?test_features=1&sideBlocks=1");
@@ -280,7 +354,7 @@ test("centers isolated reserve and flow frames on their own anchor rows", async 
         .poll(async () => {
           const item = await note.boundingBox();
           const bounds = await row.boundingBox();
-          const margin = await row.evaluate((element) => parseFloat(element.style.marginTop));
+          const margin = await anchor.evaluate((element) => parseFloat(element.style.marginTop));
           return item && bounds ? margin - (bounds.y - item.y) : -Infinity;
         })
         .toBeGreaterThanOrEqual(-1);

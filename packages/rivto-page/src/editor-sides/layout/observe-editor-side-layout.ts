@@ -12,7 +12,7 @@ import type { EditorSideLayout, EditorSideMeasurement, EditorSidePosition } from
  * @param sides - Current editor side layout descriptors.
  * @param layout - Optional positioning rules for each side column.
  * @param setPositions - Publishes current mounted positions.
- * @returns Disposer for observers, event listeners, and temporary row margins.
+ * @returns Disposer for observers, event listeners, and temporary block margins.
  */
 export function observeEditorSideLayout(
   container: HTMLDivElement,
@@ -31,9 +31,9 @@ export function observeEditorSideLayout(
   const resize = new ResizeObserver(schedule);
   const observed = new Set<Element>();
   /**
-   * Recomputes positions and row reservations after DOM or size changes.
+   * Recomputes positions and block reservations after DOM or size changes.
    *
-   * @returns Updates temporary row margins and visible editor side positions.
+   * @returns Updates temporary block margins and visible editor side positions.
    */
   function measure() {
     frame = 0;
@@ -108,7 +108,10 @@ function observeMeasuredElements(
   if (tree) {
     next.add(tree);
   }
-  for (const { row, item, connectorCards } of measurements) {
+  for (const { anchor, reservation, row, item, connectorCards } of measurements) {
+    if (reservation) {
+      next.add(anchor);
+    }
     next.add(row);
     next.add(item);
     for (const card of connectorCards) {

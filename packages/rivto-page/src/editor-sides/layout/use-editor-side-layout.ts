@@ -6,7 +6,7 @@ import type { EditorSideLayout, EditorSidePosition } from "./types";
 /**
  * Measures mounted anchors and keeps side components aligned as the page changes.
  *
- * Reserved space is applied to the owning row and restored on cleanup. Missing or
+ * Reserved space is applied to the owning block and restored on cleanup. Missing or
  * virtualized anchors leave their side content hidden until their occurrence mounts.
  *
  * @param boundary - Occurrence-local positioning container, or null before mount.
@@ -14,7 +14,7 @@ import type { EditorSideLayout, EditorSidePosition } from "./types";
  * @param sides - Side records in stable creation order.
  * @param layout - Optional positioning rules for each side column.
  * @returns Current positions keyed by side identity, omitting unmounted anchors.
- * The hook releases its observers and restores temporary row margins on cleanup.
+ * The hook releases its observers and restores temporary block margins on cleanup.
  */
 export function useEditorSideLayout(
   boundary: HTMLDivElement | null,

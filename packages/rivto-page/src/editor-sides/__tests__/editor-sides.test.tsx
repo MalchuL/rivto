@@ -165,10 +165,11 @@ test.each([false, true])(
     const sides = multiple ? [side, { ...side, id: "other", blockAnchorId: "other" }] : [side];
     const { adapter, host, root, item, unmount } = mountSides(sides);
     const query = jest.spyOn(root, "querySelectorAll");
-    const rows = root.querySelectorAll<HTMLElement>('[data-block-id="shared"] > .rivto-block-row');
-    expect(rows).toHaveLength(2);
-    const [foreign, own] = Array.from(rows);
+    const blocks = root.querySelectorAll<HTMLElement>('[data-block-id="shared"]');
+    expect(blocks).toHaveLength(2);
+    const [foreign, own] = Array.from(blocks);
     mockBounds(foreign!, 0, 900, 600, 20);
+    mockBounds(own!.querySelector<HTMLElement>(".rivto-block-row")!, 0, 100, 600, 20);
     mockBounds(own!, 0, 100, 600, 20);
     mockBounds(item, 620, 0, 200, 80);
     const boundary = host.querySelector<HTMLElement>("[data-side-layout]")!;
@@ -189,10 +190,9 @@ test.each([false, true])(
       expect(boundary.style.minHeight).toBe("");
 
       act(() => adapter.setBlockIds(["foreign", "shared"]));
-      const replacement = root.querySelectorAll<HTMLElement>(
-        '[data-block-id="shared"] > .rivto-block-row',
-      )[1]!;
+      const replacement = root.querySelectorAll<HTMLElement>('[data-block-id="shared"]')[1]!;
       replacement.style.setProperty("margin-top", "5px", "important");
+      mockBounds(replacement.querySelector<HTMLElement>(".rivto-block-row")!, 0, 200, 600, 20);
       mockBounds(replacement, 0, 200, 600, 20);
       await measure();
       expect(item.style.visibility).toBe("visible");

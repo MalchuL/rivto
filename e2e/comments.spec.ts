@@ -224,9 +224,8 @@ test("keeps a growing right-side comment aligned to the top of its anchor", asyn
     .toBeGreaterThan(30);
   const before = (await surface.boundingBox())!;
   const anchor = pageContent.nth(1).locator("xpath=ancestor::*[@data-block-id][1]");
-  const row = anchor.locator(":scope > .rivto-block-row");
   const inlineMargins = () =>
-    row.evaluate((element) => [element.style.marginTop, element.style.marginBottom]);
+    anchor.evaluate((element) => [element.style.marginTop, element.style.marginBottom]);
   const originalMargins = await inlineMargins();
   const handle = anchor.locator(":scope > .rivto-block-row .block-handle");
   await handle.hover();
