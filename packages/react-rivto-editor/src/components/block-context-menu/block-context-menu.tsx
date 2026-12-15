@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { firstKeyboardTarget, focusSelectionCaret } from "../../managers";
+import type { DocumentModel } from "@chulane/document-model";
 import type {
   BlockContextMenuContext,
   BlockContextMenuEntry,
@@ -89,22 +90,47 @@ function MenuEntries({
           />
         );
       }
-      const Item = entry.isChecked ? DropdownMenuCheckboxItem : DropdownMenuItem;
-      return (
-        <Item
-          checked={entry.isChecked?.(context)}
-          variant={entry.destructive ? "destructive" : "default"}
-          key={entry.id}
-          className={ITEM_CLASS}
-          onSelect={() => {
-            void context.reactPanel.blockContextMenu.execute(entry.id, context);
-          }}
-        >
-          <ActionIcon entry={entry} />
-          {entry.title}
-        </Item>
-      );
+      return <MenuAction key={entry.id} entry={entry} context={context} />;
     });
+}
+
+/** One command and the panel selection captured when the menu opened. */
+type MenuActionProps = {
+  readonly entry: BlockContextMenuEntry;
+  readonly context: BlockContextMenuContext;
+};
+
+/**
+ * Renders an ordinary command or a checked command with the same execution target.
+ *
+ * @param props - Registered action and its captured invocation context.
+ * @param props.entry - Command supplying the label, icon and optional checked state.
+ * @param props.context - Panel and target IDs retained until dismissal.
+ * @returns A checkbox for stateful commands or a standard item with the command's variant.
+ */
+function MenuAction({ entry, context }: MenuActionProps) {
+  const itemProps = {
+    className: ITEM_CLASS,
+    /**
+     * Starts the command through the panel that opened the menu.
+     *
+     * @returns Dispatches the action without waiting for asynchronous completion.
+     */
+    onSelect: () => {
+      void context.reactPanel.blockContextMenu.execute(entry.id, context);
+    },
+    children: (
+      <>
+        <ActionIcon entry={entry} />
+        {entry.title}
+      </>
+    ),
+  };
+  return entry.isChecked ? (
+    <DropdownMenuCheckboxItem checked={entry.isChecked(context)} {...itemProps} />
+  ) : (
+    <DropdownMenuItem variant={entry.destructive ? "destructive" : "default"} {...itemProps} />
+  );
 }
 
 /** Captured invocation coordinates and focus ownership for an active block menu. */
@@ -128,11 +154,10 @@ interface BlockContextMenuProps {
 /**
  * Mounts an open, nonmodal menu at the captured pointer or keyboard anchor.
  *
- * Registry revisions refresh the available entries. A zero-size fixed trigger
+ * Registry revisions and document updates refresh the available entries. A zero-size fixed trigger
  * is portaled outside transformed editor surfaces so its coordinates remain in
  * viewport space; collision handling keeps the portaled content within the viewport.
  * Dismissal notifies the owning handle and restores a current caret or the handle button.
- * Document edits do not independently trigger a registry subscription update.
  *
  * @param props - Captured invocation context and focus ownership.
  * @param props.context - Invoking panel and document-local target IDs.
@@ -148,6 +173,7 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
     (listener) => registry.subscribe(listener),
     () => registry.revision,
   );
+  useMenuUpdates(context.reactPanel.editor.getDocument());
   return (
     <DropdownMenu
       open
@@ -174,15 +200,7 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
         collisionPadding={8}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const panel = context.reactPanel;
-          const root = panel.getRoot();
-          if (root && firstKeyboardTarget(panel.selection.get())?.collapsed) {
-            panel.selection.scheduleIfSelectionUnchanged(() =>
-              focusSelectionCaret(root, panel.selection),
-            );
-          } else {
-            handle?.focus();
-          }
+          restoreMenuSelection(context, handle);
         }}
       >
         <MenuEntries
@@ -193,6 +211,69 @@ export function BlockContextMenu({ context, x, y, close, handle }: BlockContextM
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/**
+ * Returns focus to the current collapsed selection or the invoking handle.
+ *
+ * @param context - Captured panel whose live selection determines caret restoration.
+ * @param handle - Fallback button, or null when the side card owns keyboard focus.
+ * @returns Schedules caret restoration while selection remains unchanged, or focuses the handle immediately.
+ */
+function restoreMenuSelection(
+  context: BlockContextMenuContext,
+  handle: HTMLButtonElement | null,
+): void {
+  const panel = context.reactPanel;
+  const root = panel.getRoot();
+  if (root && firstKeyboardTarget(panel.selection.get())?.collapsed) {
+    panel.selection.scheduleIfSelectionUnchanged(() => focusSelectionCaret(root, panel.selection));
+  } else {
+    handle?.focus();
+  }
+}
+
+/**
+ * Refreshes a mounted menu when its borrowed document changes.
+ *
+ * A local revision avoids traversing selected blocks and advances on subscription
+ * so an update between render and subscription cannot leave the menu stale.
+ * The subscription is removed when the menu unmounts or its document changes.
+ *
+ * @param model - Borrowed document publishing local and remote updates.
+ * @returns Schedules menu rendering after document updates.
+ * @throws If a subscription cannot be established.
+ */
+function useMenuUpdates(model: Pick<DocumentModel, "subscribe">): void {
+  const source = useMemo(() => {
+    let revision = 0;
+    return {
+      /**
+       * Observes document changes and advances the local snapshot for each update.
+       *
+       * @param listener - Callback asking React to read the new revision.
+       * @returns Disposer releasing the document subscription.
+       * @throws If the document subscription cannot be established.
+       */
+      subscribe(listener: () => void) {
+        const release = model.subscribe(() => {
+          revision += 1;
+          listener();
+        });
+        revision += 1;
+        return release;
+      },
+      /**
+       * Reads the current local document-update revision.
+       *
+       * @returns Revision captured by the current mounted menu.
+       */
+      getSnapshot() {
+        return revision;
+      },
+    };
+  }, [model]);
+  useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
 }
 
 /**

@@ -48,13 +48,21 @@ async function pasteInitialImage(content: Locator): Promise<void> {
 async function createInlineImage(page: Page): Promise<DropPoint> {
   await page.evaluate(() => {
     const host = window as unknown as {
-      __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI };
+      __rivtoDemo: {
+        editor: import("@chulane/rivto").DocumentEditorAPI;
+        getSideBlockPage: typeof import("@chulane/rivto-react").getSideBlockPage;
+      };
     };
-    host.__rivtoDemo.editor.blocks.insertBlock({
-      id: "repeat-drop-target",
-      type: "paragraph",
-      content: "alpha omega",
-    });
+    const demo = host.__rivtoDemo;
+    const { pageRootId } = demo.getSideBlockPage(demo.editor.getDocument())!;
+    demo.editor.blocks.insertBlock(
+      {
+        id: "repeat-drop-target",
+        type: "paragraph",
+        content: "alpha omega",
+      },
+      { parentId: pageRootId },
+    );
   });
   const content = page.locator('[data-block-id="repeat-drop-target"] [data-block-content]');
   await content.click();

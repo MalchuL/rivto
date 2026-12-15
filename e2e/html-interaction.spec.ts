@@ -3,6 +3,7 @@ import type { DocumentEditorAPI } from "@chulane/rivto";
 import type { ReactEditorApi } from "@chulane/rivto-react";
 import type { HtmlWidgetContext, HtmlNodeView } from "@chulane/rivto-react";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
+import { insertDemoPageBlock, waitForAuthoredPagePanel } from "./fixtures/demo-page";
 
 interface DemoWindow extends Window {
   __rivtoDemo: { editor: DocumentEditorAPI; reactEditor: ReactEditorApi };
@@ -36,15 +37,11 @@ for (const type of ["html", "unsafe-html"] as const) {
     page,
   }) => {
     await page.goto("/");
-    const id = await page.evaluate(
-      (blockType) =>
-        (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
-          type: blockType,
-          content: "<p>Plain preview</p>",
-          props: { example: "Click preview" },
-        }).id,
+    const { id } = await insertDemoPageBlock(page, {
       type,
-    );
+      content: "<p>Plain preview</p>",
+      props: { example: "Click preview" },
+    });
     const block = page.locator(`[data-block-id="${id}"]`);
     await block.scrollIntoViewIfNeeded();
     await block
@@ -182,13 +179,10 @@ test("Page editor pointer regions keep ordinary click and modifier selection beh
   page,
 }) => {
   await page.goto("/");
-  const id = await page.evaluate(
-    () =>
-      (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
-        type: "html",
-        content: '<div data-rivto-drag-handle style="height:40px">Handle</div>',
-      }).id,
-  );
+  const { id } = await insertDemoPageBlock(page, {
+    type: "html",
+    content: '<div data-rivto-drag-handle style="height:40px">Handle</div>',
+  });
   const block = page.locator(`[data-block-id="${id}"]`);
   await block.scrollIntoViewIfNeeded();
   const handle = block.locator("[data-html-editor-pointer]").first();
@@ -230,18 +224,16 @@ test("HTML editor pointer regions retain block interaction inside a container", 
   page,
 }) => {
   await page.goto("/");
-  const id = await page.evaluate(() => {
-    const board = (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
-      type: "bento",
-      children: [
-        {
-          type: "html",
-          content: '<div data-rivto-drag-handle style="height:40px">Handle</div>',
-        },
-      ],
-    });
-    return board.children[0]!.id;
+  const board = await insertDemoPageBlock(page, {
+    type: "bento",
+    children: [
+      {
+        type: "html",
+        content: '<div data-rivto-drag-handle style="height:40px">Handle</div>',
+      },
+    ],
   });
+  const id = board.children[0]!.id;
   const block = page.locator(`[data-block-id="${id}"]`);
   await block.scrollIntoViewIfNeeded();
   const handle = block.locator("[data-html-editor-pointer]").first();
@@ -748,21 +740,23 @@ for (const [surface, repeat] of [
   test(`HTML widget opts out of pointer regions, ${surface}`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto(`/?repeat=${repeat}`);
-    const id = await page.evaluate(
-      ({ kind, html }) => {
-        const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-        if (kind === "block") {
-          return editor.blocks.insertBlock({ type: "html", content: html }).id;
-        }
-        return editor.elements.insertElement({
-          type: "html",
-          frame: { x: 4000, y: 80, width: 240, height: 140 },
-          zIndex: 999,
-          props: { sample: "region-flags", html },
-        }).id;
-      },
-      { kind: surface, html: HTML_WITH_DISABLED_POINTER_REGIONS },
-    );
+    const id =
+      surface === "block"
+        ? (
+            await insertDemoPageBlock(page, {
+              type: "html",
+              content: HTML_WITH_DISABLED_POINTER_REGIONS,
+            })
+          ).id
+        : await page.evaluate((html) => {
+            const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
+            return editor.elements.insertElement({
+              type: "html",
+              frame: { x: 4000, y: 80, width: 240, height: 140 },
+              zIndex: 999,
+              props: { sample: "region-flags", html },
+            }).id;
+          }, HTML_WITH_DISABLED_POINTER_REGIONS);
     if (surface === "element") {
       await page.locator('[data-editor-mode="edgeless"]').click();
       await panToHtmlElement(page, "region-flags");
@@ -1080,13 +1074,10 @@ async function panToHtmlElement(page: Page, sample: string): Promise<void> {
 for (const type of ["html", "unsafe-html"] as const) {
   test(`selecting source text in a Page ${type} block keeps native editing`, async ({ page }) => {
     await page.goto("/");
-    const id = await page.evaluate((blockType) => {
-      const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-      return editor.blocks.insertBlock({
-        type: blockType,
-        content: "<p>Hello selection world</p>",
-      }).id;
-    }, type);
+    const { id } = await insertDemoPageBlock(page, {
+      type,
+      content: "<p>Hello selection world</p>",
+    });
     const block = page.locator(`[data-block-id="${id}"]`);
     await block.scrollIntoViewIfNeeded();
     await block.hover();
@@ -1333,7 +1324,9 @@ test("iframe clicks enter a canvas group before selecting its HTML child", async
       throw new Error("Missing HTML elements");
     }
     editor.commands.execute("edgeless.selection.set", [circle.id, tally.id]);
-    const group = editor.commands.execute("edgeless.selection.group") as { id: string };
+    const group = editor.commands.execute("edgeless.selection.group") as {
+      id: string;
+    };
     editor.commands.execute("edgeless.selection.clear");
     return { circle: circle.id, group: group.id };
   });
@@ -1418,9 +1411,10 @@ test("HTML block source keeps text selection inside an edgeless card", async ({ 
  * @returns The block and card IDs used by the browser interaction.
  */
 async function prepareHtmlCard(page: Page): Promise<{ block: string; card: string }> {
-  return page.evaluate(() => {
+  const blockId = await (await htmlSample(page, "pomodoro")).getAttribute("data-block-id");
+  return page.evaluate((blockId) => {
     const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-    const block = editor.blocks.getBlocks().find((item) => item.props.sample === "pomodoro");
+    const block = blockId ? editor.blocks.getBlockNode(blockId) : undefined;
     const card = editor.elements.getElementNodes().find((item) => {
       const start = item.props.startBlockId;
       return (
@@ -1435,7 +1429,7 @@ async function prepareHtmlCard(page: Page): Promise<{ block: string; card: strin
     editor.blocks.updateBlock(block.id, { content: "<p>Hello selection world</p>" });
     editor.elements.updateElement(card.id, { frame: { ...card.frame, x: 4000, y: 80 } });
     return { block: block.id, card: card.id };
-  });
+  }, blockId);
 }
 
 /**
@@ -1480,16 +1474,22 @@ for (const repeat of [0, 200]) {
     page,
   }) => {
     await page.goto(`/?repeat=${repeat}`);
+    await waitForAuthoredPagePanel(page);
     const id = await page.evaluate(() => {
-      const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-      const widget = editor.blocks.insertBlock({
+      const blocks = (window as unknown as DemoWindow).__rivtoDemo.reactEditor.panels.getDefault()!
+        .blocks;
+      const widget = blocks.insertBlock({
         type: "html",
         content:
           '<div style="height:32px" data-rivto-drag-handle></div><span>Selectable widget text</span>',
       });
-      editor.blocks.insertBlock(
-        { id: "iframe-text-next", type: "paragraph", content: "Next paragraph" },
-        editor.blocks.getInsertionDestinationAfter(widget.id),
+      blocks.insertBlock(
+        {
+          id: "iframe-text-next",
+          type: "paragraph",
+          content: "Next paragraph",
+        },
+        blocks.getInsertionDestinationAfter(widget.id),
       );
       return widget.id;
     });
@@ -1537,7 +1537,7 @@ for (const release of [
         });
       });
     }
-    await page.goto("/");
+    await page.goto("/?test_features=1");
     const id = await page.evaluate(() => {
       const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
       editor.load({ ...editor.dump(), blocks: [], elements: [], rootElementIds: [] });

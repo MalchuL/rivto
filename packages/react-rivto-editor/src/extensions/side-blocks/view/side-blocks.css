@@ -1,0 +1,9 @@
+.rivto-side-block-content [data-block-selection-anchor]:empty:not([data-block-content]) {
+  min-height: var(--rivto-default-block-height, 24px);
+}
+
+.rivto-side-block-content
+  .rivto-block-row:has(> .rivto-block-content > [data-block-selection-anchor]:empty) {
+  position: relative;
+  pointer-events: auto;
+}

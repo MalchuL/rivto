@@ -59,6 +59,33 @@ export {
 } from "./extensions/built-ins/separator/separator-block";
 export { bulletThreadingExtension } from "./extensions/bullet-threading/bullet-threading";
 export { nestingLinesExtension } from "./extensions/nesting-lines/nesting-lines";
+export { useEdgelessSelection } from "./extensions/built-ins/selection/edgeless-runtime";
+export { Button } from "./components/ui/button";
+export { Popover, PopoverTrigger, PopoverContent } from "./components/ui/popover";
+export { DEFAULT_BLOCK_BACKGROUND_COLORS } from "./blocks/style/background-color-constants";
+export {
+  SIDE_BLOCK_PAGE_TYPE,
+  SIDE_BLOCK_STORAGE_TYPE,
+} from "./extensions/side-blocks/document/constants";
+export { DocumentSideNodeStore } from "./extensions/side-blocks/document/document-side-node-store";
+export {
+  createSideBlockStore,
+  getStoredSideBlockContainer,
+  getSideBlockPage,
+  prepareSideBlockPage,
+  waitForSideBlockPage,
+  type SideBlockPage,
+} from "./extensions/side-blocks/document/side-block-page";
+export {
+  createEditableSideBlock,
+  type CreateEditableSideBlockInput,
+} from "./extensions/side-blocks/document/create-editable-side-block";
+export { sideBlocksExtension } from "./extensions/side-blocks/side-blocks-extension";
+export { useSideColumns } from "./extensions/side-blocks/hooks/use-side-columns";
+export { useSideColumnProps } from "./extensions/side-blocks/hooks/use-side-column-props";
+export { SideBlockCard } from "./extensions/side-blocks/view/side-block-card";
+export { SideBlockContent } from "./extensions/side-blocks/view/side-block-content";
+export { SideBlockEditor } from "./extensions/side-blocks/view/side-block-editor";
 export type {
   BulletThreadingAnchor,
   BulletThreadingOptions,
@@ -231,7 +258,10 @@ export {
 } from "./extensions/embedding/embedding";
 
 export { EdgelessSurface } from "./surfaces/edgeless/edgeless-surface";
-export { PageSurface } from "./surfaces/page/page-surface";
+export { PageSurface, type PageSurfaceProps } from "./surfaces/page/page-surface";
+export type { PageSideLayoutOptions } from "./surfaces/page/page-side-layout";
+export { PageAddBlockButton } from "./components/page-add-block-button";
+export type { PageAddBlockButtonProps } from "./components/page-add-block-button";
 export { SurfaceContext } from "./surfaces/surface";
 
 export * from "./editor/editor-storage";

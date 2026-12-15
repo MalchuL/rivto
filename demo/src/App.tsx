@@ -1,3 +1,6 @@
+import { commentsExtension } from "./extensions/comments/comments";
+import { getDemoSideStore } from "./editor-sides/side-block-store";
+import type { DemoLayoutRef } from "./editor-sides/side-columns";
 import { DocumentHtmlPermissionToggle } from "./extensions/html-surface/document-permissions";
 import { BLOCK_HANDLE_SELECTOR } from "../../packages/react-rivto-editor/src/components/block-handle/constants";
 import { paragraphBlockFactory, separatorBlockFactory } from "@chulane/rivto-react/block-factories";
@@ -5,15 +8,31 @@ import { mindmapExtension } from "./extensions/mindmap/mindmap";
 import { ElementRegistrationTest } from "./ElementRegistrationTest";
 import { EditorLifecycleTest } from "./EditorLifecycleTest";
 import { DemoEditorPanels } from "./editor-panels";
-import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
-import { DocumentStorage } from "@chulane/document-model";
 import {
-  createDocumentEditor,
-  type DocumentEditorAPI,
-  type EditorElementNode,
-  type EditorMode,
-} from "@chulane/rivto";
+  DemoEditorSideConnectorModeControl,
+  DemoEditorSideConnectorModeProvider,
+} from "./editor-sides/side-connector-mode";
 import {
+  routeSideBlockExtensions,
+  demoSideBlocksEnabled,
+} from "./editor-sides/side-block-extensions";
+import {
+  createElement,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+} from "react";
+import { SideColumn, sideColumnStyle } from "@chulane/rivto-page";
+import {
+  createEditableSideBlock,
+  type SideBlockPage,
+  getSideBlockPage,
+  prepareSideBlockPage,
+  waitForSideBlockPage,
   DEFAULT_WRITING_BLOCK_TYPE,
   BENTO_BLOCK_TYPE,
   BlockHandleContext,
@@ -34,7 +53,6 @@ import {
   KANBAN_BLOCK_TYPE,
   KEYBOARD_BINDING_IDS,
   pageDragExtension,
-  PageSurface,
   standardPreset,
   fileExtension,
   imageExtension,
@@ -50,15 +68,15 @@ import {
   type ReactEditorApi,
   type MarkdownLinkClick,
 } from "@chulane/rivto-react";
+import { seedDemoSideBlocks } from "./extensions/side-notes/seed";
+import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
+import { DocumentStorage } from "@chulane/document-model";
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ChangeEvent,
-} from "react";
+  createDocumentEditor,
+  type DocumentEditorAPI,
+  type EditorElementNode,
+  type EditorMode,
+} from "@chulane/rivto";
 import { Trash2Icon, Undo2Icon } from "lucide-react";
 import {
   COUNTER_BLOCK_TYPE,
@@ -67,7 +85,7 @@ import {
 } from "./blocks/custom-blocks";
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DocumentsDemo } from "./DocumentsDemo";
-import { DemoEditorSurface } from "./editor-surface";
+import { DemoPageSurface, DemoEditorSurface } from "./editor-surface";
 import { seedJournalDemo } from "./journal-content";
 import { blockIdExtension, BlockIdsVisibleProvider } from "./extensions/block-id";
 import { blockNumberExtension, BlockNumbersVisibleProvider } from "./extensions/block-number";
@@ -82,6 +100,7 @@ import { RevisionsPanel } from "./RevisionsPanel";
 const DEMO_LOCAL_FILE_ROUTE = "/__rivto_demo_local_file";
 const DEMO_CLIPBOARD_FILE_ROUTE = "/__rivto_demo_clipboard_file";
 const DEMO_OPEN_FILE_ROUTE = "/__rivto_demo_open_file";
+
 /** Maximum image size retained briefly for immediate display, in bytes. */
 const DEMO_PREVIEW_MAX_BYTES = 1024 * 1024;
 /** Maximum number of recently uploaded image previews retained. */
@@ -354,6 +373,8 @@ interface DemoEditorRuntime {
   readonly editor: DocumentEditorAPI;
   readonly reactEditor: ReactEditorApi;
   readonly editorStorage?: EditorStorage;
+  /** Hidden authored root shared by the journal panels when side blocks are enabled. */
+  readonly pageRootId?: string;
 }
 
 /** The journal additionally exposes its editor cache for embedded documents. */
@@ -363,8 +384,10 @@ interface JournalEditorRuntime extends DemoEditorRuntime {
 
 /**
  * Releases runtime registrations before closing all document connections.
+ *
  * @param runtime - Resources created by a demo factory.
- * @returns Nothing after the host storage has closed its registry and documents.
+ * @returns Resolves after the host storage has closed its registry and documents.
+ * @throws If editor, document or storage cleanup fails.
  */
 async function destroyDemoEditor(runtime: DemoEditorRuntime): Promise<void> {
   if (runtime.editorStorage) {
@@ -375,6 +398,49 @@ async function destroyDemoEditor(runtime: DemoEditorRuntime): Promise<void> {
     await runtime.editor.getDocument().destroy();
   }
   await runtime.storage.destroy();
+}
+
+/**
+ * Publishes the current journal and the side-column tools used by browser fixtures.
+ *
+ * The editor cache retains ownership. The layout getter follows panel changes and
+ * the handle remains available until a later journal replaces it.
+ *
+ * @param editor - Acquired journal editor exposed through both existing window fields.
+ * @param pageLayout - Live handle populated by the Page column extension.
+ * @param playground - Whether to expose the standalone comment extension factory.
+ * @returns Replaces the browser inspection handle with a fresh instance token.
+ */
+function exposeJournalEditor(
+  editor: ReactEditorApi,
+  pageLayout: DemoLayoutRef,
+  playground: boolean,
+): void {
+  // Playwright and host scripts locate this demo instance through window, not React refs.
+  // The token changes on each create so a stale handle cannot be mistaken for a remount.
+  const demoToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  Object.assign(window, {
+    __rivtoDemo: {
+      token: demoToken,
+      editor,
+      reactEditor: editor,
+      /**
+       * Exposes only the active journal Page's column operations for browser inspection.
+       *
+       * @returns Mounted column manager or undefined while the Page is detached.
+       */
+      get sideLayout() {
+        return pageLayout.current;
+      },
+      ...(playground ? { commentsExtension } : {}),
+      sideNodeStore: getDemoSideStore(editor),
+      getSideBlockPage,
+      createElement,
+      SideColumn,
+      sideColumnStyle,
+      createEditableSideBlock,
+    },
+  });
 }
 
 /**
@@ -405,8 +471,15 @@ async function createDemoEditor() {
   const imageFirst = demoParams.has("imageFirst");
   const imageOnly = demoParams.has("imageOnly");
   const fileOnly = demoParams.has("fileOnly");
+  const showSideExamples =
+    !demoParams.has("test_features") &&
+    !demoParams.has("sideBlocks") &&
+    !imageFirst &&
+    !imageOnly &&
+    !fileOnly;
   // Hand the already-open journal model to the editor cache exactly once.
   const prepared = new Map([[resources.document.id, resources.document]]);
+  const pageLayout: DemoLayoutRef = {};
   const editorStorage = new EditorStorage({
     openDocument: async (id) => {
       const document = prepared.get(id);
@@ -431,6 +504,10 @@ async function createDemoEditor() {
             ? []
             : [imageExtension({ provider: demoBinaryProvider })]),
           standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
+          ...routeSideBlockExtensions(
+            showSideExamples,
+            documentEditor.getDocument().id === resources.document.id ? pageLayout : undefined,
+          ),
           todoItemExtension({ prompts: { todo: ["task"] } }),
           pageDragExtension(),
           bulletThreadingExtension({
@@ -455,20 +532,22 @@ async function createDemoEditor() {
     },
   });
   const { editor } = await editorStorage.acquireEditor(resources.document.id);
-  // Playwright and host scripts locate this demo instance through window, not React refs.
-  // The token changes on each create so a stale handle cannot be mistaken for a remount.
-  const demoToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  Object.assign(window, {
-    __rivtoDemo: { token: demoToken, editor, reactEditor: editor },
-  });
+  exposeJournalEditor(editor, pageLayout, demoParams.has("test_features"));
   if (demoParams.get("test_features") === "1") {
     seedFeatureDemo(editor, resources.document.id);
   } else {
     seedJournalDemo(editor, demoRepeatCount());
   }
+  let pageRootId: string | undefined;
+  if (demoSideBlocksEnabled(showSideExamples)) {
+    pageRootId = prepareSideBlockPage(editor).pageRootId;
+    if (showSideExamples) {
+      seedDemoSideBlocks(editor);
+    }
+  }
   editor.history.clear();
 
-  return { ...resources, editor, reactEditor: editor, editorStorage };
+  return { ...resources, editor, reactEditor: editor, editorStorage, pageRootId };
 }
 
 /**
@@ -985,6 +1064,7 @@ async function createEmptyDemoEditor(pageDrag: PageDragOptions = {}) {
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
+      ...routeSideBlockExtensions(),
       pageDragExtension(pageDrag),
       ...edgelessPreset({ visuals: edgelessOptions }),
       mindmapExtension(),
@@ -1022,6 +1102,22 @@ function acceptDemoExternalDrop(drop: BlockExternalDrop): boolean {
   host.dataset.demoExternalDropRoots = drop.rootIds.join(",");
   composer.focus({ preventScroll: true });
   return true;
+}
+
+/**
+ * Builds the empty journal and prepares its bounded page when side blocks are enabled.
+ *
+ * @returns Yesterday's editor with an optional page root owned by the side-block design.
+ * @throws If document, editor, or page preparation fails.
+ */
+async function createEmptyJournalEditor(): Promise<DemoEditorRuntime> {
+  const runtime = await createEmptyDemoEditor();
+  if (!demoSideBlocksEnabled()) {
+    return runtime;
+  }
+  const { pageRootId } = prepareSideBlockPage(runtime.editor);
+  runtime.editor.history.clear();
+  return { ...runtime, pageRootId };
 }
 
 /**
@@ -1071,6 +1167,7 @@ function JournalDate({ date }: { readonly date: Date }) {
  * @param props.onVirtualizePageThresholdChange - Receives the requested virtualization setting.
  * @param props.virtualizePageOverscan - Current number of extra page rows to render.
  * @param props.onVirtualizePageOverscanChange - Receives the requested extra-row count.
+ * @param props.showSideBlockWires - Whether this editor installs and displays side blocks.
  * @returns Toolbar controls and any report-restoration error, within the active panel.
  */
 function DemoToolbar({
@@ -1085,6 +1182,7 @@ function DemoToolbar({
   onVirtualizePageThresholdChange,
   virtualizePageOverscan,
   onVirtualizePageOverscanChange,
+  showSideBlockWires,
 }: {
   readonly editor: DocumentEditorAPI;
   readonly showBlockNumbers: boolean;
@@ -1109,6 +1207,7 @@ function DemoToolbar({
   readonly onVirtualizePageThresholdChange?: (threshold: boolean | number) => void;
   readonly virtualizePageOverscan?: number;
   readonly onVirtualizePageOverscanChange?: (count: number) => void;
+  readonly showSideBlockWires?: boolean;
 }) {
   const { mode, setMode } = useEditorMode();
   const handleVisibility = useContext(DemoHandleVisibilityContext);
@@ -1205,6 +1304,7 @@ function DemoToolbar({
       </div>
       <div className="demo-toolbar-controls">
         <DocumentHtmlPermissionToggle documentId={editor.getDocument().id} />
+        {showSideBlockWires && <DemoEditorSideConnectorModeControl />}
         <label className={DEMO_BLOCK_ID_TOGGLE_CLASS} title={DEMO_BLOCK_IDS_TOOLTIP}>
           <input
             type="checkbox"
@@ -1369,7 +1469,7 @@ function JournalDemoApp() {
       }
       return resource;
     };
-    void Promise.all([retain(createDemoEditor()), retain(createEmptyDemoEditor())])
+    void Promise.all([retain(createDemoEditor()), retain(createEmptyJournalEditor())])
       .then(([today, yesterday]) => {
         if (active) {
           setRuntime({ today, yesterday });
@@ -1416,6 +1516,7 @@ function JournalDemoApp() {
             <EditorStorageContext.Provider value={todayEditor.editorStorage}>
               <DemoEditorPanels
                 editor={todayEditor.reactEditor}
+                rootBlockId={todayEditor.pageRootId}
                 onPresentationChange={onPresentationChange}
                 documentTitle={
                   <time dateTime={localDateKey(dates.today)}>
@@ -1439,6 +1540,7 @@ function JournalDemoApp() {
                       onVirtualizePageThresholdChange={setVirtualizePageThreshold}
                       virtualizePageOverscan={virtualizePageOverscan}
                       onVirtualizePageOverscanChange={setVirtualizePageOverscan}
+                      showSideBlockWires={Boolean(todayEditor.pageRootId)}
                     />
                     <RevisionsPanel />
                     <KeyboardPanel />
@@ -1450,9 +1552,12 @@ function JournalDemoApp() {
             </EditorStorageContext.Provider>
           </section>
           <section className="journal-document" data-journal-document="yesterday">
-            <EditorPanel editor={yesterdayEditor.reactEditor}>
+            <EditorPanel
+              editor={yesterdayEditor.reactEditor}
+              rootBlockId={yesterdayEditor.pageRootId}
+            >
               <JournalDate date={dates.yesterday} />
-              <PageSurface />
+              <DemoPageSurface />
             </EditorPanel>
           </section>
         </div>
@@ -1542,8 +1647,9 @@ async function createMultiEditor(
       props: { count: 20 },
     });
   }
+  const page = demoSideBlocksEnabled() ? prepareSideBlockPage(editor) : undefined;
   editor.history.clear();
-  return runtime;
+  return page ? { ...runtime, pageRootId: page.pageRootId } : runtime;
 }
 
 /** Used by e2e: hidden `editor.dump()` for asserting structure not shown in the UI. */
@@ -1584,13 +1690,14 @@ function MultiEditorPane({
     <section className="multi-editor-pane" data-multi-editor={side}>
       <BlockNumbersVisibleProvider visible={showBlockNumbers}>
         <BlockIdsVisibleProvider visible={showBlockIds}>
-          <EditorPanel editor={runtime.reactEditor}>
+          <EditorPanel editor={runtime.reactEditor} rootBlockId={runtime.pageRootId}>
             <DemoToolbar
               editor={runtime.editor}
               showBlockIds={showBlockIds}
               onShowBlockIdsChange={setShowBlockIds}
               showBlockNumbers={showBlockNumbers}
               onShowBlockNumbersChange={setShowBlockNumbers}
+              showSideBlockWires={Boolean(runtime.pageRootId)}
             />
             <RevisionsPanel />
             <DocumentStateDump editor={runtime.editor} />
@@ -1675,6 +1782,49 @@ function MultiEditorApp() {
 }
 
 /**
+ * Inserts the introduction and repeated paragraphs on the first peer before Page preparation.
+ *
+ * @param editor - Empty shared document opened by the left peer.
+ * @param repeatCount - Additional writing blocks appended in one history batch.
+ * @returns Populates the document so the other peer can receive the same authored blocks.
+ * @throws If the editor rejects a paragraph insertion.
+ */
+function seedSyncedDocument(
+  editor: {
+    readonly blocks: Pick<
+      DocumentEditorAPI["blocks"],
+      "insertBlock" | "getRootIds" | "getInsertionDestinationAfter"
+    >;
+    readonly history: Pick<DocumentEditorAPI["history"], "batchUpdates">;
+  },
+  repeatCount: number,
+): void {
+  const introId = editor.blocks.insertBlock({
+    ...paragraphBlockFactory.createEmptyBlock(),
+    content: "**Synced demo** — edit here or in the other pane.",
+  }).id;
+  editor.blocks.insertBlock(
+    {
+      ...paragraphBlockFactory.createEmptyBlock(),
+      content: "Both editors share one Yjs room over `BroadcastChannel` (same PC, no server).",
+    },
+    editor.blocks.getInsertionDestinationAfter(introId),
+  );
+  editor.history.batchUpdates(() => {
+    let afterId = editor.blocks.getRootIds().at(-1);
+    for (let index = 0; index < repeatCount; index += 1) {
+      afterId = editor.blocks.insertBlock(
+        {
+          ...paragraphBlockFactory.createEmptyBlock(),
+          content: `Synced repeated block ${index + 1}`,
+        },
+        editor.blocks.getInsertionDestinationAfter(afterId),
+      ).id;
+    }
+  });
+}
+
+/**
  * Creates one peer for the local BroadcastChannel sync demo.
  *
  * Needed to wire a Yjs-backed editor + `BroadcastChannelProvider` without a
@@ -1685,7 +1835,8 @@ function MultiEditorApp() {
  * @param roomId - Broadcast channel shared by every peer.
  * @param repeatCount - Additional writing blocks seeded on the left peer.
  * @param signal - Cancels pending registry discovery and document acquisition when the demo unmounts.
- * @returns Editor runtime and provider resources for one peer.
+ * @returns Editor runtime and provider resources after the shared Page is ready when enabled.
+ * @throws If discovery is cancelled, the document fails to open, or preparation or seeding fails.
  */
 async function createSyncedPeer(
   side: "left" | "right",
@@ -1751,6 +1902,7 @@ async function createSyncedPeer(
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
+      ...routeSideBlockExtensions(),
       // Every peer is a replica of the room's shared page, so drags between peers move in place.
       pageDragExtension({ documentIdentity: `${roomId}:shared` }),
       ...edgelessPreset({ visuals: edgelessOptions }),
@@ -1761,33 +1913,26 @@ async function createSyncedPeer(
       ...demoReviewReports(),
     ],
   });
-  if (side === "left" && !editor.blocks.getRootIds().length) {
-    const introId = editor.blocks.insertBlock({
-      ...paragraphBlockFactory.createEmptyBlock(),
-      content: "**Synced demo** — edit here or in the other pane.",
-    }).id;
-    editor.blocks.insertBlock(
-      {
-        ...paragraphBlockFactory.createEmptyBlock(),
-        content: "Both editors share one Yjs room over `BroadcastChannel` (same PC, no server).",
-      },
-      editor.blocks.getInsertionDestinationAfter(introId),
-    );
-    editor.history.batchUpdates(() => {
-      let afterId = editor.blocks.getRootIds().at(-1);
-      for (let index = 0; index < repeatCount; index += 1) {
-        afterId = editor.blocks.insertBlock(
-          {
-            ...paragraphBlockFactory.createEmptyBlock(),
-            content: `Synced repeated block ${index + 1}`,
-          },
-          editor.blocks.getInsertionDestinationAfter(afterId),
-        ).id;
+  try {
+    if (side === "left" && !editor.blocks.getRootIds().length) {
+      seedSyncedDocument(editor, repeatCount);
+    }
+    let page: SideBlockPage | undefined;
+    if (demoSideBlocksEnabled()) {
+      // Only the left peer creates editor_sides. The right peer waits for the same
+      // CRDT collections so the two peers' first cards can merge.
+      if (side === "left") {
+        page = getSideBlockPage(editor.getDocument()) ?? prepareSideBlockPage(editor);
+      } else {
+        page = await waitForSideBlockPage(editor.getDocument(), signal);
       }
-    });
+    }
     editor.history.clear();
+    return { storage, editor, reactEditor, pageRootId: page?.pageRootId };
+  } catch (failure) {
+    await destroyDemoEditor({ storage, editor, reactEditor });
+    throw failure;
   }
-  return { storage, editor, reactEditor };
 }
 
 /**
@@ -1858,13 +2003,14 @@ function SyncEditorsApp() {
           <section key={side} className="multi-editor-pane" data-editor-sync={side}>
             <BlockNumbersVisibleProvider visible={showBlockNumbers}>
               <BlockIdsVisibleProvider visible={showBlockIds}>
-                <EditorPanel editor={peers[side].reactEditor}>
+                <EditorPanel editor={peers[side].reactEditor} rootBlockId={peers[side].pageRootId}>
                   <DemoToolbar
                     editor={peers[side].editor}
                     showBlockIds={showBlockIds}
                     onShowBlockIdsChange={setShowBlockIds}
                     showBlockNumbers={showBlockNumbers}
                     onShowBlockNumbersChange={setShowBlockNumbers}
+                    showSideBlockWires={Boolean(peers[side].pageRootId)}
                   />
                   <RevisionsPanel />
                   <DemoEditorSurface />
@@ -1896,11 +2042,13 @@ function SyncEditorsApp() {
 export function App() {
   const [visible, setVisible] = useState(false);
   return (
-    <DemoHandleVisibilityContext.Provider value={{ visible, setVisible }}>
-      <BlockHandleContext.Provider value={{ alwaysVisible: visible }}>
-        <DemoAppContent />
-      </BlockHandleContext.Provider>
-    </DemoHandleVisibilityContext.Provider>
+    <DemoEditorSideConnectorModeProvider>
+      <DemoHandleVisibilityContext.Provider value={{ visible, setVisible }}>
+        <BlockHandleContext.Provider value={{ alwaysVisible: visible }}>
+          <DemoAppContent />
+        </BlockHandleContext.Provider>
+      </DemoHandleVisibilityContext.Provider>
+    </DemoEditorSideConnectorModeProvider>
   );
 }
 

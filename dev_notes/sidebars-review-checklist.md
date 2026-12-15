@@ -1,0 +1,186 @@
+# Чеклист ревью `vs/sidebars`
+
+База сравнения — общий предок с `main` (`66fc2c3713453578ab20ce6ab2e181bed547c1c0`).
+Вершина ветки — `02675c53`.
+В списке 103 файлов с учётом рабочих изменений Side Layout.
+Тесты, их фикстуры и документация исключены.
+
+Отмечаем файл после того, как полностью его просмотрим.
+
+```sh
+git diff --name-status -M 66fc2c37
+git ls-files --others --exclude-standard
+```
+
+- `.agents/`
+  - `skills/`
+    - `annotated-review/`
+      - `scripts/`
+        - [ ] [remove-review-comments.mjs](../.agents/skills/annotated-review/scripts/remove-review-comments.mjs)
+- `demo/`
+  - `src/`
+    - `editor-sides/`
+      - [ ] [column-options.tsx](../demo/src/editor-sides/column-options.tsx)
+      - [ ] [side-block-extensions.ts](../demo/src/editor-sides/side-block-extensions.ts)
+      - [ ] [side-block-store.ts](../demo/src/editor-sides/side-block-store.ts)
+      - [ ] [side-columns.ts](../demo/src/editor-sides/side-columns.ts)
+      - [ ] [side-connector-mode.tsx](../demo/src/editor-sides/side-connector-mode.tsx)
+    - `extensions/`
+      - `comments/`
+        - `model/`
+          - [ ] [comment-messages.ts](../demo/src/extensions/comments/model/comment-messages.ts)
+          - [ ] [comment-thread.ts](../demo/src/extensions/comments/model/comment-thread.ts)
+          - [ ] [constants.ts](../demo/src/extensions/comments/model/constants.ts)
+          - [ ] [types.ts](../demo/src/extensions/comments/model/types.ts)
+        - `view/`
+          - [ ] [comment-thread-view.tsx](../demo/src/extensions/comments/view/comment-thread-view.tsx)
+          - [ ] [comments.css](../demo/src/extensions/comments/view/comments.css)
+          - [ ] [message-controls.tsx](../demo/src/extensions/comments/view/message-controls.tsx)
+        - [ ] [comments.tsx](../demo/src/extensions/comments/comments.tsx)
+      - `side-notes/`
+        - `view/`
+          - [ ] [block-color-palette.tsx](../demo/src/extensions/side-notes/view/block-color-palette.tsx)
+          - [ ] [side-note-settings.tsx](../demo/src/extensions/side-notes/view/side-note-settings.tsx)
+          - [ ] [side-note.css](../demo/src/extensions/side-notes/view/side-note.css)
+          - [ ] [side-note.tsx](../demo/src/extensions/side-notes/view/side-note.tsx)
+        - [ ] [seed.ts](../demo/src/extensions/side-notes/seed.ts)
+        - [ ] [side-note-model.ts](../demo/src/extensions/side-notes/side-note-model.ts)
+        - [ ] [side-notes-extension.tsx](../demo/src/extensions/side-notes/side-notes-extension.tsx)
+    - [ ] [App.tsx](../demo/src/App.tsx)
+    - [ ] [DocumentsDemo.tsx](../demo/src/DocumentsDemo.tsx)
+    - [ ] [editor-panels.tsx](../demo/src/editor-panels.tsx)
+    - [ ] [editor-surface.tsx](../demo/src/editor-surface.tsx)
+    - [ ] [styles.css](../demo/src/styles.css)
+  - [ ] [package.json](../demo/package.json)
+  - [ ] [tsconfig.json](../demo/tsconfig.json)
+- `packages/`
+  - `document-model/`
+    - `src/`
+      - `core/`
+        - `managers/`
+          - `plugin-data-manager/`
+            - [ ] [plugin-data-manager.ts](../packages/document-model/src/core/managers/plugin-data-manager/plugin-data-manager.ts)
+        - `types/`
+          - [ ] [document.ts](../packages/document-model/src/core/types/document.ts)
+        - [ ] [document-model.ts](../packages/document-model/src/core/document-model.ts)
+  - `react-rivto-editor/`
+    - `src/`
+      - `blocks/`
+        - `markdown/`
+          - [ ] [markdown.css](../packages/react-rivto-editor/src/blocks/markdown/markdown.css)
+      - `components/`
+        - `block-context-menu/`
+          - [ ] [block-context-menu.css](../packages/react-rivto-editor/src/components/block-context-menu/block-context-menu.css)
+          - [ ] [block-context-menu.tsx](../packages/react-rivto-editor/src/components/block-context-menu/block-context-menu.tsx)
+        - `block-handle/`
+          - [ ] [block-handle.css](../packages/react-rivto-editor/src/components/block-handle/block-handle.css)
+          - [ ] [block-handle.tsx](../packages/react-rivto-editor/src/components/block-handle/block-handle.tsx)
+        - [ ] [page-add-block-button.tsx](../packages/react-rivto-editor/src/components/page-add-block-button.tsx)
+      - `extensions/`
+        - `built-ins/`
+          - `page/`
+            - `block-creation/`
+              - [ ] [register.ts](../packages/react-rivto-editor/src/extensions/built-ins/page/block-creation/register.ts)
+            - `trailing-block/`
+              - [ ] [component.tsx](../packages/react-rivto-editor/src/extensions/built-ins/page/trailing-block/component.tsx)
+          - `selection/`
+            - [ ] [edgeless-runtime.ts](../packages/react-rivto-editor/src/extensions/built-ins/selection/edgeless-runtime.ts)
+        - `containers/`
+          - `columns/`
+            - [ ] [columns-layout.tsx](../packages/react-rivto-editor/src/extensions/containers/columns/columns-layout.tsx)
+            - [ ] [columns.css](../packages/react-rivto-editor/src/extensions/containers/columns/columns.css)
+        - `file/`
+          - `ingestion/`
+            - [ ] [file-upload-status.tsx](../packages/react-rivto-editor/src/extensions/file/ingestion/file-upload-status.tsx)
+        - `html-surface/`
+          - `editing/`
+            - [ ] [use-draft-preview.tsx](../packages/react-rivto-editor/src/extensions/html-surface/editing/use-draft-preview.tsx)
+        - `side-blocks/`
+          - `document/`
+            - [ ] [constants.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/constants.ts)
+            - [ ] [create-editable-side-block.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/create-editable-side-block.ts)
+            - [ ] [document-side-node-store.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/document-side-node-store.ts)
+            - [ ] [side-block-page.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/side-block-page.ts)
+            - [ ] [side-node-cache.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/side-node-cache.ts)
+          - `hooks/`
+            - [ ] [use-side-column-props.ts](../packages/react-rivto-editor/src/extensions/side-blocks/hooks/use-side-column-props.ts)
+            - [ ] [use-side-columns.ts](../packages/react-rivto-editor/src/extensions/side-blocks/hooks/use-side-columns.ts)
+          - `view/`
+            - [ ] [side-block-card.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-card.tsx)
+            - [ ] [side-block-content.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-content.tsx)
+            - [ ] [side-block-editor.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-editor.tsx)
+            - [ ] [side-blocks.css](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-blocks.css)
+          - [ ] [side-blocks-extension.ts](../packages/react-rivto-editor/src/extensions/side-blocks/side-blocks-extension.ts)
+        - `todo-item/`
+          - [ ] [todo-item.css](../packages/react-rivto-editor/src/extensions/todo-item/todo-item.css)
+      - `hooks/`
+        - `blocks/`
+          - [ ] [block-editing-controller.ts](../packages/react-rivto-editor/src/hooks/blocks/block-editing-controller.ts)
+          - [ ] [use-block-editing.ts](../packages/react-rivto-editor/src/hooks/blocks/use-block-editing.ts)
+        - `document/`
+          - [ ] [index.ts](../packages/react-rivto-editor/src/hooks/document/index.ts)
+          - [ ] [use-plugin-data.ts](../packages/react-rivto-editor/src/hooks/document/use-plugin-data.ts)
+      - `panels/`
+        - [ ] [react-panel.ts](../packages/react-rivto-editor/src/panels/react-panel.ts)
+        - [ ] [types.ts](../packages/react-rivto-editor/src/panels/types.ts)
+      - `styles/`
+        - [ ] [index.css](../packages/react-rivto-editor/src/styles/index.css)
+      - `surfaces/`
+        - `page/`
+          - [ ] [page-side-layout.tsx](../packages/react-rivto-editor/src/surfaces/page/page-side-layout.tsx)
+          - [ ] [page-surface.css](../packages/react-rivto-editor/src/surfaces/page/page-surface.css)
+          - [ ] [page-surface.tsx](../packages/react-rivto-editor/src/surfaces/page/page-surface.tsx)
+        - [ ] [surface.tsx](../packages/react-rivto-editor/src/surfaces/surface.tsx)
+      - [ ] [extensions.ts](../packages/react-rivto-editor/src/extensions.ts)
+      - [ ] [index.ts](../packages/react-rivto-editor/src/index.ts)
+  - `rivto-editor-core/`
+    - `src/`
+      - `panels/`
+        - [ ] [panel-blocks.ts](../packages/rivto-editor-core/src/panels/panel-blocks.ts)
+  - `rivto-page/`
+    - `src/`
+      - `editor/`
+        - `drag-and-drop/`
+          - [ ] [block-drag-extension.ts](../packages/rivto-page/src/editor/drag-and-drop/block-drag-extension.ts)
+          - [ ] [block-drop-feedback.ts](../packages/rivto-page/src/editor/drag-and-drop/block-drop-feedback.ts)
+      - `editor-sides/`
+        - `columns/`
+          - [ ] [side-column-order.ts](../packages/rivto-page/src/editor-sides/columns/side-column-order.ts)
+          - [ ] [side-column.ts](../packages/rivto-page/src/editor-sides/columns/side-column.ts)
+        - `layout/`
+          - `dom/`
+            - [ ] [block-boundary.ts](../packages/rivto-page/src/editor-sides/layout/dom/block-boundary.ts)
+            - [ ] [editor-side-inline-style.ts](../packages/rivto-page/src/editor-sides/layout/dom/editor-side-inline-style.ts)
+            - [ ] [editor-side-reservations.ts](../packages/rivto-page/src/editor-sides/layout/dom/editor-side-reservations.ts)
+            - [ ] [measure-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/dom/measure-editor-side-layout.ts)
+            - [ ] [types.ts](../packages/rivto-page/src/editor-sides/layout/dom/types.ts)
+          - `geometry/`
+            - [ ] [editor-side-connector.ts](../packages/rivto-page/src/editor-sides/layout/geometry/editor-side-connector.ts)
+            - [ ] [editor-side-tops.ts](../packages/rivto-page/src/editor-sides/layout/geometry/editor-side-tops.ts)
+            - [ ] [types.ts](../packages/rivto-page/src/editor-sides/layout/geometry/types.ts)
+          - [ ] [observe-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/observe-editor-side-layout.ts)
+          - [ ] [types.ts](../packages/rivto-page/src/editor-sides/layout/types.ts)
+          - [ ] [use-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/use-editor-side-layout.ts)
+        - `nodes/`
+          - [ ] [side-node-store.ts](../packages/rivto-page/src/editor-sides/nodes/side-node-store.ts)
+          - [ ] [use-side-node.tsx](../packages/rivto-page/src/editor-sides/nodes/use-side-node.tsx)
+        - `view/`
+          - [ ] [side-column-style.ts](../packages/rivto-page/src/editor-sides/view/side-column-style.ts)
+          - [ ] [side-column.tsx](../packages/rivto-page/src/editor-sides/view/side-column.tsx)
+        - [ ] [editor-sides.css](../packages/rivto-page/src/editor-sides/editor-sides.css)
+        - [ ] [editor-sides.tsx](../packages/rivto-page/src/editor-sides/editor-sides.tsx)
+        - [ ] [side-layout-controller.ts](../packages/rivto-page/src/editor-sides/side-layout-controller.ts)
+        - [ ] [types.ts](../packages/rivto-page/src/editor-sides/types.ts)
+      - `presentation/`
+        - `components/`
+          - `block-editor/`
+            - [ ] [block-editor-end.tsx](../packages/rivto-page/src/presentation/components/block-editor/block-editor-end.tsx)
+        - `drag-and-drop/`
+          - [ ] [block-drag.css](../packages/rivto-page/src/presentation/drag-and-drop/block-drag.css)
+          - [ ] [block-root-node.tsx](../packages/rivto-page/src/presentation/drag-and-drop/block-root-node.tsx)
+          - [ ] [block-root-placements.tsx](../packages/rivto-page/src/presentation/drag-and-drop/block-root-placements.tsx)
+        - [ ] [styles.css](../packages/rivto-page/src/presentation/styles.css)
+      - [ ] [index.ts](../packages/rivto-page/src/index.ts)
+    - [ ] [jest-setup.cjs](../packages/rivto-page/jest-setup.cjs)
+    - [ ] [jest.config.cjs](../packages/rivto-page/jest.config.cjs)
+- [ ] [pnpm-lock.yaml](../pnpm-lock.yaml)

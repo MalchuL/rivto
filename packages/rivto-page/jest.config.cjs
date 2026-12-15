@@ -6,6 +6,7 @@ module.exports = {
   },
   testMatch: ["**/*.test.ts", "**/*.test.tsx"],
   testEnvironment: "jsdom",
+  setupFiles: ["<rootDir>/jest-setup.cjs"],
   roots: ["<rootDir>/src", "<rootDir>/demo"],
   transform: {
     "^.+\\.tsx?$": ["<rootDir>/jest-transformer.cjs", { tsconfig: { module: "commonjs" } }],

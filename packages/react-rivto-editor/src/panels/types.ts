@@ -8,7 +8,11 @@ import type { PanelEventsApi } from "../managers/events/api";
 import type { KeyboardApi } from "../managers/keyboard/keyboard-api";
 import type { PanelSelectionApi } from "../managers/selection/api";
 import type { PanelSlashCommandsApi } from "./managers/slash/panel-slash-commands-api";
-import type { BlockDropTargetsApi, BlockEditorNodeApi } from "@chulane/rivto-page";
+import type {
+  BlockDropTargetsApi,
+  BlockEditorNodeApi,
+  SideLayoutController,
+} from "@chulane/rivto-page";
 import type { ReactNode } from "react";
 
 /** Properties shared by document, subtree and embedding panels. */
@@ -70,6 +74,24 @@ export interface ReactPanelApi extends PanelAPI, ReactEditorApi {
   readonly id: string;
   /** Occurrence-local Page placement without attachment or registration ownership. */
   readonly page: PanelPageApi;
+  /**
+   * Live columns of the mounted Page, absent on embeddings and other surfaces.
+   *
+   * Read inside the effect or command using the columns. When switching surfaces
+   * the preceding controller remains attached until React commits the change.
+   */
+  readonly sideLayout?: Pick<
+    SideLayoutController,
+    | "addColumn"
+    | "getColumn"
+    | "removeColumn"
+    | "register"
+    | "append"
+    | "prepend"
+    | "insert"
+    | "remove"
+    | "clear"
+  >;
   /**
    * Adds synchronous cleanup to this panel's local registration list.
    * Other panels and the shared runtime retain their resources when this panel closes.

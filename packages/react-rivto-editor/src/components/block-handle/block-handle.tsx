@@ -8,7 +8,7 @@ import { editorControlProps } from "../../constants";
 import { PageDragContext } from "../../surfaces/page/page-drag-context";
 import { blockMenuTargets } from "../../managers/block-context-menu/targets";
 import type { BlockContextMenuContext } from "../../managers/block-context-menu/types";
-import { BlockContextMenu } from "./menu";
+import { BlockContextMenu } from "../block-context-menu/block-context-menu";
 import { useAlignHandleToFirstTextLine } from "./use-align-handle-to-first-text-line";
 
 /** Application-owned navigation and optional handle artwork; no persisted icon state is introduced. */

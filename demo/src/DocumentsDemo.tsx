@@ -14,18 +14,30 @@ import {
   standardPreset,
   type ReactEditorApi,
   type EditorAcquisition,
+  createEditableSideBlock,
+  type SideBlockPage,
+  getSideBlockPage,
+  prepareSideBlockPage,
+  waitForSideBlockPage,
 } from "@chulane/rivto-react";
 import { useEffect, useState } from "react";
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DemoEditorSurface } from "./editor-surface";
+import { DemoEditorSideConnectorModeControl } from "./editor-sides/side-connector-mode";
+import { demoSideBlockExtensions } from "./editor-sides/side-block-extensions";
 
 interface Pane {
   readonly mode: ModeManager;
   id: string;
   instanceId: string;
   readonly reactEditor: ReactEditorApi;
+  /** Authored Page root received from the document creator, omitted without side blocks. */
+  readonly pageRootId?: string;
   /**
    * Releases the pane's editor and document resources asynchronously.
+   *
+   * @returns Resolves when this pane has released its editor acquisition.
+   * @throws If the editor cache fails to release its resources.
    */
   release(): Promise<void>;
 }
@@ -40,6 +52,7 @@ export function DocumentsDemo() {
   const params = new URLSearchParams(window.location.search);
   const room = params.get("room") ?? "embedding-demo";
   const tabs = params.get("tabs") === "1";
+  const sideBlocks = params.has("sideBlocks");
   const [runtime, setRuntime] = useState<Runtime>();
   const [panes, setPanes] = useState<Pane[]>([]);
   const [activeTab, setActiveTab] = useState<string>();
@@ -47,6 +60,7 @@ export function DocumentsDemo() {
   const [error, setError] = useState<string>();
   useEffect(() => {
     let active = true;
+    const lifetime = new AbortController();
     const livePanes = new Set<Pane>();
     const channels = new Map<string, number>();
     const registry = new YjsDocumentRegistry(room);
@@ -97,6 +111,7 @@ export function DocumentsDemo() {
             pageDragExtension(),
             ...edgelessPreset(),
             embeddingExtension(),
+            ...(sideBlocks ? demoSideBlockExtensions({ commentsMenuOnly: true }) : []),
           ],
         }),
     });
@@ -111,6 +126,13 @@ export function DocumentsDemo() {
       storage.getDocumentIds().forEach((id) => database.openDocument(id));
       refresh();
     });
+    /**
+     * Acquires one view and waits for the creator's prepared Page before publishing it.
+     *
+     * @param id - Registered document to display in a new pane.
+     * @returns Resolves after publishing the pane or releasing a late acquisition on unmount.
+     * @throws If acquisition fails or waiting for the shared Page fails or is cancelled.
+     */
     const open = async (id: string) => {
       if (!active) {
         return;
@@ -120,10 +142,21 @@ export function DocumentsDemo() {
         await acquisition.release();
         return;
       }
+      let page: SideBlockPage | undefined;
+      try {
+        page = sideBlocks
+          ? await waitForSideBlockPage(acquisition.editor.getDocument(), lifetime.signal)
+          : undefined;
+        lifetime.signal.throwIfAborted();
+      } catch (failure) {
+        await acquisition.release();
+        throw failure;
+      }
       const pane: Pane = {
         id,
         instanceId: crypto.randomUUID(),
         reactEditor: acquisition.editor,
+        pageRootId: page?.pageRootId,
         mode: new ModeManager(),
         release: acquisition.release,
       };
@@ -131,6 +164,14 @@ export function DocumentsDemo() {
       setPanes((current) => [...current, pane]);
       setActiveTab(pane.instanceId);
     };
+    /**
+     * Seeds a new document and retains its prepared editor until the first pane is ready.
+     *
+     * @param id - Document ID to register in this room.
+     * @param blocks - Initial authored content to place inside the Page when enabled.
+     * @returns Resolves after retaining the seed or destroying a late model on unmount.
+     * @throws If creation, acquisition, preparation or cleanup fails or preparation is cancelled.
+     */
     const create = async (id: string, blocks: Parameters<DocumentStorage["create"]>[1]) => {
       const model = await storage.create(id, blocks);
       if (!active) {
@@ -138,7 +179,17 @@ export function DocumentsDemo() {
         return;
       }
       prepared.set(id, model);
-      seeded.set(id, await editor.acquireEditor(id));
+      const acquisition = await editor.acquireEditor(id);
+      try {
+        lifetime.signal.throwIfAborted();
+        if (sideBlocks) {
+          prepareSideBlockPage(acquisition.editor);
+        }
+        seeded.set(id, acquisition);
+      } catch (failure) {
+        await acquisition.release();
+        throw failure;
+      }
     };
     const seed = async () => {
       await storage.ready;
@@ -201,10 +252,21 @@ export function DocumentsDemo() {
         setError(String(failure));
       }
     });
-    const inspection = { storage, registry, panes: livePanes, open, editor, database, channels };
+    const inspection = {
+      storage,
+      registry,
+      panes: livePanes,
+      open,
+      editor,
+      database,
+      channels,
+      getSideBlockPage,
+      createEditableSideBlock,
+    };
     (window as unknown as { __rivtoDocuments?: typeof inspection }).__rivtoDocuments = inspection;
     return () => {
       active = false;
+      lifetime.abort();
       unsubscribe();
       delete (window as unknown as { __rivtoDocuments?: unknown }).__rivtoDocuments;
       void editor
@@ -228,7 +290,11 @@ export function DocumentsDemo() {
         };
       }
     ).__rivtoDocuments;
-    void inspection?.open(id);
+    void inspection?.open(id).catch((failure) => {
+      if (!(failure instanceof DOMException && failure.name === "AbortError")) {
+        setError(String(failure));
+      }
+    });
   };
   const close = (pane: Pane) => {
     setPanes((current) => {
@@ -253,6 +319,7 @@ export function DocumentsDemo() {
       <div>
         <header className="sync-editor-banner">
           <span>Document views · room={room}</span>
+          {sideBlocks && <DemoEditorSideConnectorModeControl />}
           {ids.map((id) => (
             <button type="button" key={id} onClick={() => open(id)}>
               Open {id}
@@ -297,6 +364,7 @@ export function DocumentsDemo() {
                 <EditorPanel
                   mode={pane.mode}
                   editor={pane.reactEditor}
+                  rootBlockId={pane.pageRootId}
                   active={!tabs || activeTab === pane.instanceId}
                   onReady={() => {
                     const seed = runtime.seeded.get(pane.id);

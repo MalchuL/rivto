@@ -1,6 +1,7 @@
 /** Page image resize preserves its visible bounds when the pointer moves downward. */
 import { expect, test } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
+import { type DemoPageWindow, waitForAuthoredPagePanel } from "./fixtures/demo-page";
 
 const uri =
   'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="120" height="60"%3E%3Crect width="120" height="60" fill="red"/%3E%3C/svg%3E';
@@ -11,10 +12,12 @@ for (const repeat of [0, 200]) {
   }) => {
     test.setTimeout(120000);
     await page.goto(`/?repeat=${repeat}`);
+    await waitForAuthoredPagePanel(page);
     await page.evaluate((uri) => {
-      const editor = (window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } })
-        .__rivtoDemo.editor;
-      editor.blocks.insertBlock(
+      const blocks = (
+        window as unknown as DemoPageWindow
+      ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
+      blocks.insertBlock(
         {
           id: "resize-overflow",
           type: "image",
@@ -27,7 +30,7 @@ for (const repeat of [0, 200]) {
             intrinsicHeight: 60,
           },
         },
-        editor.blocks.getInsertionDestinationAfter(editor.blocks.getRootIds()[0]),
+        blocks.getInsertionDestinationAfter(blocks.getRootIds()[0]),
       );
     }, uri);
     const image = page.locator('[data-block-id="resize-overflow"] .rivto-image');

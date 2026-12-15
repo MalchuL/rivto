@@ -9,12 +9,13 @@ import { useDraftPreview } from "../use-draft-preview";
  *
  * @param props - Draft from the test renderer.
  * @param props.html - Current HTML source.
+ * @param props.propsText - Current JSON text, or an empty object when omitted.
  * @returns The real preview pane for the draft.
  */
-function Preview({ html }: { html: string }) {
+function Preview({ html, propsText = "{}" }: { html: string; propsText?: string }) {
   return useDraftPreview(
     true,
-    { html, propsText: "{}" },
+    { html, propsText },
     {
       node: {
         kind: "block",
@@ -32,7 +33,7 @@ function Preview({ html }: { html: string }) {
   );
 }
 
-test("the draft preview waits for 400 ms of inactivity after the latest edit", () => {
+test("the draft preview opens immediately and waits for 400 ms of inactivity after edits", () => {
   const { jest } = import.meta;
   const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
   const previous = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -42,7 +43,6 @@ test("the draft preview waits for 400 ms of inactivity after the latest edit", (
   jest.useFakeTimers();
   try {
     act(() => root.render(<Preview html="<p>Original</p>" />));
-    act(() => jest.advanceTimersByTime(400));
     const iframe = host.querySelector("iframe")!;
     expect(iframe.srcdoc).toContain("<p>Original</p>");
     act(() => root.render(<Preview html="<p>First edit</p>" />));
@@ -51,6 +51,9 @@ test("the draft preview waits for 400 ms of inactivity after the latest edit", (
     act(() => jest.advanceTimersByTime(399));
     expect(iframe.srcdoc).toContain("<p>Original</p>");
     act(() => jest.advanceTimersByTime(1));
+    expect(iframe.srcdoc).toContain("<p>Last edit</p>");
+    act(() => root.render(<Preview html="<p>Invalid draft</p>" propsText="invalid" />));
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Preview paused");
     expect(iframe.srcdoc).toContain("<p>Last edit</p>");
   } finally {
     act(() => root.unmount());

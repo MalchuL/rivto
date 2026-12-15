@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
+import { insertDemoPageBlock, type DemoPageWindow } from "./fixtures/demo-page";
 
 interface DemoWindow extends Window {
   __rivtoDemo: { editor: DocumentEditorAPI };
@@ -58,14 +59,12 @@ const POINTER_WIDGET = `<style>
  * @returns The inserted block ID.
  */
 async function insertWidget(page: Page): Promise<string> {
-  return page.evaluate((source) => {
-    const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-    return editor.blocks.insertBlock({
-      type: "html",
-      content: source,
-      props: { fixture: "retained" },
-    }).id;
-  }, WIDGET);
+  const { id } = await insertDemoPageBlock(page, {
+    type: "html",
+    content: WIDGET,
+    props: { fixture: "retained" },
+  });
+  return id;
 }
 
 /**
@@ -75,26 +74,32 @@ async function insertWidget(page: Page): Promise<string> {
  * @returns The IDs of the replaced block and its canvas card.
  */
 async function prepareWidgetCard(page: Page): Promise<{ block: string; card: string }> {
-  return page.evaluate((source) => {
-    const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-    const block = editor.blocks.getBlocks().find((item) => item.props.sample === "pomodoro");
-    const card = editor.elements.getElementNodes().find((item) => {
-      const start = item.props.startBlockId;
-      return (
-        item.type === "block" &&
-        typeof start === "string" &&
-        editor.blocks.getBlockNode(start)?.content === "## HTML widgets"
-      );
-    });
-    if (!block || !card) {
-      throw new Error("Missing HTML block card");
-    }
-    editor.blocks.updateBlock(block.id, {
-      content: source,
-    });
-    editor.elements.updateElement(card.id, { frame: { ...card.frame, x: 4000, y: 80 } });
-    return { block: block.id, card: card.id };
-  }, WIDGET);
+  const blockId = await (await htmlSample(page, "pomodoro")).getAttribute("data-block-id");
+  return page.evaluate(
+    ({ source, blockId }) => {
+      const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
+      const block = blockId ? editor.blocks.getBlockNode(blockId) : undefined;
+      const card = editor.elements.getElementNodes().find((item) => {
+        const start = item.props.startBlockId;
+        return (
+          item.type === "block" &&
+          typeof start === "string" &&
+          editor.blocks.getBlockNode(start)?.content === "## HTML widgets"
+        );
+      });
+      if (!block || !card) {
+        throw new Error("Missing HTML block card");
+      }
+      editor.blocks.updateBlock(block.id, {
+        content: source,
+      });
+      editor.elements.updateElement(card.id, {
+        frame: { ...card.frame, x: 4000, y: 80 },
+      });
+      return { block: block.id, card: card.id };
+    },
+    { source: WIDGET, blockId },
+  );
 }
 
 /**
@@ -224,14 +229,10 @@ test("HTML widgets keep captured pointer drags when the pointer moves quickly", 
   page,
 }) => {
   await page.goto("/");
-  const id = await page.evaluate(
-    (source) =>
-      (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
-        type: "html",
-        content: source,
-      }).id,
-    POINTER_WIDGET,
-  );
+  const { id } = await insertDemoPageBlock(page, {
+    type: "html",
+    content: POINTER_WIDGET,
+  });
   const block = page.locator(`[data-block-id="${id}"]`);
   await block.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const knob = block.locator("iframe").contentFrame().locator("#knob");
@@ -266,11 +267,9 @@ test("HTML widgets keep captured pointer drags when the pointer moves quickly", 
 
 test("HTML drag targets follow a dynamically enabled draggable attribute", async ({ page }) => {
   await page.goto("/");
-  const id = await page.evaluate(
-    () =>
-      (window as unknown as DemoWindow).__rivtoDemo.editor.blocks.insertBlock({
-        type: "html",
-        content: `<style>body { padding: 24px; }</style>
+  const { id } = await insertDemoPageBlock(page, {
+    type: "html",
+    content: `<style>body { padding: 24px; }</style>
         <div id="drag" style="width:160px;height:48px;background:#eee"></div>
         <div id="drop" style="width:160px;height:48px;background:#ddd"></div>
         <script>
@@ -279,8 +278,7 @@ test("HTML drag targets follow a dynamically enabled draggable attribute", async
           drop.addEventListener('dragover', function (event) { event.preventDefault(); });
           drop.addEventListener('drop', function (event) { event.preventDefault(); rivto.setProp('dropped', event.dataTransfer.getData('text/plain')); });
         </script>`,
-      }).id,
-  );
+  });
   const block = page.locator(`[data-block-id="${id}"]`);
   await block.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const frame = block.locator("iframe").contentFrame();
@@ -522,8 +520,9 @@ test("copying an HTML block preserves its source and widget data", async ({ page
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as DemoWindow).__rivtoDemo.editor.blocks
-          .getBlocks()
+        (window as unknown as DemoPageWindow).__rivtoDemo.reactEditor.panels
+          .getDefault()!
+          .blocks.getBlocks()
           .filter((item) => item.type === "html" && item.props.fixture === "retained")
           .map((item) => ({ content: item.content, fixture: item.props.fixture })),
       ),
@@ -554,16 +553,11 @@ test("priority board previews a drag and lets Escape cancel it", async ({ page }
 
 test("priority board reorders tasks, pastes a task, and undoes changes", async ({ page }) => {
   await page.goto("/");
-  const id = await page.evaluate(() => {
-    const editor = (window as unknown as DemoWindow).__rivtoDemo.editor;
-    const block = editor.blocks.getBlocks().find((item) => item.props.sample === "priorities");
-    if (!block) {
-      throw new Error("Missing priority board");
-    }
-    editor.history.clear();
-    return block.id;
+  const block = await htmlSample(page, "priorities");
+  const id = (await block.getAttribute("data-block-id"))!;
+  await page.evaluate(() => {
+    (window as unknown as DemoWindow).__rivtoDemo.editor.history.clear();
   });
-  const block = page.locator(`[data-block-id="${id}"]`);
   await block.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const frame = (await htmlSample(page, "priorities")).locator("iframe").contentFrame();
   const rows = frame.locator(".item");
@@ -674,16 +668,8 @@ test("Page mixer content height is independent of the iframe viewport", async ({
 
 test("the same mixer works as a Page block", async ({ page }) => {
   await page.goto("/");
-  const id = await page.evaluate(() => {
-    const block = (window as unknown as DemoWindow).__rivtoDemo.editor.blocks
-      .getBlocks()
-      .find((item) => item.props.sample === "mixer-block");
-    if (!block) {
-      throw new Error("Missing Page mixer");
-    }
-    return block.id;
-  });
-  const block = page.locator(`[data-block-id="${id}"]`);
+  const block = await htmlSample(page, "mixer-block");
+  const id = (await block.getAttribute("data-block-id"))!;
   await block.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const frame = block.locator("iframe").contentFrame();
   const slider = frame.getByRole("slider", { name: "Volume" });

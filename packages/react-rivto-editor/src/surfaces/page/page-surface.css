@@ -8,6 +8,7 @@
  * by writing pages and block cards inside the canvas.
  */
 .page-surface,
+[data-rivto-surface="block"],
 .edgeless-viewport {
   /* Unstyled blocks reveal their containing surface without obscuring descendants. */
   --rivto-block-default-background: transparent;
@@ -33,6 +34,21 @@
   --rivto-drop-target-size: 9px;
 }
 
+/* Keep an empty Page reachable for drops, even without host controls or padding.
+   The host's own minimum height takes precedence. */
+:where([data-rivto-surface="block"][data-empty="true"]) {
+  min-block-size: var(--rivto-default-block-height, 24px);
+}
+
+[data-page-add-drop-zone] {
+  border: 1px dashed color-mix(in srgb, var(--rivto-accent) 45%, var(--rivto-border));
+}
+
+[data-rivto-surface="block"][data-block-drop-active="true"] > [data-page-add-drop-zone] {
+  border-style: solid;
+  border-color: var(--rivto-accent);
+}
+
 .page-surface {
   width: min(720px, calc(100% - 32px));
   min-height: 70vh;
@@ -45,8 +61,9 @@
   overflow-x: clip;
 }
 
-/* Page owns the subtree shell; the host supplies its established selection colors. */
-:is(.page-surface, .edgeless-viewport) .rivto-block[data-block-selected="true"] {
+/* Block surfaces own their subtree shells; the host supplies established selection colors. */
+:is(.page-surface, [data-rivto-surface="block"], .edgeless-viewport)
+  .rivto-block[data-block-selected="true"] {
   --rivto-block-selection: var(--rivto-block-selection-outline);
   border-radius: var(--rivto-radius);
   outline-width: 1px;

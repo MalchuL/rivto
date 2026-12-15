@@ -205,7 +205,7 @@ fixture/assertion search matches, not a count of production defects.
 - `packages/react-rivto-editor/src/extensions/embedding/embedding.test.tsx`
 - `packages/react-rivto-editor/src/extensions/todo-item/todo-item.test.tsx`
 - `packages/react-rivto-editor/src/extensions/todo-item/todo-storage.test.ts`
-- `packages/react-rivto-editor/src/hooks/blocks/block-editing-controller.test.ts`
+- `packages/react-rivto-editor/src/hooks/blocks/__tests__/block-editing-controller.test.ts`
 - `packages/react-rivto-editor/src/hooks/blocks/use-block-selection.test.ts`
 - `packages/react-rivto-editor/src/hooks/blocks/use-block.test.tsx`
 - `packages/react-rivto-editor/src/managers/blocks/block-list-props-manager.test.ts`

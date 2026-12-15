@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { EditorBlockInput } from "@chulane/rivto";
 import { blockIdSelector } from "./dom-markers";
 import { showCanvasCard } from "./fixtures/canvas-card";
+import { insertDemoPageBlock, type DemoPageWindow } from "./fixtures/demo-page";
 
 const TODAY = '[data-journal-document="today"]';
 
@@ -16,25 +18,17 @@ interface ClipboardFlavors {
   text: string;
 }
 
-async function insertBlock(page: Page, input: Record<string, unknown>): Promise<InsertedBlock> {
-  return page.evaluate((block) => {
-    const editor = (
-      window as unknown as {
-        __rivtoDemo: {
-          editor: {
-            blocks: {
-              insertBlock: (value: Record<string, unknown>) => {
-                id: string;
-                children: { id: string }[];
-              };
-            };
-          };
-        };
-      }
-    ).__rivtoDemo.editor;
-    const inserted = editor.blocks.insertBlock(block);
-    return { id: inserted.id, childIds: inserted.children.map((child) => child.id) };
-  }, input);
+/**
+ * Inserts a host block into the authored Page and captures its direct child IDs.
+ *
+ * @param page - Demo page in Page mode.
+ * @param input - Block and optional children belonging to the fixture.
+ * @returns Assigned IDs of the inserted block and its direct children in order.
+ * @throws If the authored Page panel rejects the insertion.
+ */
+async function insertBlock(page: Page, input: EditorBlockInput): Promise<InsertedBlock> {
+  const block = await insertDemoPageBlock(page, input);
+  return { id: block.id, childIds: block.children.map((child) => child.id) };
 }
 
 async function blockProps(page: Page, id: string): Promise<Record<string, unknown>> {
@@ -300,17 +294,8 @@ test("updates a table of contents and navigates to its heading", async ({ page }
 
   await page.evaluate((id) => {
     const blocks = (
-      window as unknown as {
-        __rivtoDemo: {
-          editor: {
-            blocks: {
-              getRootIds: () => string[];
-              moveBlock: (blockId: string, targetId: string, position: "before") => void;
-            };
-          };
-        };
-      }
-    ).__rivtoDemo.editor.blocks;
+      window as unknown as DemoPageWindow
+    ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
     blocks.moveBlock(id, blocks.getRootIds()[0]!, "before");
   }, tocId);
   await expect(block(page, tocId).getByRole("button", { name: "Outside" })).toBeVisible();
@@ -536,32 +521,21 @@ test("text host blocks accept a caret and paste into their own content", async (
     const content = row.locator("[data-block-content]");
     await content.click();
     await expect(row).not.toHaveAttribute("data-block-selected", "true");
-    const rootCount = await page.evaluate(() => {
-      const editor = (
-        window as unknown as {
-          __rivtoDemo: { editor: { blocks: { getRootIds: () => string[] } } };
-        }
-      ).__rivtoDemo.editor;
-      return editor.blocks.getRootIds().length;
-    });
+    const rootCount = await page.evaluate(
+      () =>
+        (window as unknown as DemoPageWindow).__rivtoDemo.reactEditor.panels
+          .getDefault()!
+          .blocks.getRootIds().length,
+    );
     await pasteStructured(content, "", "Pasted text");
     await expect(content).toHaveText("Pasted text");
     const state = await page.evaluate((id) => {
-      const editor = (
-        window as unknown as {
-          __rivtoDemo: {
-            editor: {
-              blocks: {
-                getBlockNode: (id: string) => { content: string } | undefined;
-                getRootIds: () => string[];
-              };
-            };
-          };
-        }
-      ).__rivtoDemo.editor;
+      const blocks = (
+        window as unknown as DemoPageWindow
+      ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
       return {
-        content: editor.blocks.getBlockNode(id)?.content,
-        count: editor.blocks.getRootIds().length,
+        content: blocks.getBlockNode(id)?.content,
+        count: blocks.getRootIds().length,
       };
     }, inserted.id);
     expect(state).toEqual({ content: "Pasted text", count: rootCount });
@@ -667,17 +641,8 @@ test("table of contents aligns the chosen heading with the top of the page", asy
   const section = await insertBlock(page, { type: "paragraph", content: "Section", children });
   await page.evaluate((id) => {
     const blocks = (
-      window as unknown as {
-        __rivtoDemo: {
-          editor: {
-            blocks: {
-              getRootIds: () => string[];
-              moveBlock: (id: string, target: string, position: "before") => void;
-            };
-          };
-        };
-      }
-    ).__rivtoDemo.editor.blocks;
+      window as unknown as DemoPageWindow
+    ).__rivtoDemo.reactEditor.panels.getDefault()!.blocks;
     blocks.moveBlock(id, blocks.getRootIds()[0]!, "before");
   }, section.id);
   const toc = block(page, section.childIds[0]!);

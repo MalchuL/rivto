@@ -1,0 +1,429 @@
+/** Document-owned data and collaborative order shared by extensions across Page occurrences. */
+import type { DocumentModel, PluginDataChange } from "@chulane/document-model";
+import type { SideColumnData, SideNode, SideNodeStore } from "@chulane/rivto-page";
+import { assertPortableRecord, isDangerousKey, isPortableRecord } from "@chulane/rivto-utils";
+
+import { SIDE_LAYOUT_PLUGIN_ID } from "./constants";
+import { getSideNodeCache } from "./side-node-cache";
+
+/** One position in the shared list. Filtering on column and anchor yields that group's order. */
+type SidePosition = {
+  readonly columnId: string;
+  readonly blockAnchorId: string;
+  readonly id: string;
+};
+
+/** Membership snapshots omit extension data so content edits stay local to the node. */
+type NodeReference = Pick<SideNode, "id" | "type">;
+
+/** Addressed reads and edits borrowed from the document plugin manager. */
+type PluginData = Pick<
+  DocumentModel["pluginData"],
+  "get" | "set" | "getField" | "setField" | "deleteField" | "splice" | "subscribe"
+>;
+
+/** Document services borrowed by an adapter without owning their teardown. */
+export type SideDocument = {
+  readonly pluginData: PluginData;
+  readonly history: Pick<DocumentModel["history"], "batchUpdates" | "batchUpdatesWithoutHistory">;
+};
+
+/** Adapter for a single document's side nodes, independent of mounted Page instances. */
+export class DocumentSideNodeStore implements SideNodeStore {
+  /** Groups extension-owned edits with node creation, placement and subtree deletion. */
+  readonly history: SideDocument["history"];
+  private readonly pluginData: PluginData;
+  /**
+   * Releases extension content before removing the node and its shared position.
+   *
+   * @param node - Current detached node read inside the removal transaction.
+   * @returns Completes extension cleanup before the store deletes either entry.
+   * @throws Propagates cleanup failures to the caller without rolling back earlier writes.
+   */
+  private readonly onRemove?: (node: SideNode) => void;
+
+  /**
+   * Borrows a document without creating metadata or changing history during rendering.
+   *
+   * @param model - Owner of collaborative node data, order and history.
+   * @param onRemove - Optional extension cleanup run in the same transaction before removal.
+   */
+  constructor(model: SideDocument, onRemove?: (node: SideNode) => void) {
+    this.pluginData = model.pluginData;
+    this.history = model.history;
+    this.onRemove = onRemove;
+  }
+
+  /**
+   * Creates the shared containers once before the document is distributed to peers.
+   *
+   * Repeated calls are safe once the initial write has reached the caller. If two
+   * peers independently create editor_sides, each creates distinct CRDT containers
+   * under the same key. On sync only one set survives, so the other peer can lose
+   * its first cards. When enabling sides on an existing document, let
+   * one writer initialize it and sync that update before others start writing.
+   *
+   * One sequence serves all groups. Concurrent inserts into an empty anchor therefore
+   * share an existing list even if neither peer has previously used that column.
+   *
+   * @returns The namespace exists without a separate entry in user undo history.
+   * @throws If an existing namespace has no valid order, preserving its original contents.
+   */
+  prepare(): void {
+    const { pluginData, history } = this;
+    if (this.readOrder("write") === undefined) {
+      history.batchUpdatesWithoutHistory(() =>
+        pluginData.set(SIDE_LAYOUT_PLUGIN_ID, { nodes: {}, order: [] }),
+      );
+    }
+  }
+
+  /**
+   * Looks up a single collaborative node without serializing other records.
+   *
+   * @param id - Stable node identity shared between clients.
+   * @returns Stable detached snapshot until the node changes, or undefined when deleted or malformed.
+   * During a batch an existing snapshot remains cached until the manager publishes the edit.
+   * @throws If the node ID is an unsafe storage key.
+   */
+  getNode(id: string): SideNode | undefined {
+    const { nodes } = getSideNodeCache(this.pluginData);
+    const previous = nodes.get(id);
+    if (previous) {
+      return previous;
+    }
+    const node = this.readNode(id);
+    if (node) {
+      nodes.set(id, node);
+    }
+    return node;
+  }
+
+  /**
+   * Observes only one node's fields and removal, including remote edits and undo.
+   *
+   * @param id - Persistent node ID.
+   * @param listener - Receives notification after invalidation of the cached snapshot.
+   * @returns Disposer for this listener.
+   */
+  subscribeNode(id: string, listener: () => void): () => void {
+    return getSideNodeCache(this.pluginData).listeners.subscribe(id, listener);
+  }
+
+  /**
+   * Groups the shared sequence by original block anchor for one column.
+   *
+   * @param columnId - Stable identity assigned by the host.
+   * @returns Ordered references, including unknown types.
+   * A malformed order yields no references so reads never shift the original indexes.
+   * Column IDs are compared against stored entries without using them as map keys.
+   */
+  getColumn(columnId: string): SideColumnData {
+    const blocks = new Map<string, NodeReference[]>();
+    const data = this.pluginData;
+    for (const item of this.readOrder("read") ?? []) {
+      if (item.columnId !== columnId) {
+        continue;
+      }
+      const { id, blockAnchorId } = item;
+      const type = data.getField<string>(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id, "type"]);
+      if (typeof type === "string" && type.trim()) {
+        const group = blocks.get(blockAnchorId) ?? [];
+        group.push({ id, type });
+        blocks.set(blockAnchorId, group);
+      }
+    }
+    return { blocks };
+  }
+
+  /**
+   * Publishes changed column membership while ignoring ordinary content edits.
+   *
+   * @param columnId - Stable identity assigned by the host.
+   * @param listener - Invoked only after effective membership or renderer changes.
+   * @returns Disposer releasing this view's namespace subscription.
+   */
+  subscribeColumn(columnId: string, listener: () => void): () => void {
+    // Invalidate node snapshots before a view can synchronously render its changed membership.
+    getSideNodeCache(this.pluginData);
+    let previous = this.getColumn(columnId);
+    return this.pluginData.subscribe(SIDE_LAYOUT_PLUGIN_ID, (change) => {
+      if (!mayChangeColumnMembership(change)) {
+        return;
+      }
+      const next = this.getColumn(columnId);
+      if (!hasSameColumnMembership(previous, next)) {
+        previous = next;
+        listener();
+      }
+    });
+  }
+
+  /**
+   * Inserts one persistent component and its position in a single history operation.
+   *
+   * @param columnId - Host column selected by the command.
+   * @param blockAnchorId - Stable authored block reference retained while unmounted.
+   * @param index - Position in the persisted anchor group, excluding transient components.
+   * @param node - Unique ID, renderer type and portable data record.
+   * @returns The node and membership can be read from this document.
+   * @throws If identity, data, insertion index or stored order is invalid.
+   */
+  insert(columnId: string, blockAnchorId: string, index: number, node: SideNode): void {
+    const { id, type, data } = node;
+    if (
+      [id, columnId, blockAnchorId, type].some((key) => typeof key !== "string" || !key.trim()) ||
+      isDangerousKey(id) ||
+      isDangerousKey(columnId)
+    ) {
+      throw new TypeError("Invalid side node identity");
+    }
+    assertPortableRecord(data, "Side node data");
+    const { pluginData, history } = this;
+    const order = this.readOrder("write");
+    if (
+      order?.some((entry) => entry.id === id) ||
+      pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id]) !== undefined
+    ) {
+      throw new Error("Duplicate side node ID");
+    }
+    const positions = order ?? [];
+    const group = positions.filter(
+      (entry) => entry.columnId === columnId && entry.blockAnchorId === blockAnchorId,
+    );
+    if (!Number.isInteger(index) || index < 0 || index > group.length) {
+      throw new RangeError("Invalid side node index");
+    }
+    const position = index === group.length ? positions.length : positions.indexOf(group[index]!);
+    // Lazy setup covers standalone comments. Shared editors must already have synced prepare().
+    if (!order) {
+      this.prepare();
+    }
+    history.batchUpdates(() => {
+      pluginData.setField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id], { type, data });
+      pluginData.splice(SIDE_LAYOUT_PLUGIN_ID, "order", position, 0, {
+        columnId,
+        blockAnchorId,
+        id,
+      });
+    });
+  }
+
+  /**
+   * Removes both the referenced node and its shared position.
+   *
+   * @param id - Persistent component ID.
+   * @returns Whether the shared order contained a position for this ID. Missing payloads skip cleanup.
+   * @throws For malformed stored order or errors during extension cleanup.
+   */
+  remove(id: string): boolean {
+    const index = (this.readOrder("write") ?? []).findIndex((item) => item.id === id);
+    if (index < 0) {
+      return false;
+    }
+    this.history.batchUpdates(() => this.removeAt(index, id));
+    return true;
+  }
+
+  /**
+   * Removes one column or anchor's content and associated subtrees in one history item.
+   *
+   * @param columnId - Column selected by the host.
+   * @param blockAnchorId - Optional anchor restriction.
+   * @returns Every matching membership and node has been removed.
+   * @throws For malformed stored order or errors during extension cleanup.
+   */
+  clear(columnId: string, blockAnchorId?: string): void {
+    const order = this.readOrder("write") ?? [];
+    this.history.batchUpdates(() => {
+      for (let index = order.length - 1; index >= 0; index--) {
+        const item = order[index]!;
+        if (
+          item.columnId === columnId &&
+          (blockAnchorId === undefined || item.blockAnchorId === blockAnchorId)
+        ) {
+          this.removeAt(index, item.id);
+        }
+      }
+    });
+  }
+
+  /**
+   * Replaces one field in the extension-owned data map of an existing node.
+   *
+   * Check that the node still exists before writing a nested field. A late
+   * update must not recreate a node removed concurrently by another peer.
+   * Strictly equal values leave the stored field and undo history untouched.
+   * Detached object and array reads have fresh identities even for equivalent contents.
+   *
+   * @param id - Node identity, ignored if removed.
+   * @param key - Top-level field or nonempty path inside existing data maps.
+   * @param value - Portable replacement value.
+   * @returns Only that field has changed, preserving other peer edits.
+   * @throws For invalid keys, values or non-object data.
+   */
+  setData(id: string, key: string | readonly string[], value: unknown): void {
+    const path = typeof key === "string" ? [key] : key;
+    if (!path.length) {
+      throw new TypeError("Side node data field is required");
+    }
+    const { pluginData, history } = this;
+    const field = ["nodes", id, "data", ...path];
+    if (
+      pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id, "type"]) === undefined ||
+      (value !== undefined && pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, field) === value)
+    ) {
+      return;
+    }
+    history.batchUpdates(() => pluginData.setField(SIDE_LAYOUT_PLUGIN_ID, field, value));
+  }
+
+  /**
+   * Deletes one field without replacing the containing map or its other entries.
+   *
+   * @param id - Stable node ID.
+   * @param path - Nonempty path to one extension-owned field under the data map.
+   * @returns Deletes the field if it still exists.
+   * @throws For invalid keys or an empty path.
+   */
+  deleteData(id: string, path: readonly string[]): void {
+    if (!path.length) {
+      throw new TypeError("Side node data field is required");
+    }
+    this.history.batchUpdates(() =>
+      this.pluginData.deleteField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id, "data", ...path]),
+    );
+  }
+
+  /**
+   * Reads the current record directly, including writes inside an active history batch.
+   *
+   * @param id - Stable node key, kept outside the persisted payload.
+   * @returns A detached node with a renderer type and portable data, or undefined for missing or malformed records.
+   * @throws If the ID is an unsafe plugin map key.
+   */
+  private readNode(id: string): SideNode | undefined {
+    const node = this.pluginData.getField<Omit<SideNode, "id">>(SIDE_LAYOUT_PLUGIN_ID, [
+      "nodes",
+      id,
+    ]);
+    if (typeof node?.type !== "string" || !node.type.trim() || !isPortableRecord(node.data)) {
+      return undefined;
+    }
+    const { type, data } = node;
+    return { id, type, data };
+  }
+
+  /**
+   * Reads the position list without touching payloads or page topology.
+   *
+   * @param access - Reads hide broken membership. Writes reject it before any mutation or cleanup.
+   * @returns Ordered memberships, or undefined before preparation and for malformed reads.
+   * @throws When a write targets a namespace with a missing or malformed order field.
+   */
+  private readOrder(access: "read" | "write"): SidePosition[] | undefined {
+    const order = this.pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, "order");
+    if (isSideOrder(order)) {
+      return order;
+    }
+    if (
+      access === "write" &&
+      (order !== undefined || this.pluginData.get(SIDE_LAYOUT_PLUGIN_ID) !== undefined)
+    ) {
+      throw new TypeError("Invalid side node order");
+    }
+    return undefined;
+  }
+
+  /**
+   * Releases extension-owned content and the two stored entries for a single node.
+   *
+   * @param index - Current shared list index, visited in descending order when clearing.
+   * @param id - Node ID at that index.
+   * @returns Removes content and placement inside the caller's batch.
+   * @throws For malformed stored order or errors during extension cleanup.
+   */
+  private removeAt(index: number, id: string): void {
+    const node = this.readNode(id);
+    if (node) {
+      this.onRemove?.(node);
+    }
+    this.pluginData.splice(SIDE_LAYOUT_PLUGIN_ID, "order", index, 1);
+    this.pluginData.deleteField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id]);
+  }
+}
+
+/**
+ * Checks the persisted order without filtering or shifting the indexes used for shared edits.
+ *
+ * @param value - Detached order field from a restored or remotely edited namespace.
+ * @returns True when each node has a single unambiguous placement and safe map keys.
+ */
+function isSideOrder(value: unknown): value is SidePosition[] {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  const ids = new Set<string>();
+  for (const entry of value) {
+    if (!isPortableRecord(entry)) {
+      return false;
+    }
+    const { id, columnId, blockAnchorId } = entry;
+    if (
+      typeof id !== "string" ||
+      !id.trim() ||
+      isDangerousKey(id) ||
+      ids.has(id) ||
+      typeof columnId !== "string" ||
+      !columnId.trim() ||
+      isDangerousKey(columnId) ||
+      typeof blockAnchorId !== "string" ||
+      !blockAnchorId.trim()
+    ) {
+      return false;
+    }
+    ids.add(id);
+  }
+  return true;
+}
+
+/**
+ * Checks the ordered IDs and renderer names that control mounted group membership.
+ *
+ * @param previous - Last published snapshot of the column.
+ * @param next - Fresh membership after a shared order or type edit.
+ * @returns True when all anchor lists have the same ordered references.
+ */
+function hasSameColumnMembership(previous: SideColumnData, next: SideColumnData): boolean {
+  if (previous.blocks.size !== next.blocks.size) {
+    return false;
+  }
+  for (const [anchor, items] of previous.blocks) {
+    const current = next.blocks.get(anchor);
+    if (
+      !current ||
+      items.length !== current.length ||
+      items.some(
+        ({ id, type }, index) => id !== current[index]!.id || type !== current[index]!.type,
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Checks a namespace update before reading the column's membership.
+ *
+ * @param change - Relative field paths delivered together at the end of one transaction.
+ * @returns Whether this change can affect order, visibility or renderer.
+ */
+function mayChangeColumnMembership(change: PluginDataChange): boolean {
+  return change.paths.some(([field, , property]) => {
+    if (field === "nodes") {
+      return property === undefined || property === "type";
+    }
+    return field === undefined || field === "order";
+  });
+}

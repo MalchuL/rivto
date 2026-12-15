@@ -1,3 +1,5 @@
+@import "./extensions/side-notes/view/side-note.css";
+
 /* Flat surfaces keep the editor simple; small controls provide the interaction detail. */
 /* waive 24b: Existing control and slot spacing preserves compact layout and interaction geometry. */
 :root {
@@ -167,6 +169,20 @@ body {
   background: var(--rivto-background);
 }
 
+/* Side columns sit outside the paper without changing its horizontal space. */
+.journal-stack:has(.rivto-side-layout) {
+  overflow: visible;
+}
+
+/* Keep the discussion below the paper on narrow screens and inside split panes. */
+@media (max-width: 1000px) {
+  .journal-stack .demo-discussion {
+    display: contents;
+    --rivto-side-block-position: static;
+    --rivto-side-connector-display: none;
+  }
+}
+
 .journal-document + .journal-document {
   border-top: 1px solid var(--rivto-border);
 }
@@ -206,7 +222,8 @@ body {
 }
 
 /* Full document pages keep writing space; embedded subtrees fit their content. */
-.journal-document > .page-surface {
+.journal-document > .page-surface,
+.journal-document > .rivto-side-layout > .rivto-side-layout-content > .page-surface {
   min-height: 160px;
 }
 
@@ -273,6 +290,12 @@ body {
   border: 1px solid var(--rivto-border);
   border-radius: 10px;
   background: var(--rivto-card);
+}
+
+.multi-editor-pane .demo-discussion {
+  display: contents;
+  --rivto-side-block-position: static;
+  --rivto-side-connector-display: none;
 }
 
 .multi-editor-external-drop {

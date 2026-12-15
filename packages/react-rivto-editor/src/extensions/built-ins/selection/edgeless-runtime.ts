@@ -247,7 +247,12 @@ export function findEdgelessRuntime(
   return runtime;
 }
 
-/** @returns Reactive full canvas selection for ordered element consumers. */
+/**
+ * Subscribes to the current panel's ordered canvas selection.
+ *
+ * @returns The panel-local canvas selection snapshot, updated when its selection changes.
+ * @throws If called outside an editor panel or without the edgeless selection extension.
+ */
 export function useEdgelessSelection(): EdgelessSelectionSnapshot {
   const { reactPanel } = useReactPanelContext();
   const runtime = getEdgelessRuntime(reactPanel);

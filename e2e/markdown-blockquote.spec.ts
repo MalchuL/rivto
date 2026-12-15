@@ -1,16 +1,15 @@
 import { expect, test } from "@playwright/test";
-import type { DocumentEditorAPI } from "@chulane/rivto";
 import { blockIdSelector } from "./dom-markers";
 import { showCanvasCard } from "./fixtures/canvas-card";
+import { insertDemoPageBlock } from "./fixtures/demo-page";
 
 test("renders a visible rule for Markdown quotes in page and canvas", async ({ page }) => {
   await page.goto("/");
   const content = "> Last time we saw a kingfisher";
-  const id = await page.evaluate((content) => {
-    const { editor } = (window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } })
-      .__rivtoDemo;
-    return editor.blocks.insertBlock({ type: "paragraph", content }).id;
-  }, content);
+  const { id } = await insertDemoPageBlock(page, {
+    type: "paragraph",
+    content,
+  });
   const today = page.locator('[data-journal-document="today"]');
   for (const mode of ["block", "edgeless"]) {
     if (mode === "edgeless") {

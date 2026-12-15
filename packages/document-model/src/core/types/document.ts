@@ -584,23 +584,123 @@ export interface DocumentElementManagerApi {
   loadRootIds(ids: readonly string[]): void;
 }
 
+/** Field paths changed inside one namespace during a single collaborative transaction. */
+export interface PluginDataChange {
+  /** Exact namespace whose data changed. */
+  readonly pluginId: string;
+  /**
+   * Relative field paths with string map keys and numeric array indexes.
+   * An empty path denotes replacement or deletion of the namespace. A splice
+   * addresses the list itself, so subscribers must reread the affected range.
+   */
+  readonly paths: readonly (readonly (string | number)[])[];
+}
+
 /** Public namespaced plugin-data store. */
 export interface DocumentPluginDataManagerApi {
-  /** @param pluginId - Plugin namespace. @returns Detached namespace data when present. */
+  /**
+   * Observes the namespace IDs touched by each plugin transaction.
+   *
+   * @param listener - Receives affected IDs once each, including deleted namespaces.
+   * @returns Disposer for this listener. Other document changes do not invoke it.
+   */
+  subscribeChanges(listener: (pluginIds: readonly string[]) => void): () => void;
+  /**
+   * Subscribes to one namespace even while it has no stored value.
+   *
+   * @param pluginId - Stable plugin namespace identifier.
+   * @param listener - Receives the changed namespace and relative paths once per transaction.
+   * @returns Disposer releasing this listener without affecting other namespaces.
+   * @throws If the plugin ID is invalid.
+   */
+  subscribe(pluginId: string, listener: (change: PluginDataChange) => void): () => void;
+  /**
+   * Reads a detached plugin namespace.
+   *
+   * @param pluginId - Stable plugin namespace identifier.
+   * @returns Detached namespace data, or undefined when absent.
+   * @throws If the plugin ID is invalid.
+   */
   get<Value = unknown>(pluginId: string): Value | undefined;
-  /** @param pluginId - Plugin namespace. @param value - Portable namespace value. @returns No value. */
+  /**
+   * Replaces one plugin namespace without touching unrelated plugins.
+   *
+   * @param pluginId - Stable plugin namespace identifier.
+   * @param value - Serializable namespace value.
+   * @returns Stores the new namespace and its nested shared containers.
+   * @throws If the plugin ID or value is invalid.
+   */
   set(pluginId: string, value: unknown): void;
-  /** @param pluginId - Plugin namespace. @param key - Field name. @returns Detached field value when present. */
-  getField<Value = unknown>(pluginId: string, key: string): Value | undefined;
-  /** @param pluginId - Plugin namespace. @param key - Field name. @param value - Portable field value. @returns No value. */
-  setField(pluginId: string, key: string, value: unknown): void;
-  /** @param pluginId - Plugin namespace. @param key - Field name. @returns Whether the field existed. */
-  deleteField(pluginId: string, key: string): boolean;
-  /** @param pluginId - Plugin namespace. @returns Whether the namespace existed. */
+  /**
+   * Reads one detached field from an object-valued namespace.
+   *
+   * @param pluginId - Stable plugin namespace identifier.
+   * @param key - Field name inside the namespace or a nested map path.
+   * @returns Detached field value, or undefined when absent.
+   * @throws If the plugin ID or path is invalid.
+   */
+  getField<Value = unknown>(pluginId: string, key: string | readonly string[]): Value | undefined;
+  /**
+   * Sets one portable field while preserving independently collaborative siblings.
+   *
+   * A direct field creates an absent namespace. Nested writes require existing
+   * parent maps so a late edit cannot recreate a deleted ancestor.
+   *
+   * @param pluginId - Stable plugin namespace identifier.
+   * @param key - Field name inside the namespace or a path through existing nested maps.
+   * @param value - Portable field value.
+   * @returns The shared parent now contains the supplied portable field.
+   * @throws If the path, its parent, or the value is invalid.
+   */
+  setField(pluginId: string, key: string | readonly string[], value: unknown): void;
+  /**
+   * Deletes one field without replacing sibling values.
+   *
+   * @param pluginId - Stable plugin namespace identifier.
+   * @param key - Field name inside the namespace or a nested map path.
+   * @returns Whether the field existed.
+   * @throws If the plugin ID or path is invalid.
+   */
+  deleteField(pluginId: string, key: string | readonly string[]): boolean;
+  /**
+   * Edits a shared list in place, retaining concurrent insertions from peers.
+   *
+   * @param pluginId - Stable plugin namespace identifier.
+   * @param key - Field name or path through existing nested maps.
+   * @param index - Integer position between zero and list length inclusive.
+   * @param deleteCount - Number of existing entries to remove from this position.
+   * @param items - Portable entries to insert in the same transaction.
+   * @returns The validated changes have been applied to the existing shared array.
+   * @throws If the path, range, or any supplied entry is invalid.
+   */
+  splice(
+    pluginId: string,
+    key: string | readonly string[],
+    index: number,
+    deleteCount: number,
+    ...items: unknown[]
+  ): void;
+  /**
+   * Removes one namespace.
+   *
+   * @param pluginId - Stable plugin namespace identifier.
+   * @returns Whether a namespace existed.
+   * @throws If the plugin ID is invalid.
+   */
   delete(pluginId: string): boolean;
-  /** @returns Detached data for every plugin namespace. */
+  /**
+   * Reads portable values for all stored namespaces.
+   *
+   * @returns Detached data for every persisted plugin namespace.
+   */
   getAll(): Record<string, unknown>;
-  /** @param values - Complete plugin-data value replacing stored namespaces. @returns No value. */
+  /**
+   * Replaces every plugin namespace from a document snapshot.
+   *
+   * @param values - Portable namespace data keyed by plugin ID.
+   * @returns Reconciles existing maps and attaches missing nested maps and lists.
+   * @throws If the snapshot is not a portable record.
+   */
   load(values: Record<string, unknown>): void;
 }
 

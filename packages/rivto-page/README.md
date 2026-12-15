@@ -131,6 +131,164 @@ container also works. Supply CSS lengths with units or CSS expressions. CSS cust
 properties are presentation details, not persisted block data. The provider does not
 bridge variables into detached portals.
 
+## Side columns on Page
+
+Give each mounted Page its own [`SideLayoutController`](src/editor-sides/side-layout-controller.ts). The host creates it,
+borrows its columns in extensions, and calls `layout.destroy()` on permanent
+disposal. The view subscribes to the controller and measures the surface
+exposed by the editor ref. Components own their content and can render
+arbitrary React nodes, including plain text.
+
+A layout works with temporary React nodes alone. To persist nodes, inject a
+[SideNodeStore](src/editor-sides/nodes/side-node-store.ts) and give the column a
+stable `id`. The host owns the store and defines its data, transactions and
+history. Here a temporary hint and a stored task share the same column.
+
+```tsx
+import { useState } from "react";
+import {
+  BlockEditor,
+  EditorSides,
+  SideLayoutController,
+  useSideNode,
+  type BlockEditorController,
+  SideColumn,
+  sideColumnStyle,
+  type SideNodeStore,
+} from "@chulane/rivto-page";
+
+function Task({ id }: { id: string }) {
+  const { node, operations } = useSideNode<{ done: boolean }>(id);
+  if (!node) {
+    return null;
+  }
+  return (
+    <button onClick={() => operations.setData("done", !node.data.done)}>
+      {node.data.done ? "Reopen" : "Complete"}
+    </button>
+  );
+}
+
+function createLayout(store: SideNodeStore) {
+  const layout = new SideLayoutController({ store });
+  const column = layout.addColumn({
+    id: "tasks",
+    render: () => (
+      <SideColumn style={sideColumnStyle("right", 280, 16)} alignment="top" gap={8} spacing="reserve" />
+    ),
+  });
+  const unregister = layout.register({ type: "task", render: Task });
+  return { layout, column, unregister };
+}
+
+// Invoke on a user action so mounting a view never creates duplicate tasks.
+function addTask(column: SideColumn, blockAnchorId: string) {
+  const hintId = column.append(blockAnchorId, <span>Check this paragraph</span>);
+  const taskId = column.append(blockAnchorId, { type: "task", data: { done: false } });
+  return { hintId, taskId };
+}
+
+function Page({ layout, editor }: { layout: SideLayoutController; editor: BlockEditorController }) {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  return (
+    <EditorSides root={root} controller={layout}>
+      <BlockEditor editor={editor} ref={setRoot} />
+    </EditorSides>
+  );
+}
+```
+
+Use `append`, `prepend` or `insert(blockAnchorId, index, content)` to control a
+block's list order. Indices include temporary nodes and stored entries whose
+renderer is currently absent. When the host changes the list, each temporary
+node stays before its next surviving stored sibling or at the end of the list.
+The layout generates item IDs and unnamed column IDs with `crypto.randomUUID()`.
+A host can supply `generateId` to the controller. IDs must be unique and nonblank.
+
+The controller also accepts column IDs. Use `layout.append("tasks", blockAnchorId, content)`,
+`layout.prepend("tasks", blockAnchorId, content)` or `layout.insert("tasks", blockAnchorId, index, content)`.
+These target an existing column and throw if it is missing. Use `layout.remove(itemId)` across mounted
+columns or `layout.clear("tasks", blockAnchorId)` for a group. Omitting the anchor clears the column.
+
+Use `column.remove(itemId)` for one item, `column.clear(blockAnchorId)` for one
+block and `column.clear()` for all items. These operations remove stored entries
+through the host, including entries without a registered renderer.
+Calling the registration disposer, `layout.removeColumn(column)` or
+`layout.destroy()` leaves stored content intact. A virtualized anchor hides its
+items until its own row returns. `layout.getColumn(id)` finds a mounted column
+without creating it. Each Page accepts one registration per type across all its columns. Adding a
+renderer later reveals previously unknown entries in their saved order.
+
+The registered component receives its node ID. [`useSideNode<Data>(id)`](src/editor-sides/nodes/use-side-node.tsx) reads
+that one snapshot and returns `operations.setData(key, value)` and
+`operations.remove()` bound to the ID. The generic describes the expected
+data shape. The host should validate untrusted data and return a stable
+`getNode(id)` snapshot until the record changes. Payload edits notify that
+node's subscribers. The column subscription covers membership, renderer
+types and item order within each anchor group.
+
+Column registration accepts an optional stable ID and React renderer. An
+unnamed column holds temporary content. With no renderer the default column
+sits against the right edge. A headless host can use `addColumn({ id })` to
+edit the ordered list without mounting a component or supplying dimensions.
+
+- `sideColumnStyle(position, width, offset)` returns styles for a physical
+  edge or the center line. A positive pixel offset moves an outer column away
+  from the Page and a center column to the right. The default is zero.
+- Width accepts a positive CSS pixel count (default 280) or percentage of
+  the Page. For a full-width insertion use `style={sideColumnStyle("center", "100%")}`
+  and `alignment="after"` on the component.
+- `alignment` aligns the entire list to the row's `top`, `center` (default)
+  or `bottom`. Use `before` or `after` for the edges of the visible subtree.
+- `gap` defaults to 8 CSS pixels. `overlap` moves later groups `down` by
+  default. Use `uniform` to redistribute them or `allow` to allow overlap
+  between groups. Columns are independent, even when they share an edge.
+- `spacing` defaults to `reserve`, which makes room outside the full visible
+  subtree. Use `flow` to keep surrounding document content in place.
+
+### Custom column markup
+
+Set `render` in `addColumn` to replace the default [`SideColumn` wrapper](src/editor-sides/view/side-column.tsx).
+The renderer receives the column ID. It can read the current options and
+items with `useSideColumn(id)` and edit its own lists through `operations`.
+
+```tsx
+import { SideColumn, SideColumnContent, sideColumnStyle, useSideColumn, type SideColumnProps } from "@chulane/rivto-page";
+
+function ReviewColumn({ id }: SideColumnProps) {
+  const { column } = useSideColumn(id);
+  return (
+    <SideColumn className="review-column" style={sideColumnStyle("right", 220)}>
+      <header>{column.items.length} items</header>
+      <section>
+        <SideColumnContent />
+      </section>
+    </SideColumn>
+  );
+}
+
+layout.addColumn({ id: "review", render: ReviewColumn });
+```
+
+With no children, `SideColumn` renders `SideColumnContent` by default.
+Include it once when supplying custom children. The layout measures the
+registered frames through refs and ignores headers and other decorations.
+Keep the column as the absolute positioning boundary for its frames.
+Positioned or transformed inner wrappers can change that boundary. The
+column itself is positioned against the Page layout container. A responsive
+host can apply `display: contents` to the column and `position: static` to
+its frames to stack cards below the page. Outer columns are constrained to
+the available viewport width. The measured edge determines the connectors.
+
+For custom geometry, `useSideLayout()` inside a renderer returns `null` until
+the Page mounts, then `{ editorRect, containerRect }` measured together in
+viewport CSS pixels. Subtract the container origin when converting an editor
+coordinate to a local inset. The hook updates on scroll, resize and layout
+measurements, including when a column has no items.
+
+The React Page surface can supply a host-owned store and manage one layout per
+mounted Page. [Document integration and editable notes](../react-rivto-editor/docs/side-blocks.md)
+
 ## Tailwind CSS and shadcn/ui
 
 Structural classes use Tailwind CSS v4 through `@apply`, preserving the public names

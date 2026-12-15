@@ -19,3 +19,4 @@
 
 @import "./virtualization/virtualization.css";
 @import "./drag-and-drop/block-drag.css" layer(components);
+@import "../editor-sides/editor-sides.css" layer(components);

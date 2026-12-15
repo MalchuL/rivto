@@ -251,10 +251,10 @@ test("skips offscreen content paint while keeping block shells and TODO fields m
     description: "auto",
     offscreenContentSkipped: true,
   });
-  const handle = page
-    .locator('[data-block-id="perf-root-0"]')
-    .getByRole("button", { name: /^Open block:/ });
-  await handle.scrollIntoViewIfNeeded();
+  const row = page.locator(`[data-block-id="perf-root-0"] > .${PAGE_BLOCK_ROW_CLASS}`);
+  await row.hover();
+  const handle = row.getByRole("button", { name: /^Open block:/ });
+  await handle.hover();
   const box = await handle.boundingBox();
   if (!box) {
     throw new Error("Expected drag handle outside the skipped content");

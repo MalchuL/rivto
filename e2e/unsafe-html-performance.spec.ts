@@ -1,6 +1,7 @@
 import { expect, test, type Frame, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
+import type { DemoPageWindow } from "./fixtures/demo-page";
 
 interface PerformanceWindow extends Window {
   __rivtoDemo: { editor: DocumentEditorAPI };
@@ -33,7 +34,10 @@ async function prepareMeasurement(page: Page): Promise<{ frame: Frame; targetId:
   const targetId = await page.evaluate(() => {
     const hostWindow = window as unknown as PerformanceWindow;
     const manager = hostWindow.__rivtoDemo.editor.blocks;
-    const target = manager.getBlocks().find((block) => block.content === "Panel example target");
+    const panel = (window as unknown as DemoPageWindow).__rivtoDemo.reactEditor.panels.getDefault();
+    const target = panel?.blocks
+      .getBlocks()
+      .find((block) => block.content === "Panel example target");
     if (!target) {
       throw new Error("Missing target block");
     }

@@ -188,6 +188,9 @@ importers:
       '@chulane/rivto':
         specifier: workspace:*
         version: link:../packages/rivto-editor-core
+      '@chulane/rivto-page':
+        specifier: workspace:*
+        version: link:../packages/rivto-page
       '@chulane/rivto-react':
         specifier: workspace:*
         version: link:../packages/react-rivto-editor

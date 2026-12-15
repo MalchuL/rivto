@@ -97,13 +97,6 @@
   outline: 2px solid var(--rivto-accent);
   outline-offset: 1px;
 }
-.block-context-menu {
-  min-width: 248px;
-  z-index: 1000;
-}
-.block-context-menu-item {
-  min-height: 32px;
-}
 .block-color-swatches {
   display: flex;
   gap: 5px;
@@ -132,10 +125,12 @@
     0 0 0 3px var(--rivto-accent);
 }
 
-/* Native pointer ownership is resolved by Page within each layout's bounds.
+/* Native pointer ownership is resolved by each block surface within its layout bounds.
  * No viewport-wide pseudo-element participates in hit testing or scroll geometry.
  * Content remains above block-local decoration without changing handle geometry. */
-:is(.page-surface, .edgeless-card) .rivto-block-row > .rivto-block-content {
+:is(.page-surface, [data-rivto-surface="block"], .edgeless-card)
+  .rivto-block-row
+  > .rivto-block-content {
   position: relative;
   z-index: 1;
 }

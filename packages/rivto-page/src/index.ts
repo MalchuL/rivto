@@ -201,3 +201,30 @@ export {
   BlockEditorEnd,
   type BlockEditorEndProps,
 } from "./presentation/components/block-editor/block-editor-end";
+
+export {
+  EditorSides,
+  EditorSideConnectorModeContext,
+  useSideLayout,
+  type EditorSidesProps,
+} from "./editor-sides/editor-sides";
+export {
+  SideColumn,
+  SideColumnContent,
+  useSideColumn,
+  type SideColumnViewProps,
+} from "./editor-sides/view/side-column";
+export { sideColumnStyle } from "./editor-sides/view/side-column-style";
+export type { SideLayoutBounds } from "./editor-sides/layout/types";
+export {
+  SideLayoutController,
+  type SideLayoutControllerOptions,
+} from "./editor-sides/side-layout-controller";
+export type {
+  EditorSideConnectorMode,
+  SideColumnProps,
+  SideColumnOptions,
+  SideNodeRegistration,
+} from "./editor-sides/types";
+export type { SideColumnData, SideNode, SideNodeStore } from "./editor-sides/nodes/side-node-store";
+export { useSideNode, type UseSideNodeResult } from "./editor-sides/nodes/use-side-node";

@@ -1,6 +1,6 @@
 /** Browser regression coverage for image loading feedback after file drops. */
 import { expect, test } from "@playwright/test";
-import type { DocumentEditorAPI } from "@chulane/rivto";
+import { insertDemoPageBlock } from "./fixtures/demo-page";
 
 for (const repeat of [0, 200]) {
   for (const mode of ["block", "edgeless"] as const) {
@@ -75,19 +75,15 @@ test("slow image resolution shows loading and retains failure feedback", async (
     await route.fulfill({ status: 404 });
   });
   await page.goto("/");
-  await page.evaluate(() => {
-    const editor = (window as unknown as { __rivtoDemo: { editor: DocumentEditorAPI } }).__rivtoDemo
-      .editor;
-    editor.blocks.insertBlock({
-      id: "slow-image",
-      type: "image",
-      props: {
-        uri: "/tmp/missing.png",
-        alt: "missing",
-        name: "missing.png",
-        mimeType: "image/png",
-      },
-    });
+  await insertDemoPageBlock(page, {
+    id: "slow-image",
+    type: "image",
+    props: {
+      uri: "/tmp/missing.png",
+      alt: "missing",
+      name: "missing.png",
+      mimeType: "image/png",
+    },
   });
   const image = page.locator('[data-block-id="slow-image"]');
   await expect(image.getByRole("status")).toHaveText("Loading image…");
