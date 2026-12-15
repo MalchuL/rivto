@@ -1,5 +1,5 @@
 /** Stores each comment thread and its independently collaborative message fields. */
-import type { SideColumn } from "@chulane/rivto-page";
+import type { SideLayoutController } from "@chulane/rivto-page";
 import { COMMENT_SIDE_TYPE } from "./constants.ts";
 
 /**
@@ -8,16 +8,16 @@ import { COMMENT_SIDE_TYPE } from "./constants.ts";
  * The host chooses the column and reserves vertical space for the thread.
  * Materializing the map with the thread lets concurrent first replies merge.
  *
- * @param column - Discussion column in the invoking Page.
+ * @param layout - Layout of the invoking Page with its shared right column.
  * @param blockAnchorId - ID of the existing block receiving the thread.
  * @returns The unique identity of the newly persisted thread.
  * @throws If the column is detached or the document rejects the insert.
  */
 export function createCommentThread(
-  column: Pick<SideColumn, "append">,
+  layout: Pick<SideLayoutController, "append">,
   blockAnchorId: string,
 ): string {
-  return column.append(blockAnchorId, {
+  return layout.append("right", blockAnchorId, {
     type: COMMENT_SIDE_TYPE,
     data: { resolved: false, messages: {} },
   });

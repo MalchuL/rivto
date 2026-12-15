@@ -8,14 +8,10 @@ export interface SideNode<Data = unknown> {
   readonly type: string;
   /** Extension-owned data. The renderer is responsible for interpreting its shape. */
   readonly data: Data;
-  /** Optional manual width in CSS pixels, separate from the node's application data. */
-  readonly width?: number;
 }
 
-/** Membership and shared width read without subscribing to any individual payload. */
+/** Membership read without subscribing to any individual payload. */
 export interface SideColumnData {
-  /** Manually resized width in CSS pixels, when this column has a saved preference. */
-  readonly width?: number;
   /** Ordered references per anchor, including nodes whose renderers are currently missing. */
   readonly blocks: ReadonlyMap<string, readonly Pick<SideNode, "id" | "type">[]>;
 }
@@ -23,14 +19,14 @@ export interface SideColumnData {
 /** Operations borrowed by a Page and its mounted side nodes from the owning host. */
 export interface SideNodeStore {
   /**
-   * Reads membership and shared width for a single column.
+   * Reads membership for a single column.
    *
    * @param columnId - Stable column identity chosen by the host.
    * @returns Current column data with empty blocks for a previously unused column.
    */
   getColumn(columnId: string): SideColumnData;
   /**
-   * Observes changes to membership, order, renderer types and column width.
+   * Observes changes to membership, order and renderer types.
    *
    * @param columnId - Stable column identity in this store.
    * @param listener - Called after a new column snapshot is available, excluding payload edits.
@@ -45,7 +41,7 @@ export interface SideNodeStore {
    */
   getNode(id: string): SideNode | undefined;
   /**
-   * Observes one node's content, individual width and removal.
+   * Observes one node's content and removal.
    *
    * @param id - Stable node identity.
    * @param listener - Called after a new snapshot for this node is available.
@@ -88,20 +84,4 @@ export interface SideNodeStore {
    * @throws If the host rejects the field or value.
    */
   setData(id: string, key: string, value: unknown): void;
-  /**
-   * Commits a single item's resize independently of its application data.
-   *
-   * @param id - Stable node identity.
-   * @param width - Preferred width in CSS pixels.
-   * @returns Updates the saved preference while the node exists.
-   */
-  setNodeWidth(id: string, width: number): void;
-  /**
-   * Commits a shared column width without overwriting individual preferences.
-   *
-   * @param columnId - Column identity shared by views of the same store.
-   * @param width - Preferred width in CSS pixels.
-   * @returns Updates the saved column preference.
-   */
-  setColumnWidth(columnId: string, width: number): void;
 }

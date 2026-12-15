@@ -28,7 +28,7 @@ export function demoSideBlockExtensions({
 }: DemoSideBlockOptions): ReactEditorExtension[] {
   return [
     sideBlocksExtension(),
-    ...(inspection ? [demoColumnsExtension(inspection)] : []),
+    demoColumnsExtension(inspection),
     demoSideNotesExtension(),
     commentsExtension({
       author: { id: "demo-user", name: "Demo User" },

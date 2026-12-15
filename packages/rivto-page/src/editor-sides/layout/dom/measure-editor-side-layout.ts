@@ -3,10 +3,20 @@ import type { EditorSideConnectorMode } from "../../types";
 import type { SideColumnSnapshot } from "../../side-layout-controller";
 import { getEditorSideConnectorPath } from "../geometry/editor-side-connector";
 import { getEditorSideTops } from "../geometry/editor-side-tops";
-import type { EditorSideAnchor, EditorSideMeasurement, EditorSidePosition } from "../types";
+import type {
+  SideLayoutBounds,
+  SideLayoutElements,
+  EditorSideAnchor,
+  EditorSideMeasurement,
+  EditorSidePosition,
+} from "../types";
 
 /** Result of measuring one mounted side-content layer. */
 type MeasuredEditorSideLayout = {
+  /** Bounds read before reservations mutate the DOM. */
+  readonly bounds: SideLayoutBounds;
+  /** Available local CSS width per column. Centered columns have no viewport limit. */
+  readonly limits: Map<HTMLElement, number | undefined>;
   /** Mounted anchor and component measurements. */
   readonly measured: readonly EditorSideMeasurement[];
   /** Positioned component offsets. */
@@ -17,6 +27,7 @@ type MeasuredEditorSideLayout = {
 type EditorSideLayoutContext = {
   readonly surface: HTMLElement;
   readonly container: HTMLElement;
+  readonly elements: SideLayoutElements;
   readonly anchors: Map<string, HTMLElement>;
 };
 
@@ -29,6 +40,7 @@ type EditorSideLayoutContext = {
  * @param columns - Column snapshots with group members retained in explicit list order.
  * @param context - Current occurrence and the layout state owned until disposal.
  * @param context.surface - Occurrence-scoped access to mounted anchors.
+ * @param context.elements - Mounted columns and item frames independent of host wrapper structure.
  * @param context.container - Positioning boundary holding the side components.
  * @param context.anchors - Cached mounted anchor shells for this page occurrence.
  * @param connectorMode - Connector selection shared by outer columns, defaulting to the first card.
@@ -39,29 +51,30 @@ export function measureEditorSideLayout(
   context: EditorSideLayoutContext,
   connectorMode: EditorSideConnectorMode = "first",
 ): MeasuredEditorSideLayout {
-  const anchors = measureAnchors(columns, context);
-  // Only inspect direct children of the layer, never nested panels or arbitrary host content.
-  const layer = context.container.lastElementChild;
-  const items = new Map<string, HTMLElement>();
-  for (const item of layer?.children ?? []) {
-    if (
-      item instanceof context.container.ownerDocument.defaultView!.HTMLElement &&
-      item.dataset.sideLayoutItemId
-    ) {
-      items.set(item.dataset.sideLayoutItemId, item);
-    }
-  }
+  const bounds = {
+    editorRect: context.surface.getBoundingClientRect(),
+    containerRect: context.container.getBoundingClientRect(),
+  };
+  const limits = new Map<HTMLElement, number | undefined>();
+  const anchors = measureAnchors(columns, context, bounds.containerRect.top);
   const measured: EditorSideMeasurement[] = [];
   const positions: Record<string, EditorSidePosition> = Object.create(null);
   for (const column of columns) {
-    const { options } = column;
+    const mounted = context.elements.columns.get(column.options.id);
+    if (!mounted) {
+      continue;
+    }
+    const { options, element } = mounted;
+    const box = element.getBoundingClientRect();
+    const placement = columnPlacement(element, box, bounds.containerRect);
+    limits.set(element, columnWidthLimit(element, box, placement));
     const group: EditorSideMeasurement[] = [];
     for (const { id, blockAnchorId } of column.items) {
       const anchor = anchors.get(blockAnchorId);
-      const item = items.get(id);
+      const item = context.elements.frames.get(id);
       if (anchor && item) {
         const itemBounds = item.getBoundingClientRect();
-        const connectorCards = getConnectorCards(item, options.position, connectorMode);
+        const connectorCards = getConnectorCards(item, placement, connectorMode);
         group.push({
           ...anchor,
           id,
@@ -77,10 +90,66 @@ export function measureEditorSideLayout(
     const tops = getEditorSideTops(group, options);
     for (const item of group) {
       measured.push(item);
-      positions[item.id] = getEditorSidePosition(item, tops.get(item.id)!, connectorMode);
+      const top = tops.get(item.id)!;
+      positions[item.id] = getEditorSidePosition(item, top, connectorMode, placement);
     }
   }
-  return { measured, positions };
+  return { measured, positions, bounds, limits };
+}
+
+/**
+ * Resolves the connector edge from the rendered column, including custom CSS.
+ *
+ * A responsive host can flatten a column with display: contents. In that case
+ * preserve the helper's physical edge for addressing its stacked cards.
+ *
+ * @param element - Mounted column wrapper.
+ * @param box - Current column bounds, read once per measurement pass.
+ * @param boundary - Page positioning boundary in viewport coordinates.
+ * @returns The outer edge, or center for columns overlapping the Page.
+ */
+function columnPlacement(
+  element: HTMLElement,
+  box: DOMRectReadOnly,
+  boundary: DOMRectReadOnly,
+): EditorSidePosition["placement"] {
+  if ((!box.width && !box.height) || !boundary.width) {
+    if (element.style.right === "100%") {
+      return "left";
+    }
+    return element.style.left === "100%" ? "right" : "center";
+  }
+  if (box.right <= boundary.left + 0.5) {
+    return "left";
+  }
+  return box.left >= boundary.right - 0.5 ? "right" : "center";
+}
+
+/**
+ * Limits the column itself so a wide wrapper cannot extend the document scroll area.
+ *
+ * The width limit follows the physical viewport edge beyond the anchored side,
+ * accounting for scaling between viewport coordinates and local CSS pixels.
+ *
+ * @param element - Positioned column in its owner document.
+ * @param box - Column border box in viewport coordinates.
+ * @param placement - Physical edge derived from the current layout.
+ * @returns Available CSS pixels, or undefined for center and flattened columns.
+ */
+function columnWidthLimit(
+  element: HTMLElement,
+  box: DOMRectReadOnly,
+  placement: EditorSidePosition["placement"],
+): number | undefined {
+  if (placement === "center" || (!box.width && !box.height)) {
+    return undefined;
+  }
+  const scale = (element.offsetWidth && box.width / element.offsetWidth) || 1;
+  const viewportWidth =
+    element.ownerDocument.defaultView?.innerWidth ??
+    element.ownerDocument.documentElement.clientWidth;
+  const available = placement === "left" ? box.right : viewportWidth - box.left;
+  return Math.max(0, available / scale);
 }
 
 /**
@@ -91,13 +160,14 @@ export function measureEditorSideLayout(
  * @param context.surface - Occurrence-scoped block lookup.
  * @param context.container - Owner of the items and origin for viewport-relative coordinates.
  * @param context.anchors - Cached anchor shells belonging to this occurrence.
+ * @param origin - Viewport top of the positioning boundary in CSS pixels.
  * @returns Measurements for anchors currently mounted in this occurrence.
  */
 function measureAnchors(
   columns: readonly SideColumnSnapshot[],
-  { surface, container, anchors }: EditorSideLayoutContext,
+  { surface, anchors }: EditorSideLayoutContext,
+  origin: number,
 ): Map<string, EditorSideAnchor> {
-  const origin = container.getBoundingClientRect().top;
   const missing = new Set(
     columns.flatMap(({ items }) => items.map(({ blockAnchorId }) => blockAnchorId)),
   );
@@ -132,7 +202,7 @@ function measureAnchors(
  */
 function getConnectorCards(
   item: HTMLElement,
-  placement: EditorSideMeasurement["options"]["position"],
+  placement: EditorSidePosition["placement"],
   mode: EditorSideConnectorMode,
 ): HTMLElement[] {
   if (placement === "center" || mode === "none") {
@@ -190,28 +260,25 @@ function resolveEditorSideAnchors(
 }
 
 /**
- * Determines a mounted side's rendered width, available viewport width, and connector.
- *
- * The width limit follows the physical viewport edge beyond the anchored side,
- * accounting for scaling between viewport coordinates and local CSS pixels.
- * Only manual resize controls impose a minimum or a maximum preferred width.
+ * Determines the mounted item's vertical position and connector in the column.
  *
  * @param measured - Current anchor, item and selected connector card bounds.
  * @param itemTop - Computed top after resolving collisions within the item’s column.
  * @param connectorMode - Policy for joining the side to its anchor.
- * @returns Position and viewport width constraints used by the item and its handle.
+ * @param placement - Physical side occupied by the mounted column.
+ * @returns Position and placement attributes of this mounted frame.
  */
 function getEditorSidePosition(
   measured: EditorSideMeasurement,
   itemTop: number,
   connectorMode: EditorSideConnectorMode,
+  placement: EditorSidePosition["placement"],
 ): EditorSidePosition {
   const {
-    options: { position: placement },
+    options: { spacing },
     top,
     bottom,
     rowBounds,
-    item,
     itemBounds,
     connectorCards,
   } = measured;
@@ -226,18 +293,10 @@ function getEditorSidePosition(
           mode: connectorMode,
           placement,
         });
-  const scale = (item.offsetWidth && itemBounds.width / item.offsetWidth) || 1;
-  const viewportWidth =
-    item.ownerDocument.defaultView?.innerWidth ?? item.ownerDocument.documentElement.clientWidth;
-  let availableWidth = placement === "left" ? itemBounds.right : viewportWidth - itemBounds.left;
-  if (placement === "center") {
-    const center = itemBounds.left + itemBounds.width / 2;
-    availableWidth = 2 * Math.min(center, viewportWidth - center);
-  }
   return {
     top: itemTop,
+    placement,
+    spacing,
     connector,
-    width: itemBounds.width / scale,
-    maximumWidth: Math.max(0, availableWidth / scale),
   };
 }

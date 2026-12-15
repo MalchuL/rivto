@@ -117,7 +117,7 @@ async function expectMatchingRendererStyles(page: Page): Promise<void> {
  * Checks ordinary root spacing and disjoint left-note pointer targets.
  *
  * @param page - Browser page containing the seeded comparison blocks.
- * @returns Resolves after spacing matches Page and the resize grip clears the block handle.
+ * @returns Resolves after spacing matches Page and the block handle is present without a resize grip.
  */
 async function expectMatchingSpacingAndHitTargets(page: Page): Promise<void> {
   const blocks = ["main-0", "side-0", "main-1", "side-1"].map((id) =>
@@ -129,11 +129,8 @@ async function expectMatchingSpacingAndHitTargets(page: Page): Promise<void> {
     Math.round(mainCounter.y - mainParagraph.y - mainParagraph.height),
   );
 
-  const blockHandle = (await blocks[1]!.locator(".block-handle").boundingBox())!;
-  const resizeHandle = (await page
-    .getByRole("separator", { name: "Resize left side content" })
-    .boundingBox())!;
-  expect(blockHandle.x).toBeGreaterThanOrEqual(resizeHandle.x + resizeHandle.width);
+  await expect(blocks[1]!.locator(".block-handle")).toBeAttached();
+  await expect(page.getByRole("separator", { name: /Resize .* side content/ })).toHaveCount(0);
   await expect(
     page.locator('[data-side-block-placement="left"] .rivto-side-block-content'),
   ).not.toHaveClass(/page-surface/);

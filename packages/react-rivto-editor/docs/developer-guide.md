@@ -257,6 +257,7 @@ Hooks resolve current values through public getters:
 
 | Hook                                     | Value                                                         |
 | ---------------------------------------- | ------------------------------------------------------------- |
+| `usePluginData(pluginId, path?)`         | One detached plugin value and field edits for that path        |
 | `useBlock(id)`                           | One detached recursive block snapshot                         |
 | `useBlockNode(id)`                       | One detached node with direct `childIds` and bound operations |
 | `useBlockOperations(id)`                 | Bound commands without a document subscription                |
@@ -268,6 +269,18 @@ Hooks resolve current values through public getters:
 | `useContext(SurfaceContext)`             | Current surface kind                                          |
 | `useEditorSelection()` / selection hooks | Detached selection                                            |
 | slash hooks                              | Slash-command manager                                         |
+
+Use `usePluginData<Data>("review", ["items", id])` inside an extension hook
+to observe one record. The result contains `data` and `operations.setField`.
+Omit the path to observe the whole namespace. A string selects a single key.
+Replacing an ancestor or changing a descendant updates the snapshot. Changes
+to sibling fields leave it intact. The generic describes the expected shape.
+Validate untrusted values before rendering.
+
+Missing records return `undefined` without creating document data. Field edits
+run in the original document's history. A root field write can initialize the
+namespace. The extension must create nested maps before editing their children.
+This prevents late edits from recreating deleted records.
 
 Renderer, surface, and extension registries keep independent ownership and
 lifecycle state.

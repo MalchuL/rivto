@@ -10,16 +10,18 @@ import type { SideNodeStore } from "../../../demo/src/editor-sides/side-node-sto
  * Browser handle exposed by the mounted side-block demo.
  *
  * The same route supplies the anchor and card editor, the Page layout controller
- * used by offset scenarios and the persisted width overrides read by resize scenarios.
+ * used by offset scenarios and the shared node order read by column scenarios.
  */
 interface SideBlockDemo {
-  /** Document editor owning the anchor and cards, including their persisted width overrides. */
+  /** Renders the same column component used by the demo at the requested edge. */
+  readonly renderSideColumn: typeof import("../../../demo/src/editor-sides/column-options").renderSideColumn;
+  /** Document editor owning the anchor and cards, including their editable content subtrees. */
   readonly editor: DocumentEditorAPI;
   /** React behavior registries used by browser interaction checks. */
   readonly reactEditor: ReactEditorApi;
   /** Columns attached to the mounted Page, owned by its view. */
-  readonly sideLayout: Pick<SideLayoutController, "addColumn" | "removeColumn" | "getColumn">;
-  /** Reads the persisted association and its current per-note width override. */
+  readonly sideLayout: Pick<SideLayoutController, "addColumn" | "removeColumn" | "register">;
+  /** Reads the persisted association and its ordered column membership. */
   readonly sideNodeStore: Pick<SideNodeStore, "getColumn" | "getNode" | "insert">;
   /**
    * Reads the scoped roots prepared for one document.

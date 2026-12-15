@@ -40,21 +40,21 @@ function resolveSideNoteColor(value: SideNoteAppearance["fill"], fallback: strin
 }
 
 /**
- * Displays the document-owned children associated with a side note.
+ * Resolves the current side node into the demo's editable note binding.
  *
- * @param props - Identity supplied by the mounted column.
- * @param props.id - Persisted note association used to subscribe to its current data.
- * @returns A scoped editor and note controls, or an error for invalid data.
+ * @param id - Stable ID of the registered note.
+ * @returns Container and deletion command, undefined after deletion, or null for malformed data.
+ * @throws Outside the matching side node or editor panel.
  */
-export function SideNote({ id }: { readonly id: string }) {
+function useSideNote(id: string): SideNoteViewProps | null | undefined {
   const { node, operations } = useSideNode(id);
   const panel = useReactPanel();
   if (!node) {
-    return null;
+    return undefined;
   }
   const parsed = sideNoteDataSchema.safeParse(node.data);
   if (!parsed.success) {
-    return <div role="alert">Invalid side note data</div>;
+    return null;
   }
   const rootBlockId = parsed.data.rootBlockId;
   /**
@@ -72,7 +72,25 @@ export function SideNote({ id }: { readonly id: string }) {
     operations.remove();
     panel.getRoot()?.focus({ preventScroll: true });
   };
-  return <SideNoteView rootBlockId={rootBlockId} onDelete={onDelete} />;
+  return { rootBlockId, onDelete };
+}
+
+/**
+ * Displays the document-owned children associated with a side note.
+ *
+ * @param props - Identity supplied by the mounted column.
+ * @param props.id - Persisted note association used to subscribe to its current data.
+ * @returns A scoped editor and note controls, or an error for invalid data.
+ */
+export function SideNote({ id }: { readonly id: string }) {
+  const note = useSideNote(id);
+  if (note === undefined) {
+    return null;
+  }
+  if (!note) {
+    return <div role="alert">Invalid side note data</div>;
+  }
+  return <SideNoteView {...note} />;
 }
 
 /** Properties for a note bound to its persisted document container. */

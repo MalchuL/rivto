@@ -172,9 +172,7 @@ test("reserves space for multiple comments on the same block", async ({ page }) 
     .toBeGreaterThanOrEqual(-1);
 });
 
-test("allows independent comment and note columns to overlap on the same side", async ({
-  page,
-}) => {
+test("stacks a comment after the existing note in the right column", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   const today = page.locator('[data-journal-document="today"]');
@@ -190,24 +188,30 @@ test("allows independent comment and note columns to overlap on the same side", 
   await handle.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Add comment", exact: true }).click();
   const comment = right.filter({ has: page.getByRole("region", { name: "Comment thread" }) });
-  await expectAligned(anchor, comment, "top");
-  await expectAligned(anchor, note);
-  const boundary = (await today.locator("[data-side-layout]").boundingBox())!;
-  const noteBounds = (await note.boundingBox())!;
-  const commentBounds = (await comment.boundingBox())!;
-  expect(noteBounds.x - (boundary.x + boundary.width)).toBeCloseTo(0, 0);
-  expect(commentBounds.x - (boundary.x + boundary.width)).toBeCloseTo(0, 0);
+  await expectAligned(anchor, note, "top");
+  await expect(note).toHaveAttribute("data-side-column-id", "right");
+  await expect(comment).toHaveAttribute("data-side-column-id", "right");
   await expect
     .poll(async () => {
-      const card = await comment.boundingBox();
-      const noteBounds = await note.boundingBox();
-      if (!card || !noteBounds) {
-        return -Infinity;
-      }
-      const bottom = Math.min(card.y + card.height, noteBounds.y + noteBounds.height);
-      return bottom - Math.max(card.y, noteBounds.y);
+      const first = await note.boundingBox();
+      const second = await comment.boundingBox();
+      return first && second ? second.y - first.y - first.height : -Infinity;
     })
-    .toBeGreaterThan(1);
+    .toBeCloseTo(8, 0);
+  const boundary = (await today.locator("[data-side-layout]").boundingBox())!;
+  for (const card of [note, comment]) {
+    expect((await card.boundingBox())!.x).toBeCloseTo(boundary.x + boundary.width, 0);
+  }
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect(comment).toHaveCSS("position", "static");
+  await expect(note).toHaveCSS("position", "static");
+  await expect
+    .poll(async () => {
+      const first = await note.boundingBox();
+      const second = await comment.boundingBox();
+      return first && second ? second.y - first.y - first.height : -Infinity;
+    })
+    .toBeCloseTo(8, 0);
 });
 
 test("keeps a growing right-side comment aligned to the top of its anchor", async ({ page }) => {

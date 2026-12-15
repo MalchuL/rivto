@@ -164,9 +164,8 @@ test("rejects editable creation before every write when page, anchor, or contain
     () =>
       createEditableSideBlock(editor, {
         blockAnchorId: authored.id,
-        type: "note",
-        width: 100,
-        container: { id: "invalid-width-note", type: "paragraph" },
+        type: " ",
+        container: { id: "invalid-type-note", type: "paragraph" },
       }),
     /Invalid editable side-block layout/,
   );
@@ -237,12 +236,11 @@ test("uses the supplied Page generator and leaves no orphan when the adapter rej
       blockAnchorId: anchor.id,
       type: "note",
       columnId: "left-notes",
-      width: 320,
       container: { type: "paragraph" },
     } as const;
+    layout.addColumn({ id: input.columnId });
     const note = createEditableSideBlock(editor, input, layout);
     assert.equal(note.id, "chosen-id");
-    assert.equal(store.getNode(note.id)?.width, 320);
     assert.throws(() => createEditableSideBlock(editor, input, layout), /duplicate/i);
     assert.deepEqual(editor.blocks.getChildIds(topology.storageRootId), [note.data.rootBlockId]);
     assert.deepEqual(store.getColumn(input.columnId).blocks.get(anchor.id), [

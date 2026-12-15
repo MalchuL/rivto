@@ -11,7 +11,7 @@ import {
   readMessages,
 } from "../model/comment-messages";
 import { CommentComposer, CommentMessageView } from "./message-controls";
-import type { CommentAuthor } from "../model/types";
+import type { CommentAuthor, CommentMessage } from "../model/types";
 
 /** Props for a comment editor-side component. */
 type CommentThreadProps = {
@@ -22,18 +22,14 @@ type CommentThreadProps = {
 };
 
 /**
- * Shows one thread and edits its independent message records.
+ * Binds the registered side node to the demo's thread and message commands.
  *
- * The thread displays the stored root first and replies by creation time and ID. Deleting
- * the first displayed message removes the thread and its whole message map in one
- * history operation. Deleting another message removes just that reply's field.
- *
- * @param props - Identity supplied by the discussion column and optional author.
- * @param props.id - Persisted thread identity for subscribing to its data and editing messages.
- * @param props.author - Identity copied onto new messages.
- * @returns A thread with message, reply, resolve, and delete controls.
+ * @param id - Stable side node ID of the rendered thread.
+ * @param author - Identity to copy onto newly submitted messages.
+ * @returns Ordered messages and edits for this thread, or null after removal.
+ * @throws Outside its registered side node or editor panel.
  */
-export function CommentThread({ id, author }: CommentThreadProps) {
+function useCommentThread(id: string, author?: CommentAuthor) {
   const { editor } = useReactPanel();
   const { node, operations } = useSideNode<CommentThreadData>(id);
   if (!node) {
@@ -48,6 +44,40 @@ export function CommentThread({ id, author }: CommentThreadProps) {
     ? undefined
     : (messageId: string) => operations.setData("rootMessageId", messageId);
 
+  const toggle = () => operations.setData("resolved", !resolved);
+  const edit = (message: CommentMessage, text: string) => editCommentMessage(store, message, text);
+  const removeReply = (messageId: string) => store.deleteData(id, ["messages", messageId]);
+  const submit = (text: string) =>
+    createCommentMessage({ store, threadId: id, author, onFirstMessage }, text);
+  return {
+    messages: ordered,
+    resolved,
+    toggle,
+    edit,
+    removeReply,
+    submit,
+    remove: operations.remove,
+  };
+}
+
+/**
+ * Shows one thread and edits its independent message records.
+ *
+ * The thread displays the stored root first and replies by creation time and ID. Deleting
+ * the first displayed message removes the thread and its whole message map in one
+ * history operation. Deleting another message removes just that reply's field.
+ *
+ * @param props - Identity supplied by the discussion column and optional author.
+ * @param props.id - Persisted thread identity for subscribing to its data and editing messages.
+ * @param props.author - Identity copied onto new messages.
+ * @returns A thread with message, reply, resolve, and delete controls.
+ */
+export function CommentThread({ id, author }: CommentThreadProps) {
+  const thread = useCommentThread(id, author);
+  if (!thread) {
+    return null;
+  }
+  const { messages, resolved } = thread;
   return (
     <section
       className="rivto-comment"
@@ -55,30 +85,17 @@ export function CommentThread({ id, author }: CommentThreadProps) {
       data-comment-resolved={resolved}
       aria-label="Comment thread"
     >
-      <CommentHeader
-        resolved={resolved}
-        onToggle={() => operations.setData("resolved", !resolved)}
-        onDelete={operations.remove}
-      />
-      {ordered.map((message, index) => (
+      <CommentHeader resolved={resolved} onToggle={thread.toggle} onDelete={thread.remove} />
+      {messages.map((message, index) => (
         <CommentMessageView
           key={message.id}
           message={message}
           resolved={resolved}
-          onSave={(text) => editCommentMessage(store, message, text)}
-          onDelete={
-            index === 0 ? operations.remove : () => store.deleteData(id, ["messages", message.id])
-          }
+          onSave={(text) => thread.edit(message, text)}
+          onDelete={index === 0 ? thread.remove : () => thread.removeReply(message.id)}
         />
       ))}
-      {!resolved && (
-        <CommentComposer
-          hasMessages={messages.length > 0}
-          onSubmit={(text) =>
-            createCommentMessage({ store, threadId: id, author, onFirstMessage }, text)
-          }
-        />
-      )}
+      {!resolved && <CommentComposer hasMessages={messages.length > 0} onSubmit={thread.submit} />}
     </section>
   );
 }

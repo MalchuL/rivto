@@ -10,7 +10,7 @@ type SideBlockDemoEditor = Parameters<typeof createSideNote>[0] & {
 };
 
 /**
- * Adds one editable flow note on each side of the first journal block.
+ * Adds a left flow note and a right note sharing space with comments on the first journal block.
  *
  * @param editor - Borrowed editor whose journal has already been seeded.
  * @returns Creates the example records when a root block exists.
@@ -26,5 +26,5 @@ export function seedDemoSideBlocks(editor: SideBlockDemoEditor): void {
     return;
   }
   createSideNote(editor, blockAnchorId, "left-notes", { content: "A note on the left." });
-  createSideNote(editor, blockAnchorId, "right-notes", { content: "A note on the right." });
+  createSideNote(editor, blockAnchorId, "right", { content: "A note on the right." });
 }

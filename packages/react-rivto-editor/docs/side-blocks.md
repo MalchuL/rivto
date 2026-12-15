@@ -9,7 +9,7 @@ geometry, renderer registrations and persistence.
 
 For temporary JSX use `<PageSurface sideLayout={{}} />`. To share content
 across occurrences, supply a stable `SideNodeStore` from the host. A stored
-node has a stable ID, a renderer type, a data object and an optional width.
+node has a stable ID, a renderer type and a data object.
 The column and block anchor determine its position in the shared order.
 The layout keeps measured dimensions, React elements and event handlers in
 memory. Clipboard payloads for ordinary document blocks exclude these nodes.
@@ -20,7 +20,9 @@ The extension below uses a named column shared with other extensions. It
 registers a renderer when the Page is mounted, then creates a node only on a
 user action. The component receives the ID and subscribes to that node with
 `useSideNode(id)`. A thread edit updates the node without refreshing the Page
-or rebuilding the column order.
+or rebuilding the column order. The demo wraps this existing subscription
+in `useCommentThread` and `useSideNote` for message edits and note deletion.
+Neither component needs a second subscription to the underlying plugin data.
 
 ```tsx
 import { useLayoutEffect } from "react";
@@ -65,14 +67,7 @@ function ReviewColumn() {
     if (!layout) {
       return;
     }
-    const column = layout.getColumn("discussion") ?? layout.addColumn({
-      id: "discussion",
-      position: "right",
-      alignment: "top",
-      width: 220,
-      resize: "item",
-    });
-    return column.register({ type: "review", render: ReviewNote, resizable: true });
+    return layout.register({ type: "review", render: ReviewNote });
   }, [panel]);
   return null;
 }
@@ -87,13 +82,25 @@ const reviewExtension: ReactEditorExtension = {
       group: "Actions",
       isAvailable: ({ reactPanel }) => !!reactPanel.sideLayout,
       execute: ({ reactPanel, blockId }) => {
-        const column = reactPanel.sideLayout?.getColumn("discussion");
-        column?.append(blockId, { type: "review", data: { text: "" } });
+        reactPanel.sideLayout?.append("right", blockId, { type: "review", data: { text: "" } });
       },
     });
   },
 };
 ```
+
+Have the host create the shared column once per mounted Page.
+
+```tsx
+import { SideColumn, sideColumnStyle } from "@chulane/rivto-page";
+
+layout.addColumn({
+  id: "right",
+  render: () => <SideColumn style={sideColumnStyle("right", 220)} alignment="top" />,
+});
+```
+
+Registering a component does not create columns. A command targeting a missing column throws.
 
 Include `reviewExtension` in the host's `createReactEditor` extensions. Read
 `panel.sideLayout` inside the effect or command that needs the columns.
@@ -161,7 +168,7 @@ container. Only the column order records the location.
 const note = createEditableSideBlock(reactEditor, {
   blockAnchorId: anchor.id,
   type: "note",
-  columnId: "discussion",
+  columnId: "right",
   container: {
     type: "demo.side-note-container",
     children: [{ type: "paragraph", content: "An editable note" }],
@@ -175,7 +182,7 @@ editing its subtree. The demo checks the container with
 `getStoredSideNoteContainer` before exposing editing controls.
 
 ```ts
-const discussion = store.getColumn("discussion");
+const discussion = store.getColumn("right");
 for (const [blockAnchorId, entries] of discussion.blocks) {
   for (const { id, type } of entries) {
     if (type !== "note") {
@@ -197,7 +204,7 @@ for (const [blockAnchorId, entries] of discussion.blocks) {
 
 Use a stable column ID for persisted entries. A second renderer can borrow
 the same column with `layout.getColumn(id)`. Each type has one registration
-per column. Unknown types retain their positions and data. A late registration
+per Page, shared by all current and future columns. Unknown types retain their positions and data. A late registration
 reveals them immediately. Removing a registration hides its components while
 leaving the stored order intact.
 
@@ -212,8 +219,8 @@ column use `column.clear(blockAnchorId)` or `column.clear()`. To detach the
 column from this view while retaining persisted content, call
 `layout.removeColumn(column)`.
 
-Each call to `addColumn` returns an independent column. Use `position: "left"`
-or `"right"` for a physical edge, or `"center"` for the center line. External
+Each call to `addColumn` returns an independent column. Use `sideColumnStyle("left")`
+or `sideColumnStyle("right")` for a physical edge, or `sideColumnStyle("center")` for the center line. External
 columns sit outside the Page without reducing its width. Allow overflow in
 the host where these components should be visible. The signed `offset` in
 CSS pixels defaults to zero. A positive offset moves an outer column away
@@ -226,12 +233,11 @@ to 8 CSS pixels. Each column aligns the whole group to the anchor row's
 alignments use the edges of the entire visible subtree. For example, this
 column inserts content spanning the Page after the last visible descendant.
 
-```ts
+```tsx
 const column = layout.addColumn({
-  position: "center",
-  width: "100%",
-  alignment: "after",
-  spacing: "reserve",
+  render: () => (
+    <SideColumn style={sideColumnStyle("center", "100%")} alignment="after" spacing="reserve" />
+  ),
 });
 const itemId = column.append(anchor.id, "Review this section");
 ```
@@ -271,30 +277,21 @@ measures mounted anchors and the cards needed by the selected connector mode.
 Side components are hidden while their anchor is collapsed, outside the panel,
 or unmounted by virtualization, and return when it mounts again.
 
-## Width and document history
+## Width and column rendering
 
-A column's `width` accepts a positive CSS pixel count (default 280) or a
-percentage of the Page. Choose the `resize` mode when creating the column.
+The second argument of `sideColumnStyle` accepts a positive CSS pixel count (default 280) or a
+percentage of the Page. The third argument sets the offset in CSS pixels.
+For other layouts, `useSideLayout()` returns the editor and container viewport
+rectangles or null before mounting. Narrow gutters can shrink visible cards. The demo moves
+cards into the document flow on narrow screens. Width belongs to the layout.
+To wrap a column, pass a component as `render` to `addColumn` and include
+[`SideColumnContent`](../../rivto-page/README.md#custom-column-markup) once.
 
-- `"none"` is the default. Components follow the column width.
-- `"item"` gives each registration marked `resizable: true` a separate
-  resize handle and a saved preference by node ID. Other entries, including
-  temporary JSX, retain the shared width.
-- `"column"` lets any handle preview and commit the width of the whole column.
-  Named columns backed by the store share the preference across Page views.
-  Temporary columns retain it for the lifetime of the layout.
-
-An enabled individual width takes precedence over a saved column width, then
-the configured width and finally 280 CSS pixels. Manual resize controls use
-120–960 CSS pixels. Pointer cancellation and Escape discard the live preview.
-Pointer release and horizontal arrow keys each commit one undoable change
-through the demo adapter. The Page-facing edge of an outer column stays fixed.
-Pixel-sized center columns resize on both sides of their center line.
-Percentage-based center columns keep their configured width without a handle.
-
-Narrow viewport gutters can shrink visible cards without overwriting their
-saved preferences. The demo moves cards into the document flow at narrow
-widths and hides the outer-edge controls.
+A custom renderer can call the demo's [`useSideColumnProps(id)`](../../../demo/src/editor-sides/use-side-column-props.ts).
+It uses [`usePluginData`](developer-guide.md) to read the optional path
+`editor_sides.columns[id].props`. A missing or malformed record yields an
+empty object. The default columns declare no fields, create no records and
+do not subscribe to that path.
 
 ## Document storage and history
 
@@ -306,13 +303,12 @@ chooses how to synchronize and validate them. The demo persists these fields.
 | ------------------------- | -------------------------------------------------------- |
 | `page`                    | Optional `pageRootId` and `storageRootId`                |
 | `order`                   | Shared list of `{ columnId, blockAnchorId, id }` entries |
-| `nodes[id]`               | Type, data fields and optional item width                |
-| `columns[columnId].width` | Optional shared column width                             |
+| `nodes[id]`               | Type and data fields                |
 
 Filtering the order by column ID and anchor yields the list for one block.
 The shared sequence is initialized before replicas start editing so concurrent
-first insertions survive. Column subscriptions track membership, order, type
-and shared width. Data changes and individual width updates notify only the
+first insertions survive. Column subscriptions track membership, order and type.
+Data changes notify only the
 affected nodes. The CRDT merges independent fields and resolves concurrent
 writes to the same field. Measured positions, alignment policies, offsets,
 gaps and React nodes stay local to the view.
@@ -358,8 +354,9 @@ Applications with shared or external content choose their own deletion policy.
 ## Comments and editable notes in the demo
 
 The [comments extension](../../../demo/src/extensions/comments/comments.tsx)
-registers `comment` in the `discussion` column. A note appended to that
-column shares the ordered list. Notes in separate columns can overlap comments.
+registers `comment` on the Page. Comments and right notes share the ordered
+list in `right`, reserve space below their anchor and use the same configured width.
+The left column remains independent.
 The ordinary journal exposes **Add comment** in the block menu. With
 `?sideBlocks`, the demo also installs the Page comment slash command. An
 unprepared Page can show lightweight comments without editable block storage.
@@ -373,7 +370,7 @@ thread or its first displayed message deletes the node and its messages
 together. An extension that loads its own server content can persist only
 an external ID and resolve that ID in its renderer.
 
-The default demo also shows a flow note on each side. Each demo note is created with
+The default demo shows a left flow note and a right note that reserves space. Each demo note is created with
 `createEditableSideBlock`; the root's children are ordinary collaborative
 document blocks. The demo registers a contentless
 `demo.side-note-container` block as that root and uses the shared container

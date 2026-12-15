@@ -1,5 +1,5 @@
 /** Vertical group alignment and collision resolution within an independent column. */
-import type { SideColumnOptions } from "../../side-column";
+import type { SideColumnLayout } from "../types";
 import type { EditorSideLayoutItem } from "./types";
 
 /** Components sharing one anchor form a single ordered stack. */
@@ -38,7 +38,7 @@ type UniformGroup = {
  */
 export function getEditorSideTops(
   items: readonly EditorSideLayoutItem[],
-  { alignment, gap, overlap }: Required<SideColumnOptions>,
+  { alignment, gap, overlap }: SideColumnLayout,
 ): Map<string, number> {
   const anchors = new Map<string, AnchorGroup>();
   for (const item of items) {
@@ -81,7 +81,7 @@ export function getEditorSideTops(
  */
 function getIdealTop(
   { anchor, height }: AnchorGroup,
-  alignment: Required<SideColumnOptions>["alignment"],
+  alignment: SideColumnLayout["alignment"],
 ): number {
   switch (alignment) {
     case "before":

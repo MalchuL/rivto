@@ -4,6 +4,12 @@ import {
   BlockEditor,
   BlockEditorController,
   EditorSides,
+  SideColumn,
+  SideColumnContent,
+  sideColumnStyle,
+  useSideLayout,
+  useSideColumn,
+  type SideColumnProps,
   useSideNode,
   type SideNodeStore,
   SideLayoutController,
@@ -79,21 +85,23 @@ function mockBounds(
  * @returns A host store, record snapshots, subscription map and mutation spies.
  */
 function createNoteStore(count: number) {
-  const nodes = new Map([
-    ["note", { id: "note", type: "note", width: 200, data: { text: "First" } }],
-  ]);
+  const nodes = new Map([["note", { id: "note", type: "note", data: { text: "First" } }]]);
   for (let index = 1; index < count; index++) {
     const id = `other-${index}`;
-    nodes.set(id, { id, type: "note", width: 200, data: { text: "Another" } });
+    nodes.set(id, { id, type: "note", data: { text: "Another" } });
   }
   const listeners = new Map<string, () => void>();
   const onUpdateData = jest.fn();
-  const onUpdateWidth = jest.fn();
   const onRemove = jest.fn();
   const store: SideNodeStore = {
-    getColumn: () => ({
-      blocks: new Map([...nodes].map(([id, node]) => [id === "note" ? "shared" : id, [node]])),
-    }),
+    getColumn: (columnId) =>
+      columnId !== "notes"
+        ? { blocks: new Map() }
+        : {
+            blocks: new Map(
+              [...nodes].map(([id, node]) => [id === "note" ? "shared" : id, [node]]),
+            ),
+          },
     subscribeColumn: () => () => {},
     getNode: (id) => nodes.get(id),
     subscribeNode: (id, listener) => {
@@ -102,28 +110,28 @@ function createNoteStore(count: number) {
     },
     insert: jest.fn(),
     clear: jest.fn(),
-    setColumnWidth: jest.fn(),
     setData: onUpdateData,
     remove: onRemove,
-    setNodeWidth: onUpdateWidth,
   };
-  return { store, nodes, listeners, onUpdateData, onUpdateWidth, onRemove };
+  return { store, nodes, listeners, onUpdateData, onRemove };
 }
 
 /**
  * Prepares controlled card content and host-owned callbacks for one column.
  *
  * @param count - Total mounted items, including those with currently invisible anchors.
- * @returns One layout with a resizable note, its column, and mutation spies.
+ * @returns One layout with a registered note, its column, and mutation spies.
  */
 function createContent(count: number) {
   const { store, ...observed } = createNoteStore(count);
   const renders = jest.fn();
   const layout = new SideLayoutController({ store });
-  const column = layout.addColumn({ id: "notes", position: "right", width: 200, resize: "item" });
-  column.register({
+  const column = layout.addColumn({
+    id: "notes",
+    render: () => <SideColumn style={sideColumnStyle("right", 200)} />,
+  });
+  layout.register({
     type: "note",
-    resizable: true,
     render: ({ id }) => {
       renders(id);
       const { node, operations } = useSideNode<{ text: string }>(id);
@@ -246,8 +254,8 @@ test.each([1, 2])(
   },
 );
 
-test("delegates side edits and bounded resize commits while pointer preview stays local", async () => {
-  const { item, onUpdateData, onUpdateWidth, onRemove, unmount } = mountSides();
+test("delegates side edits and removals to the registered node store", async () => {
+  const { item, onUpdateData, onRemove, unmount } = mountSides();
   try {
     mockBounds(item, window.innerWidth - 240, 0, 200, 80);
     await measure();
@@ -256,38 +264,13 @@ test("delegates side edits and bounded resize commits while pointer preview stay
     remove!.click();
     expect(onUpdateData).toHaveBeenCalledWith("note", "text", "Edited");
     expect(onRemove).toHaveBeenCalledWith("note");
-    const handle = item.querySelector<HTMLElement>('[role="separator"]')!;
-    expect(handle.getAttribute("aria-valuemax")).toBe("240");
-    handle.setPointerCapture = jest.fn();
-    handle.hasPointerCapture = jest.fn(() => true);
-    handle.releasePointerCapture = jest.fn();
-    const pointer = (type: string, clientX: number) => {
-      const event = new MouseEvent(type, { clientX, bubbles: true });
-      Object.defineProperty(event, "pointerId", { value: 1 });
-      handle.dispatchEvent(event);
-    };
-    pointer("pointerdown", 10);
-    pointer("pointermove", 300);
-    expect(item.style.getPropertyValue("--rivto-side-block-resize-width")).toBe("240px");
-    expect(onUpdateWidth).not.toHaveBeenCalled();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    expect(item.style.getPropertyValue("--rivto-side-block-resize-width")).toBe("");
-    expect(onUpdateWidth).not.toHaveBeenCalled();
-    pointer("pointerdown", 10);
-    pointer("pointerup", 100);
-    expect(onUpdateWidth.mock.calls).toEqual([["note", 240]]);
-    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-    expect(onUpdateWidth.mock.calls).toEqual([
-      ["note", 240],
-      ["note", 190],
-    ]);
   } finally {
     unmount();
   }
 });
 
 test("ordinary React nodes keep focus and have no resize controls when their list changes", async () => {
-  const { host, item, column, unmount } = mountSides();
+  const { host, column, unmount } = mountSides();
   try {
     let inputId = "";
     act(() => {
@@ -302,11 +285,7 @@ test("ordinary React nodes keep focus and have no resize controls when their lis
     await measure();
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe("Edited");
-    expect(host.querySelectorAll('[role="separator"]')).toHaveLength(1);
-    expect(item.style.getPropertyValue("--rivto-side-block-preferred-width")).toBe("200px");
-    expect(input.parentElement!.style.getPropertyValue("--rivto-side-block-preferred-width")).toBe(
-      "",
-    );
+    expect(host.querySelectorAll('[role="separator"]')).toHaveLength(0);
     act(() => {
       column.remove(inputId);
     });
@@ -316,25 +295,21 @@ test("ordinary React nodes keep focus and have no resize controls when their lis
   }
 });
 
-test("centers percentage content without applying an individual resize preference", async () => {
+test("centers percentage content with the configured horizontal offset", async () => {
   const { layout, host, unmount } = mountSides();
   try {
     let center: ReturnType<typeof layout.addColumn>;
     act(() => {
       center = layout.addColumn({
-        position: "center",
-        offset: -14,
-        width: "75%",
-        resize: "column",
+        render: () => <SideColumn style={sideColumnStyle("center", "75%", -14)} />,
       });
       center.append("shared", "Center");
     });
     await measure();
     const item = host.querySelector<HTMLElement>('[data-side-block-placement="center"]')!;
     expect(item.dataset.sideBlockPlacement).toBe("center");
-    expect(item.style.getPropertyValue("--rivto-side-block-offset")).toBe("-14px");
-    expect(item.style.getPropertyValue("--rivto-side-block-width")).toBe("75%");
-    expect(item.style.getPropertyValue("--rivto-side-block-preferred-width")).toBe("");
+    expect(item.parentElement!.style.marginLeft).toBe("-14px");
+    expect(item.parentElement!.style.width).toBe("75%");
     expect(item.querySelector('[role="separator"]')).toBeNull();
     expect(item.querySelector("[data-side-block-connector]")).toBeNull();
     act(() => {
@@ -345,28 +320,6 @@ test("centers percentage content without applying an individual resize preferenc
     unmount();
   }
 });
-
-test.each([
-  [100, 120],
-  [360, 360],
-  [1050, 960],
-])(
-  "applies the handle's width limits to resizable content with %i available pixels",
-  async (available, maximum) => {
-    const { item, unmount } = mountSides();
-    try {
-      mockBounds(item, window.innerWidth - available, 0, 200, 80);
-      await measure();
-      expect(item.style.getPropertyValue("--rivto-side-block-resize-min")).toBe("120px");
-      expect(item.style.getPropertyValue("--rivto-side-block-resize-max")).toBe(`${maximum}px`);
-      expect(item.querySelector('[role="separator"]')?.getAttribute("aria-valuemax")).toBe(
-        String(maximum),
-      );
-    } finally {
-      unmount();
-    }
-  },
-);
 
 test.each([2, 200])(
   "updates one record out of %i without refreshing the layout or rendering other registered nodes",
@@ -392,28 +345,106 @@ test.each([2, 200])(
   },
 );
 
-test("resizes pixel-sized center columns symmetrically and keeps temporary preferences local", async () => {
-  const { layout, host, unmount } = mountSides();
+/**
+ * Places the shared frames under a header that appends to this column.
+ *
+ * @param props - Identity assigned by the Page layout.
+ * @param props.id - Current column ID.
+ * @returns A nested list and a button showing the live item count.
+ */
+function ReviewColumn({ id }: SideColumnProps) {
+  const { column, operations } = useSideColumn(id);
+  const bounds = useSideLayout();
+  return (
+    <SideColumn
+      className="review"
+      style={sideColumnStyle("left")}
+      alignment="top"
+      data-origin={bounds?.editorRect.left}
+    >
+      <button onClick={() => operations.append("shared", "Next")}>
+        {id} {column.items.length}
+      </button>
+      <section>
+        <SideColumnContent />
+      </section>
+    </SideColumn>
+  );
+}
+test("measures frames through custom markup and keeps operations local to the rendered column", async () => {
+  const { host, layout, unmount } = mountSides();
   try {
     act(() => {
-      const column = layout.addColumn({ position: "center", width: 200, resize: "column" });
-      column.append("shared", "One");
-      column.append("shared", "Two");
+      layout.addColumn({ id: "review", render: ReviewColumn }).append("shared", "First");
     });
-    const frames = host.querySelectorAll<HTMLElement>('[data-side-block-placement="center"]');
-    for (const frame of frames) {
-      mockBounds(frame, 40, 0, 200, 30);
-    }
+    const button = host.querySelector<HTMLButtonElement>(".review button")!;
+    expect(button.parentElement?.dataset.origin).toBe("0");
+    expect(button.textContent).toBe("review 1");
+    act(() => button.click());
+    expect(button.textContent).toBe("review 2");
+    const items = host.querySelectorAll<HTMLElement>(".review section [data-side-layout-item-id]");
+    expect(Array.from(items, (item) => item.textContent)).toEqual(["First", "Next"]);
+    mockBounds(items[0]!, 0, 0, 100, 40);
     await measure();
-    const handle = frames[0]!.querySelector<HTMLElement>('[role="separator"]')!;
-    expect(handle.getAttribute("aria-valuemax")).toBe("280");
+    expect(items[1]!.style.visibility).toBe("visible");
+    expect(parseFloat(items[1]!.style.top) - parseFloat(items[0]!.style.top)).toBe(48);
     act(() => {
-      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      layout.removeColumn(layout.getColumn("review")!);
     });
-    for (const frame of frames) {
-      expect(frame.style.getPropertyValue("--rivto-side-block-width")).toBe("210px");
-    }
+    expect(button.isConnected).toBe(false);
+    expect(host.querySelectorAll("[data-side-layout-item-id]")).toHaveLength(1);
   } finally {
     unmount();
   }
+});
+
+test("uses new layout bounds and vertical rules without replacing the mounted frames", async () => {
+  const { root, host, layout, unmount } = mountSides();
+  /**
+   * Waits for both rectangles before selecting the spacing policy.
+   *
+   * @returns A column matched to the editor inset, or null until measured.
+   */
+  function AdaptiveColumn() {
+    const bounds = useSideLayout();
+    if (!bounds) {
+      return null;
+    }
+    const wide = bounds.editorRect.width > 500;
+    return (
+      <SideColumn
+        style={sideColumnStyle("right", 200, bounds.editorRect.left - bounds.containerRect.left)}
+        gap={wide ? 20 : 4}
+        spacing={wide ? "reserve" : "flow"}
+      />
+    );
+  }
+  try {
+    act(() => {
+      const column = layout.addColumn({ id: "adaptive", render: AdaptiveColumn });
+      column.append("shared", "First");
+      column.append("shared", "Second");
+    });
+    await measure();
+    const [first, second] = host.querySelectorAll<HTMLElement>('[data-side-column-id="adaptive"]');
+    expect(first!.dataset.sideBlockSpacing).toBe("flow");
+    expect(parseFloat(second!.style.top) - parseFloat(first!.style.top)).toBe(4);
+    mockBounds(root, 42, 20, 600, 300);
+    mockBounds(host.querySelector<HTMLElement>("[data-side-layout]")!, 12, 20, 700, 400);
+    await measure();
+    await measure();
+    expect(first!.isConnected).toBe(true);
+    expect(first!.parentElement!.style.marginLeft).toBe("30px");
+    expect(first!.dataset.sideBlockSpacing).toBe("reserve");
+    expect(parseFloat(second!.style.top) - parseFloat(first!.style.top)).toBe(20);
+  } finally {
+    unmount();
+  }
+});
+
+test("rejects malformed edge widths and offsets before applying styles", () => {
+  for (const width of [0, Infinity, "-2%" as const]) {
+    expect(() => sideColumnStyle("left", width)).toThrow(RangeError);
+  }
+  expect(() => sideColumnStyle("right", 280, NaN)).toThrow(RangeError);
 });

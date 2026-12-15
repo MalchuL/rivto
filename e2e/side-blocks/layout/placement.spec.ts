@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { expectAligned } from "../../fixtures/side-blocks/side-block";
 import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
 
-test("the default demo shows left and right notes without changing the page layout", async ({
+test("the default demo aligns both notes and releases the right reservation on deletion", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -26,7 +26,9 @@ test("the default demo shows left and right notes without changing the page layo
   const rightBox = (await right.boundingBox())!;
   expect(leftBox.x + leftBox.width).toBeLessThanOrEqual(paper.x);
   expect(rightBox.x).toBeGreaterThanOrEqual(paper.x + paper.width);
-  expect(Math.abs(leftBox.y - rightBox.y)).toBeLessThan(2);
+  const anchor = today.locator(".page-surface [data-block-id]").first();
+  await expectAligned(anchor, left);
+  await expectAligned(anchor, right, "top");
   const contents = today.locator(".page-surface [data-block-content]").filter({
     hasText:
       /A weekend outdoors|A few plans for slowing down|A morning with the birds|Take the long path by the water|The lake is usually quiet/,
@@ -69,10 +71,15 @@ test("the default demo shows left and right notes without changing the page layo
   await right.getByRole("button", { name: "Delete note" }).click();
   await expect(today.locator("[data-side-block-id]")).toHaveCount(0);
   const after = await readPageLayout();
-  expect(after).toEqual(before);
+  const released = before[0]!.y - after[0]!.y;
+  expect(released).toBeGreaterThan(0);
+  for (const [index, box] of after.entries()) {
+    const original = before[index]!;
+    expect(box).toEqual({ ...original, y: original.y - released });
+  }
 });
 
-test("the demo stacks flow notes after the page on a narrow viewport", async ({ page }) => {
+test("the demo stacks side notes after the page on a narrow viewport", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await page.goto("/");
   const today = page.locator('[data-journal-document="today"]');
@@ -90,6 +97,8 @@ test("the demo stacks flow notes after the page on a narrow viewport", async ({ 
     expect(bounds.y).toBeGreaterThanOrEqual(surfaceBounds.y + surfaceBounds.height);
     boxes.push(bounds);
   }
+  const anchor = today.locator(".page-surface [data-block-id]").first();
+  await expect.poll(() => anchor.evaluate((el: HTMLElement) => el.style.marginBottom)).toBe("");
   boxes.sort((first, second) => first.y - second.y);
   expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -123,9 +132,7 @@ test("left and right remain on their physical sides in RTL", async ({ page }) =>
     .toBe(true);
 });
 
-test("lets flow notes grow without moving following blocks and reserves a full-width note", async ({
-  page,
-}) => {
+test("reserves room for a growing right note and a full-width note", async ({ page }) => {
   await page.goto("/?sideBlocks=1");
   const document = page.locator('[data-journal-document="today"]');
   const contents = document.locator("[data-block-content]");
@@ -134,24 +141,31 @@ test("lets flow notes grow without moving following blocks and reserves a full-w
   await first.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" /side");
-  await page.locator('[data-slash-command="side-note.flow"]').click();
-  const flow = document.locator("[data-side-note]");
-  await expect(flow).toBeVisible();
-  await flow
+  await page.locator('[data-slash-command="side-note.right"]').click();
+  const rightNote = document.locator("[data-side-note]");
+  await expect(rightNote).toBeVisible();
+  await rightNote
     .getByRole("textbox", { name: "Markdown block content" })
     .fill("A lightweight side note");
   const before = await following.boundingBox();
-  await flow
+  await rightNote
     .getByRole("textbox", { name: "Markdown block content" })
     .evaluate((element: HTMLTextAreaElement) => {
       element.style.height = "240px";
     });
-  await expect.poll(async () => (await flow.boundingBox())?.height).toBeGreaterThan(240);
-  const after = await following.boundingBox();
-  expect(before && after ? Math.abs(before.y - after.y) : Infinity).toBeLessThan(2);
+  await expect.poll(async () => (await rightNote.boundingBox())?.height).toBeGreaterThan(240);
+  await expect
+    .poll(async () => {
+      const next = await following.boundingBox();
+      const note = await rightNote.boundingBox();
+      return next && note && before && next.y > before.y
+        ? next.y - note.y - note.height
+        : -Infinity;
+    })
+    .toBeGreaterThanOrEqual(-1);
 
-  await flow.hover();
-  await flow.getByRole("button", { name: "Delete note" }).click();
+  await rightNote.hover();
+  await rightNote.getByRole("button", { name: "Delete note" }).click();
   await first.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" /full");
@@ -331,7 +345,7 @@ test("centers isolated reserve and flow frames on their own anchor rows", async 
       const note = demo.createEditableSideBlock(editor, {
         blockAnchorId: anchor.id,
         type: "note",
-        columnId: index === 0 ? "left" : "right-notes",
+        columnId: index === 0 ? "left" : "left-notes",
         container: {
           type: "demo.side-note-container",
           children: [{ type: "paragraph", content: `${spacing} note` }],
@@ -449,14 +463,14 @@ test("keeps side content attached when its anchor moves", async ({ page }) => {
   const anchor = today.locator(`[data-block-id="${ids.anchor}"]`).first();
   const note = today.locator(`[data-side-block-id="${ids.noteId}"]`);
   await expect(note).toBeVisible();
-  await expectAligned(anchor, note);
+  await expectAligned(anchor, note, "top");
   const previousTop = (await anchor.boundingBox())!.y;
   await page.evaluate(({ anchor, next }) => {
     const editor = (window as SideBlockDemoWindow).__rivtoDemo.editor;
     editor.blocks.moveBlocks([anchor], next, "after");
   }, ids);
   await expect.poll(async () => (await anchor.boundingBox())?.y).not.toBe(previousTop);
-  await expectAligned(anchor, note);
+  await expectAligned(anchor, note, "top");
   await expect
     .poll(async () => {
       const endpoint = await note
@@ -476,7 +490,9 @@ test("keeps side content attached when its anchor moves", async ({ page }) => {
     })
     .toBeLessThan(2);
   await page.setViewportSize({ width: 1000, height: 700 });
-  await expectAligned(anchor, note);
+  await expect(note).toHaveCSS("position", "static");
+  await page.setViewportSize({ width: 1050, height: 700 });
+  await expectAligned(anchor, note, "top");
 });
 
 test("places side blocks attached to different anchors without overlap", async ({ page }) => {

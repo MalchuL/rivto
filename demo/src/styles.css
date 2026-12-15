@@ -169,34 +169,32 @@ body {
   background: var(--rivto-background);
 }
 
-/* Flow notes sit outside the paper without changing its width or block spacing. */
+/* Side columns sit outside the paper without changing its horizontal space. */
 .journal-stack:has(.rivto-side-layout) {
   overflow: visible;
 }
 
-/* On narrow screens the flow notes follow the page instead of covering it. */
+/* On narrow screens the journal columns follow the page in their original list order. */
 @media (max-width: 1000px) {
+  .journal-stack
+    .rivto-side-column:is([data-side-column="left-notes"], [data-side-column="right"]) {
+    display: contents;
+  }
+
   .journal-stack .rivto-side-layout-layer {
     display: grid;
     gap: 8px;
   }
 
   .journal-stack
-    .rivto-side-block[data-side-block-spacing="flow"]:has([data-side-note])
-    .rivto-side-block-connector {
-    display: none;
-  }
-
-  .journal-stack .rivto-side-block[data-side-block-spacing="flow"]:has([data-side-note]) {
+    .rivto-side-block:is([data-side-column-id="left-notes"], [data-side-column-id="right"]) {
     position: static;
     width: 100%;
     max-width: none;
-  }
 
-  .journal-stack
-    .rivto-side-block[data-side-block-spacing="flow"]:has([data-side-note])
-    .rivto-side-block-resize {
-    display: none;
+    .rivto-side-block-connector {
+      display: none;
+    }
   }
 }
 
@@ -307,6 +305,25 @@ body {
   border: 1px solid var(--rivto-border);
   border-radius: 10px;
   background: var(--rivto-card);
+}
+
+/* Split panes clip their gutters, so side cards follow the page at every viewport size. */
+.multi-editor-pane .rivto-side-layout-layer {
+  .rivto-side-column:is([data-side-column="left-notes"], [data-side-column="right"]) {
+    display: contents;
+  }
+  display: grid;
+  gap: 8px;
+
+  .rivto-side-block:is([data-side-column-id="left-notes"], [data-side-column-id="right"]) {
+    position: static;
+    width: 100%;
+    max-width: none;
+
+    .rivto-side-block-connector {
+      display: none;
+    }
+  }
 }
 
 .multi-editor-external-drop {

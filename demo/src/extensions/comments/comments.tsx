@@ -5,7 +5,6 @@ import {
   type ReactEditorExtension,
   type SlashCommandContext,
 } from "@chulane/rivto-react";
-import { getDemoColumn } from "../../editor-sides/column-options";
 import { COMMENT_SIDE_TYPE } from "./model/constants";
 import { createCommentThread } from "./model/comment-thread";
 import { CommentThread } from "./view/comment-thread-view";
@@ -49,13 +48,13 @@ function createCommentRenderer(options: Pick<CommentsOptions, "author" | "compon
 }
 
 /**
- * Places threads in a host discussion column or creates one for standalone comments.
+ * Registers the thread renderer for this Page, including standalone comments.
  *
  * @param props - Content options for this extension.
  * @param props.component - Current host's comment editor or replacement renderer.
  * @returns No direct markup. The column mounts matching nodes for this registration.
  */
-function ThreadColumn({
+function ThreadRenderer({
   component,
 }: {
   readonly component: ComponentType<{ readonly id: string }>;
@@ -64,10 +63,9 @@ function ThreadColumn({
   useLayoutEffect(() => {
     const { sideLayout } = panel;
     if (sideLayout) {
-      return getDemoColumn(sideLayout, "discussion").register({
+      return sideLayout.register({
         type: COMMENT_SIDE_TYPE,
         render: component,
-        resizable: true,
       });
     }
   }, [panel, component]);
@@ -103,9 +101,9 @@ function commentPageAction() {
    */
   const execute = (context: SlashCommandContext) => {
     const { reactPanel, blockId } = context;
-    const column = reactPanel.sideLayout?.getColumn("discussion");
-    if (column && isAvailable(context)) {
-      createCommentThread(column, blockId);
+    const layout = reactPanel.sideLayout;
+    if (layout && isAvailable(context)) {
+      createCommentThread(layout, blockId);
     }
   };
   return { isAvailable, execute };
@@ -132,7 +130,10 @@ export function commentsExtension(options: CommentsOptions): ReactEditorExtensio
      * @returns Installs each contribution for this extension’s lifetime.
      */
     setup: (editor) => {
-      editor.extensions.mount(() => <ThreadColumn component={CommentComponent} />, "afterSurface");
+      editor.extensions.mount(
+        () => <ThreadRenderer component={CommentComponent} />,
+        "afterSurface",
+      );
       const pageAction = commentPageAction();
       editor.blockContextMenu.register({
         id: "demo.add-comment",

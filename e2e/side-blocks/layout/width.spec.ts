@@ -1,22 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
-
-/**
- * Reads a side-block association and its persisted width through the extension API.
- *
- * @param page - Browser page owning the active demo editor.
- * @param id - Stable side-block record identity.
- * @returns Persisted width and data, or undefined when the record is absent.
- */
-async function readRecord(
-  page: Page,
-  id: string,
-): Promise<{ readonly width?: number; readonly data: unknown } | undefined> {
-  return page.evaluate((sideBlockId) => {
-    const demo = (window as SideBlockDemoWindow).__rivtoDemo;
-    return demo.sideNodeStore.getNode(sideBlockId);
-  }, id);
-}
 
 /**
  * Returns the rendered width after layout observers and React settle.
@@ -26,88 +9,6 @@ async function readRecord(
  */
 async function renderedWidth(note: Locator): Promise<number> {
   return note.evaluate((element) => element.getBoundingClientRect().width);
-}
-
-for (const placement of ["left", "right"]) {
-  test(`resizes, cancels and undoes the ${placement} note from its outer edge`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto("/");
-    const note = page.locator(
-      `[data-journal-document="today"] [data-side-block-placement="${placement}"]`,
-    );
-    const handle = note.getByRole("separator", { name: `Resize ${placement} side content` });
-    await expect(note).toBeVisible();
-    await expect(handle).toHaveAttribute("aria-valuenow", "220");
-    await expect.poll(() => renderedWidth(note)).toBeCloseTo(220, 0);
-    const noteId = (await note.getAttribute("data-side-block-id"))!;
-    const initialData = (await readRecord(page, noteId))!.data;
-
-    const noteBounds = (await note.boundingBox())!;
-    const handleBounds = (await handle.boundingBox())!;
-    if (placement === "left") {
-      expect(Math.abs(handleBounds.x + handleBounds.width / 2 - noteBounds.x)).toBeLessThan(2);
-    } else {
-      expect(
-        Math.abs(handleBounds.x + handleBounds.width / 2 - (noteBounds.x + noteBounds.width)),
-      ).toBeLessThan(2);
-    }
-
-    const outward = placement === "left" ? -40 : 40;
-    await page.mouse.move(
-      handleBounds.x + handleBounds.width / 2,
-      handleBounds.y + handleBounds.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      handleBounds.x + handleBounds.width / 2 + outward,
-      handleBounds.y + handleBounds.height / 2,
-    );
-    await expect.poll(() => renderedWidth(note)).toBeCloseTo(260, 0);
-    expect((await readRecord(page, noteId))!.width).toBeUndefined();
-    await page.mouse.up();
-    await expect.poll(async () => (await readRecord(page, noteId))?.width).toBe(260);
-    expect((await readRecord(page, noteId))!.data).toEqual(initialData);
-
-    await page.evaluate(() => (window as SideBlockDemoWindow).__rivtoDemo.editor.history.undo());
-    await expect.poll(() => renderedWidth(note)).toBeCloseTo(220, 0);
-    expect((await readRecord(page, noteId))!.width).toBeUndefined();
-
-    const cancelBounds = (await handle.boundingBox())!;
-    await handle.evaluate((element) => {
-      const handleElement = element as HTMLElement;
-      handleElement.addEventListener(
-        "pointerdown",
-        (event) => {
-          handleElement.dataset.testPointerId = String(event.pointerId);
-        },
-        { once: true },
-      );
-    });
-    await page.mouse.move(
-      cancelBounds.x + cancelBounds.width / 2,
-      cancelBounds.y + cancelBounds.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      cancelBounds.x + cancelBounds.width / 2 + outward / 2,
-      cancelBounds.y + cancelBounds.height / 2,
-    );
-    await expect.poll(() => renderedWidth(note)).toBeCloseTo(240, 0);
-    await handle.evaluate((element) => {
-      const pointerId = Number((element as HTMLElement).dataset.testPointerId);
-      element.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId }));
-    });
-    await expect.poll(() => renderedWidth(note)).toBeCloseTo(220, 0);
-    await page.mouse.up();
-    expect((await readRecord(page, noteId))!.width).toBeUndefined();
-
-    await handle.focus();
-    await page.keyboard.press(placement === "left" ? "ArrowLeft" : "ArrowRight");
-    await expect.poll(() => renderedWidth(note)).toBeCloseTo(230, 0);
-    await expect.poll(async () => (await readRecord(page, noteId))?.width).toBe(230);
-  });
 }
 
 test("keeps full and narrow notes on their host-defined layouts", async ({ page }) => {
@@ -121,7 +22,6 @@ test("keeps full and narrow notes on their host-defined layouts", async ({ page 
       blockAnchorId: document.blocks.getChildIds(pageRootId)[0]!,
       type: "note",
       columnId: "after",
-      width: 400,
       container: {
         type: "demo.side-note-container",
         children: [{ type: "paragraph", content: "Full width" }],
@@ -164,24 +64,9 @@ test("uses each side's actual viewport space in an offset host", async ({ page }
   });
   const left = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
   const right = page.locator('[data-journal-document="today"] [data-side-block-placement="right"]');
-  const leftHandle = left.getByRole("separator", { name: "Resize left side content" });
-  const rightHandle = right.getByRole("separator", { name: "Resize right side content" });
   await expect.poll(() => renderedWidth(left)).toBeLessThan(220);
   await expect.poll(async () => (await left.boundingBox())?.x).toBeCloseTo(0, 0);
   await expect.poll(() => renderedWidth(right)).toBeCloseTo(220, 0);
-  const constrainedWidth = await renderedWidth(left);
-  await expect(leftHandle).toHaveAttribute("aria-valuenow", String(constrainedWidth));
-  await expect(rightHandle).toHaveAttribute("aria-valuenow", "220");
-
-  const leftId = (await left.getAttribute("data-side-block-id"))!;
-  await leftHandle.focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => renderedWidth(left)).toBeCloseTo(constrainedWidth, 5);
-  expect((await readRecord(page, leftId))!.width).toBeUndefined();
-
-  await rightHandle.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect.poll(() => renderedWidth(right)).toBeCloseTo(230, 0);
 });
 
 /**
@@ -192,12 +77,12 @@ test("uses each side's actual viewport space in an offset host", async ({ page }
  */
 function addDiscussionNote(id: string): string {
   const demo = (window as SideBlockDemoWindow).__rivtoDemo;
-  const [blockAnchorId] = Array.from(demo.sideNodeStore.getColumn("discussion").blocks).find(
+  const [blockAnchorId] = Array.from(demo.sideNodeStore.getColumn("right").blocks).find(
     ([, nodes]) => nodes.some((node) => node.id === id),
   )!;
   return demo.createEditableSideBlock(demo.editor, {
     type: "note",
-    columnId: "discussion",
+    columnId: "right",
     blockAnchorId,
     container: {
       type: "demo.side-note-container",
@@ -206,7 +91,7 @@ function addDiscussionNote(id: string): string {
   }).id;
 }
 
-test("persists individual comment and note widths in one shared column across Page remount", async ({
+test("keeps configured comment and note widths in one shared column across Page remount", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -237,16 +122,11 @@ test("persists individual comment and note widths in one shared column across Pa
   };
   await expect.poll(discussionGap).toBeCloseTo(8, 0);
   const initial = await renderedWidth(note);
-  await comment.getByRole("separator", { name: /Resize/ }).press("ArrowRight");
-  await expect.poll(async () => (await readRecord(page, commentId))?.width).toBe(initial + 10);
-  expect(await renderedWidth(note)).toBe(initial);
-  expect((await readRecord(page, noteId))?.width).toBeUndefined();
-  await note.getByRole("separator", { name: /Resize/ }).press("ArrowLeft");
-  await expect.poll(async () => (await readRecord(page, noteId))?.width).toBe(initial - 10);
+  await expect(today.getByRole("separator", { name: /Resize .* side content/ })).toHaveCount(0);
   await page.locator('[data-editor-mode="edgeless"]').click();
   await expect(note).toHaveCount(0);
   await page.locator('[data-editor-mode="block"]').click();
-  await expect.poll(() => renderedWidth(note)).toBe(initial - 10);
-  await expect.poll(() => renderedWidth(comment)).toBe(initial + 10);
+  await expect.poll(() => renderedWidth(note)).toBe(initial);
+  await expect.poll(() => renderedWidth(comment)).toBe(initial);
   await expect.poll(discussionGap).toBeCloseTo(8, 0);
 });

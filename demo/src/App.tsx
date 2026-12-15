@@ -1,5 +1,9 @@
 import { commentsExtension } from "./extensions/comments/comments";
-import { getDemoSideStore, type DemoLayoutRef } from "./editor-sides/side-columns";
+import {
+  demoColumnsExtension,
+  getDemoSideStore,
+  type DemoLayoutRef,
+} from "./editor-sides/side-columns";
 import { DocumentHtmlPermissionToggle } from "./extensions/html-surface/document-permissions";
 import { BLOCK_HANDLE_SELECTOR } from "../../packages/react-rivto-editor/src/components/block-handle/constants";
 import { paragraphBlockFactory, separatorBlockFactory } from "@chulane/rivto-react/block-factories";
@@ -12,6 +16,7 @@ import {
   DemoEditorSideConnectorModeProvider,
 } from "./editor-sides/side-connector-mode";
 import { demoSideBlockExtensions } from "./editor-sides/side-note-and-comment-extensions";
+import { renderSideColumn } from "./editor-sides/column-options";
 import { createEditableSideBlock } from "./editor-sides/create-editable-side-block";
 import type { SideBlockPage } from "./editor-sides/side-node-store";
 import {
@@ -103,14 +108,16 @@ const DEMO_OPEN_FILE_ROUTE = "/__rivto_demo_open_file";
  *
  * @param showExamples - Whether the default journal displays side-note examples.
  * @param inspection - Live handle to the Page layout shared with the demo inspection fixture.
- * @returns Side-block extensions for the demo, or an empty list.
+ * @returns The full note and comment setup, only the playground columns for custom comments, or an empty list.
  */
 function enabledSideBlockExtensions(
   showExamples = false,
   inspection?: DemoLayoutRef,
 ): ReactEditorExtension[] {
   if (!demoSideBlocksEnabled(showExamples)) {
-    return [];
+    return new URLSearchParams(window.location.search).has("test_features")
+      ? [demoColumnsExtension(inspection)]
+      : [];
   }
   const commentsMenuOnly = !new URLSearchParams(window.location.search).has("sideBlocks");
   return demoSideBlockExtensions({ commentsMenuOnly, inspection });
@@ -529,6 +536,7 @@ async function createDemoEditor() {
       ...(demoParams.has("test_features") ? { commentsExtension } : {}),
       sideNodeStore: getDemoSideStore(editor),
       getSideBlockPage,
+      renderSideColumn,
       createEditableSideBlock,
     },
   });

@@ -1,8 +1,6 @@
 /** Document-owned data and collaborative order behind the demo's Page columns. */
 import type { DocumentModel, PluginDataChange } from "@chulane/document-model";
 import {
-  assertEditorSideWidth,
-  isEditorSideWidth,
   type SideColumnData,
   type SideNode,
   type SideNodeStore as PageSideNodeStore,
@@ -140,10 +138,10 @@ function nodeCache(data: PluginData): NodeCache {
  *
  * @param previous - Last published snapshot of the column.
  * @param next - Fresh membership after a shared order or type edit.
- * @returns True when neither the shared width nor any anchor list changed.
+ * @returns True when all anchor lists have the same ordered references.
  */
 function sameColumn(previous: SideColumnData, next: SideColumnData): boolean {
-  if (previous.width !== next.width || previous.blocks.size !== next.blocks.size) {
+  if (previous.blocks.size !== next.blocks.size) {
     return false;
   }
   for (const [anchor, items] of previous.blocks) {
@@ -165,14 +163,10 @@ function sameColumn(previous: SideColumnData, next: SideColumnData): boolean {
  * Checks a namespace update before reading the column's membership.
  *
  * @param change - Relative field paths delivered together at the end of one transaction.
- * @param columnId - Host identity of the observed column.
- * @returns Whether this change can affect order, visibility, renderer or column width.
+ * @returns Whether this change can affect order, visibility or renderer.
  */
-function affectsColumn(change: PluginDataChange, columnId: string): boolean {
-  return change.paths.some(([field, id, property]) => {
-    if (field === "columns") {
-      return id === undefined || id === columnId;
-    }
+function affectsColumn(change: PluginDataChange): boolean {
+  return change.paths.some(([field, , property]) => {
     if (field === "nodes") {
       return property === undefined || property === "type";
     }
@@ -205,7 +199,7 @@ export class SideNodeStore implements PageSideNodeStore {
    * Repeated calls are safe once the initial write has reached the caller. If two
    * peers independently create editor_sides, each creates distinct CRDT containers
    * under the same key. On sync only one set survives, so the other peer can lose
-   * its first cards or widths. When enabling sides on an existing document, let
+   * its first cards. When enabling sides on an existing document, let
    * one writer initialize it and sync that update before others start writing.
    *
    * One sequence serves all groups. Concurrent inserts into an empty anchor therefore
@@ -217,9 +211,7 @@ export class SideNodeStore implements PageSideNodeStore {
   prepare(): void {
     const { pluginData, history } = this;
     if (this.order(true) === undefined) {
-      history.batchUpdatesWithoutHistory(() =>
-        pluginData.set(NAMESPACE, { nodes: {}, columns: {}, order: [] }),
-      );
+      history.batchUpdatesWithoutHistory(() => pluginData.set(NAMESPACE, { nodes: {}, order: [] }));
     }
   }
 
@@ -272,7 +264,7 @@ export class SideNodeStore implements PageSideNodeStore {
    * Groups the shared sequence by original block anchor for one column.
    *
    * @param columnId - Stable identity assigned by the host.
-   * @returns Ordered references, including unknown types, and the optional shared width.
+   * @returns Ordered references, including unknown types.
    * A malformed order yields no references so reads never shift the original indexes.
    * @throws If the column ID is an unsafe storage key.
    */
@@ -291,15 +283,14 @@ export class SideNodeStore implements PageSideNodeStore {
         blocks.set(blockAnchorId, group);
       }
     }
-    const width = data.getField(NAMESPACE, ["columns", columnId, "width"]);
-    return isEditorSideWidth(width) ? { width, blocks } : { blocks };
+    return { blocks };
   }
 
   /**
-   * Publishes changed column membership or width while ignoring ordinary content edits.
+   * Publishes changed column membership while ignoring ordinary content edits.
    *
    * @param columnId - Stable identity assigned by the host.
-   * @param listener - Invoked only after effective membership, renderer or width changes.
+   * @param listener - Invoked only after effective membership or renderer changes.
    * @returns Disposer releasing this view's namespace subscription.
    */
   subscribeColumn(columnId: string, listener: () => void): () => void {
@@ -307,7 +298,7 @@ export class SideNodeStore implements PageSideNodeStore {
     nodeCache(this.pluginData);
     let previous = this.getColumn(columnId);
     return this.pluginData.subscribe(NAMESPACE, (change) => {
-      if (!affectsColumn(change, columnId)) {
+      if (!affectsColumn(change)) {
         return;
       }
       const next = this.getColumn(columnId);
@@ -324,21 +315,18 @@ export class SideNodeStore implements PageSideNodeStore {
    * @param columnId - Host column selected by the command.
    * @param blockAnchorId - Stable authored block reference retained while unmounted.
    * @param index - Position in the persisted anchor group, excluding transient components.
-   * @param node - Unique ID, renderer type, portable data record and optional item width.
+   * @param node - Unique ID, renderer type and portable data record.
    * @returns The node and membership can be read from this document.
-   * @throws If identity, data, width, insertion index or stored order is invalid.
+   * @throws If identity, data, insertion index or stored order is invalid.
    */
   insert(columnId: string, blockAnchorId: string, index: number, node: SideNode): void {
-    const { id, type, data, width } = node;
+    const { id, type, data } = node;
     if (
       [id, columnId, blockAnchorId, type].some((key) => typeof key !== "string" || !key.trim()) ||
       isDangerousKey(id) ||
       isDangerousKey(columnId)
     ) {
       throw new TypeError("Invalid side node identity");
-    }
-    if (width !== undefined) {
-      assertEditorSideWidth(width, "Side item width");
     }
     assertPortableRecord(data, "Side node data");
     const { pluginData, history } = this;
@@ -362,11 +350,7 @@ export class SideNodeStore implements PageSideNodeStore {
       this.prepare();
     }
     history.batchUpdates(() => {
-      pluginData.setField(
-        NAMESPACE,
-        ["nodes", id],
-        width === undefined ? { type, data } : { type, data, width },
-      );
+      pluginData.setField(NAMESPACE, ["nodes", id], { type, data });
       pluginData.splice(NAMESPACE, "order", position, 0, { columnId, blockAnchorId, id });
     });
   }
@@ -413,6 +397,10 @@ export class SideNodeStore implements PageSideNodeStore {
   /**
    * Replaces one field in the extension-owned data map of an existing node.
    *
+   * Check that the node still exists before writing a nested field. A late
+   * update must not recreate a node removed concurrently by another peer.
+   * Identical values leave the stored field and undo history untouched.
+   *
    * @param id - Node identity, ignored if removed.
    * @param key - Top-level field or nonempty path inside existing data maps.
    * @param value - Portable replacement value.
@@ -424,7 +412,15 @@ export class SideNodeStore implements PageSideNodeStore {
     if (!path.length) {
       throw new TypeError("Side node data field is required");
     }
-    this.writeNodeField(id, ["data", ...path], value);
+    const { pluginData, history } = this;
+    const field = ["nodes", id, "data", ...path];
+    if (
+      pluginData.getField(NAMESPACE, ["nodes", id, "type"]) === undefined ||
+      (value !== undefined && pluginData.getField(NAMESPACE, field) === value)
+    ) {
+      return;
+    }
+    history.batchUpdates(() => pluginData.setField(NAMESPACE, field, value));
   }
 
   /**
@@ -445,64 +441,6 @@ export class SideNodeStore implements PageSideNodeStore {
   }
 
   /**
-   * Persists an individual width independently of the component's content.
-   *
-   * @param id - Node to resize, ignored after deletion.
-   * @param width - Preferred width in CSS pixels.
-   * @returns Commits the changed width in one history operation.
-   * @throws For an invalid preferred width.
-   */
-  setNodeWidth(id: string, width: number): void {
-    assertEditorSideWidth(width, "Side item width");
-    this.writeNodeField(id, ["width"], width);
-  }
-
-  /**
-   * Persists a shared column preference independently of individual nodes.
-   *
-   * @param columnId - Stable column ID.
-   * @param width - Preferred width in CSS pixels.
-   * @returns Commits a changed preference in one history operation.
-   * @throws For an invalid preferred width or unsafe column ID.
-   */
-  setColumnWidth(columnId: string, width: number): void {
-    assertEditorSideWidth(width, "Side column width");
-    if (!columnId.trim()) {
-      throw new TypeError("Side column ID is required");
-    }
-    const { pluginData, history } = this;
-    if (pluginData.getField(NAMESPACE, ["columns", columnId, "width"]) === width) {
-      return;
-    }
-    // A resize can be the first write even without cards. The same prepare() rule applies.
-    if (pluginData.getField(NAMESPACE, "columns") === undefined) {
-      this.prepare();
-    }
-    history.batchUpdates(() => pluginData.setField(NAMESPACE, ["columns", columnId], { width }));
-  }
-
-  /**
-   * Writes a single shared field without recreating a concurrently removed node.
-   *
-   * @param id - Persistent node identity.
-   * @param path - Nested map path inside that node.
-   * @param value - Portable replacement for this field alone.
-   * @returns The requested field changed unless the node was missing or the value identical.
-   * @throws For unsupported values, unsafe paths or missing parent maps.
-   */
-  private writeNodeField(id: string, path: readonly string[], value: unknown): void {
-    const { pluginData, history } = this;
-    const field = ["nodes", id, ...path];
-    if (
-      pluginData.getField(NAMESPACE, ["nodes", id, "type"]) === undefined ||
-      (value !== undefined && pluginData.getField(NAMESPACE, field) === value)
-    ) {
-      return;
-    }
-    history.batchUpdates(() => pluginData.setField(NAMESPACE, field, value));
-  }
-
-  /**
    * Reads the current record directly, including writes inside an active history batch.
    *
    * @param id - Stable node key, kept outside the persisted payload.
@@ -513,8 +451,8 @@ export class SideNodeStore implements PageSideNodeStore {
     if (typeof node?.type !== "string" || !node.type.trim() || !isPortableRecord(node.data)) {
       return undefined;
     }
-    const { type, data, width } = node;
-    return isEditorSideWidth(width) ? { id, type, data, width } : { id, type, data };
+    const { type, data } = node;
+    return { id, type, data };
   }
 
   /**

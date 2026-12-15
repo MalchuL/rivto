@@ -262,7 +262,7 @@ test("adds and removes independent blocks on both sides without moving the page"
     }, id);
     expect(snapshotData).toEqual({
       data: { rootBlockId: saved.rootBlockId },
-      columnId: `${placement}-notes`,
+      columnId: placement === "right" ? "right" : "left-notes",
     });
     const snapshotBlocks = await page.evaluate((rootId) => {
       const demo = (window as SideBlockDemoWindow).__rivtoDemo;
@@ -290,7 +290,7 @@ test("adds and removes independent blocks on both sides without moving the page"
   });
 });
 
-test("mounts existing data in a runtime column and removes that column on extension cleanup", async ({
+test("renders existing nodes after Page registration and hides them on extension cleanup", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -314,7 +314,7 @@ test("mounts existing data in a runtime column and removes that column on extens
     return reactEditor.extensions.install({
       id: "test.runtime-notes",
       setup: () =>
-        sideLayout.getColumn("right")!.register({
+        sideLayout.register({
           type: "test.runtime-note",
           render: ({ id }) => `Mounted ${id}`,
         }),

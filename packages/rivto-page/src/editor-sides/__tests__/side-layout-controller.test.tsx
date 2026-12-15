@@ -4,18 +4,8 @@ import type { SideNodeStore } from "../side-node-store";
 
 test("keeps per-anchor list order and stable identities across removal", () => {
   const layout = new SideLayoutController();
-  const column = layout.addColumn({ position: "center" });
-  expect(column.options).toEqual({
-    id: expect.any(String),
-    resize: "none",
-    position: "center",
-    width: 280,
-    gap: 8,
-    offset: 0,
-    spacing: "reserve",
-    alignment: "center",
-    overlap: "down",
-  });
+  const column = layout.addColumn({});
+  expect(column.options.id).toEqual(expect.any(String));
   const last = column.append("first", <span>Last</span>);
   const other = column.append("second", "Another anchor");
   const first = column.prepend("first", "First");
@@ -36,8 +26,8 @@ test("notifies only the owning layout and detaches removed columns", () => {
   const layout = new SideLayoutController();
   const listener = jest.fn();
   const unsubscribe = layout.subscribe(listener);
-  const left = layout.addColumn({ position: "left", gap: 0, width: "60%" });
-  const right = layout.addColumn({ position: "right" });
+  const left = layout.addColumn({});
+  const right = layout.addColumn({});
   const first = left.append("same", "left");
   const second = right.append("same", "right");
   expect(first).not.toBe(second);
@@ -52,22 +42,13 @@ test("notifies only the owning layout and detaches removed columns", () => {
   layout.destroy();
   expect(layout.snapshot).toEqual([]);
   expect(right.remove(second)).toBe(false);
-  expect(() => layout.addColumn({ position: "right" })).toThrow("destroyed");
+  expect(() => layout.addColumn({})).toThrow("destroyed");
   expect(listener).toHaveBeenCalledTimes(5);
 });
 
-test("rejects malformed geometry and invalid insertions before publication", () => {
+test("rejects invalid insertions before publication", () => {
   const layout = new SideLayoutController();
-  for (const invalid of [
-    { gap: -1 },
-    { offset: NaN },
-    { width: 0 },
-    { width: Infinity },
-    { width: "-2%" as const },
-  ]) {
-    expect(() => layout.addColumn({ position: "center", ...invalid })).toThrow(RangeError);
-  }
-  const column = layout.addColumn({ position: "right" });
+  const column = layout.addColumn({});
   const previous = layout.snapshot;
   expect(() => column.append(" ", "Bad ID")).toThrow(TypeError);
   for (const index of [-1, 0.1, 1, NaN]) {
@@ -86,7 +67,7 @@ function storedColumn() {
   const unsubscribe = jest.fn();
   let notify: () => void;
   const store = {
-    getColumn: () => ({ blocks: new Map([["anchor", refs]]), width: 310 }),
+    getColumn: () => ({ blocks: new Map([["anchor", refs]]) }),
     subscribeColumn: (_id, listener) => {
       notify = listener;
       return unsubscribe;
@@ -110,13 +91,11 @@ function storedColumn() {
       refs.length = 0;
       notify();
     }),
-    setNodeWidth: jest.fn(),
-    setColumnWidth: jest.fn(),
     setData: jest.fn(),
   } satisfies SideNodeStore;
   let next = 0;
   const layout = new SideLayoutController({ store, generateId: () => String(++next) });
-  const column = layout.addColumn({ id: "notes", position: "right", width: 240, resize: "column" });
+  const column = layout.addColumn({ id: "notes" });
   const ids = () => layout.snapshot[0]!.items.map(({ id }) => id);
   return { layout, column, store, unsubscribe, ids };
 }
@@ -126,23 +105,20 @@ test("late registration restores hidden host order and teardown leaves the docum
   const registration = { type: "card", render: () => null };
   expect(layout.getColumn("notes")).toBe(column);
   expect(ids()).toEqual([]);
-  const dispose = column.register(registration);
+  const dispose = layout.register(registration);
   expect(ids()).toEqual(["first", "last"]);
-  expect(() => column.register(registration)).toThrow("duplicate");
-  expect(() => column.register({ ...registration, type: " " })).toThrow("Invalid");
+  expect(() => layout.register(registration)).toThrow("duplicate");
+  expect(() => layout.register({ ...registration, type: " " })).toThrow("Invalid");
   dispose();
   expect(ids()).toEqual([]);
-  column.register(registration);
+  layout.register(registration);
   dispose();
   expect(ids()).toEqual(["first", "last"]);
-  expect(layout.snapshot[0]!.options.width).toBe(310);
-  layout.snapshot[0]!.setWidth!(350);
-  expect(store.setColumnWidth).toHaveBeenCalledWith("notes", 350);
+  expect(layout.snapshot[0]!.options.id).toBe("notes");
   layout.removeColumn(column);
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(layout.getColumn("notes")).toBeUndefined();
-  const second = layout.addColumn({ id: "notes", position: "left" });
-  second.register(registration);
+  layout.addColumn({ id: "notes" });
   expect(ids()).toEqual(["first", "last"]);
   layout.destroy();
   expect(unsubscribe).toHaveBeenCalledTimes(2);
@@ -152,9 +128,9 @@ test("late registration restores hidden host order and teardown leaves the docum
 
 test("inserts into mixed lists and keeps local content before the next surviving stored sibling", () => {
   const { layout, column, store, ids } = storedColumn();
-  column.register({ type: "card", render: () => null });
+  layout.register({ type: "card", render: () => null });
   const local = column.insert("anchor", 1, "Temporary");
-  const saved = column.insert("anchor", 2, { type: "card", data: { label: "Middle" } });
+  const saved = layout.insert("notes", "anchor", 2, { type: "card", data: { label: "Middle" } });
   expect(store.insert).toHaveBeenCalledWith("notes", "anchor", 1, {
     id: saved,
     type: "card",
@@ -163,14 +139,14 @@ test("inserts into mixed lists and keeps local content before the next surviving
   expect(ids()).toEqual(["first", local, saved, "last"]);
   store.insert("notes", "anchor", 1, { id: "remote", type: "card", data: {} });
   expect(ids()).toEqual(["first", "remote", local, saved, "last"]);
-  expect(column.remove(saved)).toBe(true);
+  expect(layout.remove(saved)).toBe(true);
   expect(store.remove).toHaveBeenCalledWith(saved);
   expect(ids()).toEqual(["first", "remote", local, "last"]);
-  const unknown = column.prepend("anchor", { type: "future", data: {} });
+  const unknown = layout.prepend("notes", "anchor", { type: "future", data: {} });
   expect(ids()).not.toContain(unknown);
-  column.register({ type: "future", render: () => null });
+  layout.register({ type: "future", render: () => null });
   expect(ids()[0]).toBe(unknown);
-  column.clear("anchor");
+  layout.clear("notes", "anchor");
   expect(store.clear).toHaveBeenCalledWith("notes", "anchor");
   expect(ids()).toEqual([]);
   layout.destroy();
@@ -179,25 +155,23 @@ test("inserts into mixed lists and keeps local content before the next surviving
 test("rejects collisions and persistence without a stable storage key", () => {
   const { store } = storedColumn();
   const layout = new SideLayoutController({ store, generateId: () => "same" });
-  const a = layout.addColumn({ id: "a", position: "left" });
-  const b = layout.addColumn({ id: "b", position: "right" });
-  expect(() => layout.addColumn({ id: "a", position: "right" })).toThrow("duplicate");
+  const a = layout.addColumn({ id: "a" });
+  const b = layout.addColumn({ id: "b" });
+  expect(() => layout.addColumn({ id: "a" })).toThrow("duplicate");
   expect(a.append("block", "One")).toBe("same");
   expect(() => b.append("block", { type: "card", data: {} })).toThrow("Duplicate");
-  const unnamed = new SideLayoutController({ store }).addColumn({ position: "left" });
+  const unnamed = new SideLayoutController({ store }).addColumn({});
   expect(() => unnamed.append("block", { type: "card", data: {} })).toThrow("stable");
-  const noStore = new SideLayoutController().addColumn({ id: "a", position: "right" });
+  const noStore = new SideLayoutController().addColumn({ id: "a" });
   expect(() => noStore.append("block", { type: "card", data: {} })).toThrow("store");
   const occupied = new SideLayoutController({ store, generateId: () => "first" });
-  expect(() => occupied.addColumn({ id: "x", position: "left" }).append("block", "One")).toThrow(
-    "duplicate",
-  );
+  expect(() => occupied.addColumn({ id: "x" }).append("block", "One")).toThrow("duplicate");
   expect(store.insert).not.toHaveBeenCalled();
 });
 
 test("a host rejecting a mixed clear or insert leaves local nodes and persisted order intact", () => {
   const { layout, column, ids, store } = storedColumn();
-  column.register({ type: "card", render: () => null });
+  layout.register({ type: "card", render: () => null });
   const local = column.insert("anchor", 1, "Local");
   store.clear.mockImplementationOnce(() => {
     throw new Error("Read-only document");
@@ -210,5 +184,21 @@ test("a host rejecting a mixed clear or insert leaves local nodes and persisted 
   expect(() => column.append("anchor", { type: "card", data: {} })).toThrow("Read-only document");
   const end = column.append("anchor", "End");
   expect(ids()).toEqual(["first", local, "last", end]);
+  layout.destroy();
+});
+
+test("routes by column ID without creating missing columns or clearing siblings", () => {
+  const layout = new SideLayoutController();
+  expect(() => layout.append("missing", "block", "text")).toThrow("Unknown side column");
+  expect(layout.snapshot).toHaveLength(0);
+  const left = layout.addColumn({ id: "left" });
+  layout.addColumn({ id: "right" });
+  const a = left.append("block", "A");
+  const b = layout.append("right", "block", "B");
+  expect(layout.remove(b)).toBe(true);
+  expect(layout.remove(b)).toBe(false);
+  expect(layout.snapshot[0]!.items[0]!.id).toBe(a);
+  layout.clear("left");
+  expect(layout.snapshot[0]!.items).toHaveLength(0);
   layout.destroy();
 });

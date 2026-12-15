@@ -1,7 +1,7 @@
 # Чеклист ревью `vs/sidebars`
 
 База сравнения — общий предок с `main` (`66fc2c3713453578ab20ce6ab2e181bed547c1c0`).
-Вершина ветки — `8492cf82`.
+Вершина ветки — `55f4824c`.
 В списке 94 файлов с учётом рабочих изменений Side Layout.
 Тесты, их фикстуры и документация исключены.
 
@@ -28,6 +28,7 @@ git ls-files --others --exclude-standard
       - [ ] [side-connector-mode.tsx](../demo/src/editor-sides/side-connector-mode.tsx)
       - [ ] [side-node-store.ts](../demo/src/editor-sides/side-node-store.ts)
       - [ ] [side-note-and-comment-extensions.ts](../demo/src/editor-sides/side-note-and-comment-extensions.ts)
+      - [ ] [use-side-column-props.ts](../demo/src/editor-sides/use-side-column-props.ts)
     - `extensions/`
       - `comments/`
         - `model/`
@@ -110,6 +111,9 @@ git ls-files --others --exclude-standard
         - `blocks/`
           - [ ] [block-editing-controller.ts](../packages/react-rivto-editor/src/hooks/blocks/block-editing-controller.ts)
           - [ ] [use-block-editing.ts](../packages/react-rivto-editor/src/hooks/blocks/use-block-editing.ts)
+        - `document/`
+          - [ ] [index.ts](../packages/react-rivto-editor/src/hooks/document/index.ts)
+          - [ ] [use-plugin-data.ts](../packages/react-rivto-editor/src/hooks/document/use-plugin-data.ts)
       - `panels/`
         - [ ] [react-panel.ts](../packages/react-rivto-editor/src/panels/react-panel.ts)
         - [ ] [types.ts](../packages/react-rivto-editor/src/panels/types.ts)
@@ -147,14 +151,10 @@ git ls-files --others --exclude-standard
           - [ ] [observe-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/observe-editor-side-layout.ts)
           - [ ] [types.ts](../packages/rivto-page/src/editor-sides/layout/types.ts)
           - [ ] [use-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/use-editor-side-layout.ts)
-        - `resize/`
-          - [ ] [editor-side-width-controller.ts](../packages/rivto-page/src/editor-sides/resize/editor-side-width-controller.ts)
-          - [ ] [editor-side-width-handle.tsx](../packages/rivto-page/src/editor-sides/resize/editor-side-width-handle.tsx)
-          - [ ] [editor-side-width-value.ts](../packages/rivto-page/src/editor-sides/resize/editor-side-width-value.ts)
-          - [ ] [resizable-side-content.tsx](../packages/rivto-page/src/editor-sides/resize/resizable-side-content.tsx)
         - [ ] [editor-sides.css](../packages/rivto-page/src/editor-sides/editor-sides.css)
         - [ ] [editor-sides.tsx](../packages/rivto-page/src/editor-sides/editor-sides.tsx)
         - [ ] [side-column-order.ts](../packages/rivto-page/src/editor-sides/side-column-order.ts)
+        - [ ] [side-column-style.ts](../packages/rivto-page/src/editor-sides/side-column-style.ts)
         - [ ] [side-column.ts](../packages/rivto-page/src/editor-sides/side-column.ts)
         - [ ] [side-layout-controller.ts](../packages/rivto-page/src/editor-sides/side-layout-controller.ts)
         - [ ] [side-node-store.ts](../packages/rivto-page/src/editor-sides/side-node-store.ts)

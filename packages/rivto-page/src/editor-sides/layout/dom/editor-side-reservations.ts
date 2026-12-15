@@ -57,7 +57,9 @@ export class EditorSideReservations {
     for (const measured of measurements) {
       const { id, anchor: block, options, height, blockTop, blockBottom } = measured;
       mountedBlocks.add(block);
-      if (options.spacing === "reserve") {
+      // A host can stack cards below the page on narrow screens. Static items
+      // already occupy space there and must not also expand their anchor rows.
+      if (options.spacing === "reserve" && getComputedStyle(measured.item).position !== "static") {
         const itemTop = positions[id]!.top;
         const itemBottom = itemTop + height;
         // Cards on the same block share the space beyond each edge.

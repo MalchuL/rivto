@@ -7,6 +7,7 @@ import {
   type ReactPanelApi,
 } from "@chulane/rivto-react";
 import { getStoredSideNoteContainer } from "../extensions/side-notes/side-note-model";
+import { demoColumns } from "./column-options";
 import { SideNodeStore } from "./side-node-store";
 
 type Layout = NonNullable<ReactPanelApi["sideLayout"]>;
@@ -50,27 +51,40 @@ export function getDemoSideStore(editor: SideBlockEditor): SideNodeStore {
 }
 
 /**
- * Publishes the inspected Page's layout while the host surface is attached.
+ * Installs host columns before extensions mount and optionally exposes the Page for inspection.
  *
- * @param inspection - Live handle for the playground's primary journal.
- * @returns Extension installing and releasing the handle with the lifetime of the Page.
+ * @param inspection - Optional live handle for the playground's primary journal.
+ * @returns Extension releasing the handle and columns when the Page is detached.
  */
-export function demoColumnsExtension(inspection: DemoLayoutRef): ReactEditorExtension {
+export function demoColumnsExtension(inspection?: DemoLayoutRef): ReactEditorExtension {
   /**
-   * Tracks the live layout for this Page, ignoring nested panels and other surfaces.
+   * Creates each column once per Page, ignoring nested panels and other surfaces.
+   *
+   * The document stores membership and order. Renderers register independently
+   * of these columns, so removing one extension preserves another's entries.
+   * The standalone comment playground only uses the right column.
    *
    * @returns No additional presentation.
    */
-  function InspectColumns() {
+  function DemoColumns() {
     const panel = useReactPanel();
     useLayoutEffect(() => {
       const { sideLayout } = panel;
       if (!sideLayout) {
         return;
       }
-      inspection.current = sideLayout;
+      const renderers = panel.rootBlockId ? demoColumns : { right: demoColumns.right };
+      const columns = Object.entries(renderers).map(([id, render]) =>
+        sideLayout.addColumn({ id, render }),
+      );
+      if (inspection) {
+        inspection.current = sideLayout;
+      }
       return () => {
-        if (inspection.current === sideLayout) {
+        for (const column of columns) {
+          sideLayout.removeColumn(column);
+        }
+        if (inspection?.current === sideLayout) {
           inspection.current = undefined;
         }
       };
@@ -80,13 +94,13 @@ export function demoColumnsExtension(inspection: DemoLayoutRef): ReactEditorExte
   return {
     id: "demo.side-columns",
     /**
-     * Registers the inspector in the current surface's panel context.
+     * Registers column setup and the inspector in the current surface's panel context.
      *
      * @param editor - Editor owning this demo extension's surface registrations.
-     * @returns Installs the inspector until the extension is removed.
+     * @returns Installs the columns and inspector until the extension is removed.
      */
     setup: (editor) => {
-      editor.extensions.mount(InspectColumns, "afterSurface");
+      editor.extensions.mount(DemoColumns, "beforeSurface");
     },
   };
 }

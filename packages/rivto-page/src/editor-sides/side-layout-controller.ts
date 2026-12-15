@@ -5,6 +5,8 @@ import {
   type SideColumn,
   type SideColumnOptions,
   type SideColumnItem,
+  type SideContent,
+  type SideNodeRegistration,
 } from "./side-column";
 import type { SideNodeStore } from "./side-node-store";
 
@@ -22,21 +24,17 @@ export interface SideLayoutControllerOptions {
 
 /** Content and rules captured together for one render and layout pass. */
 export interface SideColumnSnapshot {
-  /** Shared placement rules, including the stable column ID and saved column width. */
-  readonly options: Required<SideColumnOptions>;
+  /** Stable ID and optional host renderer for this column. */
+  readonly options: SideColumn["options"];
+  /** List operations scoped to this column for use by its renderer. */
+  readonly operations: Omit<SideColumn, "options">;
   /** Items grouped by original anchor in list order, retaining the supplied React nodes. */
   readonly items: readonly SideColumnItem[];
-  /**
-   * Commits a shared width when column resizing is enabled.
-   *
-   * @param width - Preferred width in CSS pixels.
-   * @returns Updates the host preference or this temporary column's width.
-   */
-  readonly setWidth?: (width: number) => void;
 }
 
 /** Owns the ordered side columns for a single occurrence of a Page. */
 export class SideLayoutController {
+  private readonly registrations = new Map<string, SideNodeRegistration>();
   private readonly columns = new Map<string, MountedSideColumn>();
   private readonly listeners = new Listeners<{ changed: void }>();
   private destroyed = false;
@@ -57,10 +55,12 @@ export class SideLayoutController {
   /**
    * Reads all columns in creation order, including empty columns.
    *
-   * @returns A referentially stable snapshot until membership, renderer or column geometry changes.
+   * @returns A referentially stable snapshot until membership, ordering or a renderer registration changes.
    */
   get snapshot(): readonly SideColumnSnapshot[] {
-    return (this.current ??= Array.from(this.columns.values(), (column) => column.snapshot));
+    return (this.current ??= Array.from(this.columns.values(), (column) =>
+      column.getSnapshot(this.registrations),
+    ));
   }
 
   /**
@@ -76,11 +76,105 @@ export class SideLayoutController {
   }
 
   /**
+   * Mounts the matching stored nodes across this Page, including previously unknown types.
+   *
+   * @param registration - Unique renderer for a stored node type.
+   * @returns An idempotent disposer hiding this renderer's nodes without deleting data.
+   * @throws If destroyed or if the type is empty or already registered here.
+   */
+  register(registration: SideNodeRegistration): () => void {
+    this.assertActive();
+    const { type } = registration;
+    if (!type.trim() || this.registrations.has(type)) {
+      throw new TypeError(`Invalid or duplicate side node type "${type}"`);
+    }
+    this.registrations.set(type, registration);
+    let active = true;
+    this.publish();
+    return () => {
+      if (active && this.registrations.get(type) === registration) {
+        active = false;
+        this.registrations.delete(type);
+        this.publish();
+      }
+    };
+  }
+
+  /**
+   * Places content after the last item at an anchor in a mounted column.
+   *
+   * @param columnId - ID chosen by the host when adding the column.
+   * @param blockAnchorId - Block owning the ordered list.
+   * @param content - Temporary React child or stored node description.
+   * @returns The generated item ID used for removal.
+   * @throws If destroyed, the column is missing, or the column rejects the insertion.
+   */
+  append(columnId: string, blockAnchorId: string, content: SideContent): string {
+    return this.requireColumn(columnId).append(blockAnchorId, content);
+  }
+
+  /**
+   * Places content before the first item at an anchor in a mounted column.
+   *
+   * @param columnId - ID chosen by the host when adding the column.
+   * @param blockAnchorId - Block owning the ordered list.
+   * @param content - Temporary React child or stored node description.
+   * @returns The generated item ID used for removal.
+   * @throws If destroyed, the column is missing, or the column rejects the insertion.
+   */
+  prepend(columnId: string, blockAnchorId: string, content: SideContent): string {
+    return this.requireColumn(columnId).prepend(blockAnchorId, content);
+  }
+
+  /**
+   * Places content at the given position at an anchor in a mounted column.
+   *
+   * @param columnId - ID chosen by the host when adding the column.
+   * @param blockAnchorId - Block owning the ordered list.
+   * @param index - Zero-based position including temporary items, up to the list length.
+   * @param content - Temporary React child or stored node description.
+   * @returns The generated item ID used for removal.
+   * @throws If destroyed, the column is missing, or the column rejects the insertion.
+   */
+  insert(columnId: string, blockAnchorId: string, index: number, content: SideContent): string {
+    return this.requireColumn(columnId).insert(blockAnchorId, index, content);
+  }
+
+  /**
+   * Removes a temporary or stored item from its mounted column, including hidden types.
+   *
+   * @param itemId - Page-wide identity returned by an insertion.
+   * @returns Whether a column removed the item.
+   * @throws If destroyed or the host rejects deletion.
+   */
+  remove(itemId: string): boolean {
+    this.assertActive();
+    for (const column of this.columns.values()) {
+      if (column.remove(itemId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Clears one anchor or the entire column, including stored nodes.
+   *
+   * @param columnId - Mounted column to clear.
+   * @param blockAnchorId - Restrict removal to this block when supplied.
+   * @returns Removes matching items and publishes the change.
+   * @throws If destroyed, the column is missing or deletion fails.
+   */
+  clear(columnId: string, blockAnchorId?: string): void {
+    this.requireColumn(columnId).clear(blockAnchorId);
+  }
+
+  /**
    * Attaches an independent column until removal or Page disposal.
    *
-   * @param options - Host geometry and optional stable ID. Unnamed columns are always temporary.
+   * @param options - Host renderer and optional stable ID. Unnamed columns are always temporary.
    * @returns The mounted column to receive arbitrary React nodes and persisted content.
-   * @throws If destroyed, the ID is blank or taken, geometry is invalid, or notification fails.
+   * @throws If destroyed, the ID is blank or taken, or notification fails.
    */
   addColumn(options: SideColumnOptions): SideColumn {
     this.assertActive();
@@ -140,11 +234,28 @@ export class SideLayoutController {
       column.detach();
     }
     this.columns.clear();
+    this.registrations.clear();
     try {
       this.publish();
     } finally {
       this.listeners.clear();
     }
+  }
+
+  /**
+   * Resolves the host's column without guessing geometry for an unknown ID.
+   *
+   * @param id - Column targeted by a mutation.
+   * @returns The mounted column.
+   * @throws If the Page was destroyed or the ID is unknown.
+   */
+  private requireColumn(id: string): SideColumn {
+    this.assertActive();
+    const column = this.getColumn(id);
+    if (!column) {
+      throw new Error(`Unknown side column "${id}"`);
+    }
+    return column;
   }
 
   /**

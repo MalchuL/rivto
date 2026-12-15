@@ -64,7 +64,7 @@ test("installs on an ordinary Page without preparing the document or remounting 
       if (!layout) {
         return;
       }
-      const column = layout.addColumn({ position: "right" });
+      const column = layout.addColumn({});
       column.append(anchor.id, <button onClick={click}>Initial</button>);
       return () => {
         layout.removeColumn(column);
@@ -133,7 +133,7 @@ test("publishes the live controller before child effects and clears it on strict
       panel = current;
       if (layout) {
         seen.add(layout);
-        const column = layout.addColumn({ id: "test", position: "right" });
+        const column = layout.addColumn({ id: "test" });
         return () => {
           layout.removeColumn(column);
         };
@@ -159,7 +159,7 @@ test("publishes the live controller before child effects and clears it on strict
   expect(seen).toEqual(new Set([initial, panel!.sideLayout]));
   expect(panel!.sideLayout).not.toBe(initial);
   expect(panel!.sideLayout?.getColumn("test")).toBeDefined();
-  expect(() => initial.addColumn({ position: "left" })).toThrow();
+  expect(() => initial.addColumn({})).toThrow();
   await act(async () => view.render(null));
   expect(panel!.sideLayout).toBeUndefined();
 });
@@ -174,7 +174,7 @@ test("gives concurrent Pages independent column lifetimes and skips an embedding
         return;
       }
       layouts.add(layout);
-      const column = layout.addColumn({ position: "right" });
+      const column = layout.addColumn({});
       column.append(anchor.id, "Visible");
       return () => {
         layouts.delete(layout);
@@ -213,7 +213,7 @@ test("surface effects see only the live Page layout after a presentation change"
       const { sideLayout } = panel;
       seen.push(!!sideLayout);
       if (sideLayout) {
-        const column = sideLayout.addColumn({ id: "discussion", position: "right" });
+        const column = sideLayout.addColumn({ id: "discussion" });
         column.append(anchor.id, "Discussion");
       }
     }, [panel]);

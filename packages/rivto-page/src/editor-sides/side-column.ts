@@ -5,36 +5,23 @@ import type { SideColumnSnapshot } from "./side-layout-controller";
 import type { SideNode, SideNodeStore } from "./side-node-store";
 import { SideNodeContent } from "./use-side-node";
 
-/** Geometry shared by all groups within one independent column. */
+/** Identity passed to the column renderer within its own Page occurrence. */
+export type SideColumnProps = { readonly id: string };
+
+/** Identity and presentation chosen by the host for one independent column. */
 export interface SideColumnOptions {
   /** Stable storage key shared between Page occurrences. Omit for a generated, temporary-only column. */
   readonly id?: string;
-  /** Physical edge of the page, or its horizontal center line. */
-  readonly position: "left" | "center" | "right";
-  /** CSS pixels outward from the edge or rightward from center. Defaults to zero. */
-  readonly offset?: number;
-  /** Default item width in CSS pixels or as a percentage of the page. Defaults to 280px. */
-  readonly width?: number | `${number}%`;
-  /** Minimum space between stacked components in CSS pixels. Defaults to 8. */
-  readonly gap?: number;
-  /** Center on the row by default. Before and after use the whole visible subtree. */
-  readonly alignment?: "before" | "top" | "center" | "bottom" | "after";
-  /** Reserve space around the block by default. Flow leaves page content in place. */
-  readonly spacing?: "reserve" | "flow";
-  /** Resolve collisions between groups by pushing later groups down by default. */
-  readonly overlap?: "down" | "uniform" | "allow";
-  /** No handle by default. Opt into shared column width or individually resizable registered items. */
-  readonly resize?: "none" | "column" | "item";
+  /** Replaces the default SideColumn wrapper. Mount SideColumnContent once to display the items. */
+  readonly render?: ComponentType<SideColumnProps>;
 }
 
-/** A type resolves only inside the column where its renderer is registered. */
+/** A type resolves across every current and future column of one Page. */
 export interface SideNodeRegistration {
-  /** Nonblank type stored on persistent nodes in this column. */
+  /** Nonblank type stored on persistent nodes in this Page. */
   readonly type: string;
   /** Component receiving only the stored identity. Read data with useSideNode(id). */
   readonly render: ComponentType<{ readonly id: string }>;
-  /** Enable individual width controls in an item-resizable column. Defaults to false. */
-  readonly resizable?: boolean;
 }
 
 /** One mounted layout identity. Temporary items never enter the document. */
@@ -49,31 +36,30 @@ export interface SideColumnItem {
   readonly stored: boolean;
 }
 
-type SideContent = ReactNode | Pick<SideNode, "type" | "data">;
+/** A temporary React child or a persistent description interpreted by the host. */
+export type SideContent = ReactNode | Pick<SideNode, "type" | "data">;
 
 /** Column operations borrowed by extensions, excluding owner-only teardown and snapshots. */
 export type SideColumn = Pick<
   MountedSideColumn,
-  "options" | "register" | "append" | "prepend" | "insert" | "remove" | "clear"
+  "options" | "append" | "prepend" | "insert" | "remove" | "clear"
 >;
 
-/** An ordered list per block with one set of positioning rules for the column. */
+/** An ordered list per block with one column identity and an optional React renderer. */
 export class MountedSideColumn {
-  /** Validated positioning options, captured on creation and shared by all items. */
-  readonly options: Required<SideColumnOptions>;
+  /** Stable identity and optional component, captured for the lifetime of the column. */
+  readonly options: SideColumnOptions & { readonly id: string };
   private readonly groups = new Map<string, SideEntry[]>();
-  private readonly registrations = new Map<string, SideNodeRegistration>();
   private unsubscribe?: () => void;
-  private savedWidth?: number;
 
   /**
-   * Captures a column's geometry for its entire lifetime in one layout.
+   * Captures a column's identity and renderer for its entire lifetime in one layout.
    *
-   * @param options - Host positioning rules with optional defaults and resolved identity.
-   * @param store - Optional host storage for typed entries and shared width.
+   * @param options - Optional React renderer with a resolved column identity.
+   * @param store - Optional host storage for typed entries.
    * @param generateId - Allocates a unique identity for every new item.
    * @param publish - Invalidates the controller snapshot when membership changes.
-   * @throws If the width, offset or gap is invalid or the store cannot be read or observed.
+   * @throws If the store cannot be read or observed.
    */
   constructor(
     options: SideColumnOptions & { readonly id: string },
@@ -81,29 +67,8 @@ export class MountedSideColumn {
     private generateId: (() => string) | undefined,
     private publish: (() => void) | undefined,
   ) {
-    const {
-      id,
-      position,
-      offset = 0,
-      width = 280,
-      gap = 8,
-      alignment = "center",
-      spacing = "reserve",
-      overlap = "down",
-      resize = "none",
-    } = options;
-    if (!Number.isFinite(offset) || !Number.isFinite(gap) || gap < 0) {
-      throw new RangeError("Column offset and gap must be finite and gap must be nonnegative");
-    }
-    const size = typeof width === "number" ? width : parseFloat(width);
-    if (
-      !Number.isFinite(size) ||
-      size <= 0 ||
-      (typeof width === "string" && !/^\d*\.?\d+%$/.test(width))
-    ) {
-      throw new RangeError("Column width must be a positive number of CSS pixels or percentage");
-    }
-    this.options = { id, position, offset, width, gap, alignment, spacing, overlap, resize };
+    const { id, render } = options;
+    this.options = { id, render };
     if (store) {
       this.refresh(store);
       this.unsubscribe = store.subscribeColumn(id, () => {
@@ -116,62 +81,32 @@ export class MountedSideColumn {
   /**
    * Collects visible registrations and temporary nodes in their mixed list order.
    *
+   * @param registrations - Current Page renderers borrowed for this render pass.
    * @returns A detached render list. Unknown node types stay in their original lists.
    */
-  get snapshot(): SideColumnSnapshot {
+  getSnapshot(registrations: ReadonlyMap<string, SideNodeRegistration>): SideColumnSnapshot {
     const items: SideColumnItem[] = [];
-    const { resize, position, width } = this.options;
-    const canResize = position !== "center" || typeof width === "number";
     for (const [blockAnchorId, entries] of this.groups) {
       for (const entry of entries) {
         if ("content" in entry) {
           items.push({ ...entry, blockAnchorId, stored: false });
           continue;
         }
-        const registration = this.registrations.get(entry.type);
+        const registration = registrations.get(entry.type);
         if (registration && this.store) {
           const content = createElement(SideNodeContent, {
             id: entry.id,
             store: this.store,
             registration,
-            resizable: canResize && resize === "item" && registration.resizable === true,
           });
           items.push({ id: entry.id, blockAnchorId, content, stored: true });
         }
       }
     }
     return {
-      options:
-        !canResize || this.savedWidth === undefined
-          ? this.options
-          : { ...this.options, width: this.savedWidth },
+      options: this.options,
+      operations: this,
       items,
-      setWidth: canResize && resize === "column" ? this.setWidth : undefined,
-    };
-  }
-
-  /**
-   * Mounts the matching stored nodes in this column, including previously unknown types.
-   *
-   * @param registration - Unique renderer and its opt-in item resize policy.
-   * @returns An idempotent disposer hiding this renderer's nodes without deleting data.
-   * @throws If detached or if the type is empty or already registered here.
-   */
-  register(registration: SideNodeRegistration): () => void {
-    this.assertActive();
-    const { type } = registration;
-    if (!type.trim() || this.registrations.has(type)) {
-      throw new TypeError(`Invalid or duplicate side node type "${type}"`);
-    }
-    this.registrations.set(type, registration);
-    let active = true;
-    this.publish?.();
-    return () => {
-      if (active && this.registrations.get(type) === registration) {
-        active = false;
-        this.registrations.delete(type);
-        this.publish?.();
-      }
     };
   }
 
@@ -323,9 +258,9 @@ export class MountedSideColumn {
   }
 
   /**
-   * Releases the controller, subscriptions, registrations and React nodes on Page teardown.
+   * Releases the controller, subscriptions and both temporary and stored React nodes on Page teardown.
    *
-   * @returns Leaves the host's document and saved widths untouched.
+   * @returns Leaves the host's document untouched.
    */
   detach(): void {
     this.publish = undefined;
@@ -334,7 +269,6 @@ export class MountedSideColumn {
     this.unsubscribe = undefined;
     this.store = undefined;
     this.groups.clear();
-    this.registrations.clear();
   }
 
   /**
@@ -352,27 +286,11 @@ export class MountedSideColumn {
   /**
    * Merges the latest stable references while retaining local React nodes.
    *
-   * @param store - Host whose membership and width have changed.
+   * @param store - Host whose membership has changed.
    * @returns Updates the ordered lists without reading individual payloads.
    */
   private refresh(store: Pick<SideNodeStore, "getColumn">): void {
     const data = store.getColumn(this.options.id);
-    this.savedWidth = data.width;
     mergeColumnItems(this.groups, data);
   }
-
-  /**
-   * Commits one shared resize gesture to the host or a local standalone layout.
-   *
-   * @param width - Preferred width in CSS pixels.
-   * @returns Repositions every item in this column with the saved width.
-   */
-  private readonly setWidth = (width: number): void => {
-    if (this.store) {
-      this.store.setColumnWidth(this.options.id, width);
-    } else {
-      this.savedWidth = width;
-      this.publish?.();
-    }
-  };
 }

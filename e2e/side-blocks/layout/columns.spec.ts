@@ -60,10 +60,16 @@ test("shares one 108px reservation across adjacent subtrees and splits it on ins
 }) => {
   const { today, first, second, ids, base } = await createOutline(page);
   const fixture = await page.evaluateHandle(({ parent, following }) => {
-    const { sideLayout } = (window as SideBlockDemoWindow).__rivtoDemo;
-    const left = sideLayout.addColumn({ position: "left", alignment: "after" });
-    const right = sideLayout.addColumn({ position: "right", alignment: "before" });
-    const flow = sideLayout.addColumn({ position: "right", alignment: "before", spacing: "flow" });
+    const { sideLayout, renderSideColumn } = (window as SideBlockDemoWindow).__rivtoDemo;
+    const left = sideLayout.addColumn({
+      render: () => renderSideColumn("left", 280, 0, { alignment: "after" }),
+    });
+    const right = sideLayout.addColumn({
+      render: () => renderSideColumn("right", 280, 0, { alignment: "before" }),
+    });
+    const flow = sideLayout.addColumn({
+      render: () => renderSideColumn("right", 280, 0, { alignment: "before", spacing: "flow" }),
+    });
     left.append(parent, "Left bottom");
     left.prepend(parent, "Left top");
     right.append(following, "Right before");
@@ -110,12 +116,9 @@ test("stacks a final nested child before its parent at one centered subtree edge
 }) => {
   const { today, first, second, ids, base } = await createOutline(page);
   await page.evaluate(({ parent, leaf }) => {
-    const { sideLayout } = (window as SideBlockDemoWindow).__rivtoDemo;
+    const { sideLayout, renderSideColumn } = (window as SideBlockDemoWindow).__rivtoDemo;
     const center = sideLayout.addColumn({
-      position: "center",
-      alignment: "after",
-      width: "50%",
-      offset: -24,
+      render: () => renderSideColumn("center", "50%", -24, { alignment: "after" }),
     });
     center.append(parent, "After parent");
     center.append(leaf, "After leaf");
@@ -150,9 +153,13 @@ test("uses a plain item's full width above 960px and clips only to the actual vi
   const today = page.locator('[data-journal-document="today"]');
   await expect(today.locator(".page-surface [data-block-content]").first()).toBeVisible();
   await page.evaluate(() => {
-    const { editor, getSideBlockPage, sideLayout } = (window as SideBlockDemoWindow).__rivtoDemo;
+    const { editor, getSideBlockPage, sideLayout, renderSideColumn } = (
+      window as SideBlockDemoWindow
+    ).__rivtoDemo;
     const { pageRootId } = getSideBlockPage(editor.getDocument())!;
-    const column = sideLayout.addColumn({ position: "right", width: 1030, spacing: "flow" });
+    const column = sideLayout.addColumn({
+      render: () => renderSideColumn("right", 1030, 0, { spacing: "flow" }),
+    });
     column.append(editor.blocks.getChildIds(pageRootId)[0]!, "Plain wide content");
   });
   const item = today.getByText("Plain wide content", { exact: true });
@@ -165,86 +172,7 @@ test("uses a plain item's full width above 960px and clips only to the actual vi
       return bounds.x + bounds.width;
     })
     .toBeCloseTo(1440, 0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
   await page.setViewportSize({ width: 3200, height: 1000 });
   await expect.poll(async () => (await item.boundingBox())?.width).toBeCloseTo(1030, 0);
-});
-
-/**
- * Installs one persistent and one temporary item at a visible root in a named column.
- *
- * @param page - Demo whose document adapter stores column widths in undo history.
- * @returns Both frames and a reader for the shared preference independent of CSS.
- */
-async function createResizableColumn(page: Page) {
-  await page.setViewportSize({ width: 1920, height: 1000 });
-  await page.goto("/?sideBlocks=1");
-  const today = page.locator('[data-journal-document="today"]');
-  await expect(today.locator(".page-surface [data-block-content]").first()).toBeVisible();
-  const id = await page.evaluate(() => {
-    const { editor, getSideBlockPage, sideLayout } = (window as SideBlockDemoWindow).__rivtoDemo;
-    const { pageRootId } = getSideBlockPage(editor.getDocument())!;
-    const anchor = editor.blocks.getChildIds(pageRootId)[0]!;
-    const column = sideLayout.addColumn({
-      id: "shared-width",
-      position: "right",
-      resize: "column",
-      width: 220,
-    });
-    column.register({ type: "label", render: () => "Stored label" });
-    const nodeId = column.append(anchor, { type: "label", data: {} });
-    column.append(anchor, "Temporary label");
-    return nodeId;
-  });
-  const items = today.locator('[data-side-column-id="shared-width"]');
-  await expect(items).toHaveText(["Stored label", "Temporary label"]);
-  const savedWidth = () =>
-    page.evaluate(
-      () =>
-        (window as SideBlockDemoWindow).__rivtoDemo.sideNodeStore.getColumn("shared-width").width,
-    );
-  const widths = () =>
-    items.evaluateAll((frames) => frames.map((frame) => frame.getBoundingClientRect().width));
-  return { id, items, savedWidth, widths };
-}
-
-test("previews the whole column and restores its saved width after undo, redo and remount", async ({
-  page,
-}) => {
-  const { id, items, savedWidth, widths } = await createResizableColumn(page);
-  await expect.poll(widths).toEqual([220, 220]);
-  const handle = items.first().getByRole("separator", { name: "Resize right side content" });
-  await handle.scrollIntoViewIfNeeded();
-  await handle.hover();
-  const bounds = (await handle.boundingBox())!;
-  await page.mouse.down();
-  await page.mouse.move(bounds.x + bounds.width / 2 + 40, bounds.y + bounds.height / 2);
-  await expect.poll(widths).toEqual([260, 260]);
-  expect(await savedWidth()).toBeUndefined();
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-  await expect.poll(widths).toEqual([220, 220]);
-  expect(await savedWidth()).toBeUndefined();
-  await handle.press("ArrowRight");
-  await expect.poll(widths).toEqual([230, 230]);
-  expect(await savedWidth()).toBe(230);
-  await page.evaluate(() => (window as SideBlockDemoWindow).__rivtoDemo.editor.history.undo());
-  await expect.poll(widths).toEqual([220, 220]);
-  expect(await savedWidth()).toBeUndefined();
-  await page.evaluate(() => (window as SideBlockDemoWindow).__rivtoDemo.editor.history.redo());
-  await expect.poll(widths).toEqual([230, 230]);
-  await page.evaluate(() => {
-    const { sideLayout } = (window as SideBlockDemoWindow).__rivtoDemo;
-    sideLayout.removeColumn(sideLayout.getColumn("shared-width")!);
-    sideLayout.addColumn({ id: "shared-width", position: "right", width: 310, resize: "column" });
-  });
-  await expect(items).toHaveCount(0);
-  await page.evaluate(() => {
-    const { sideLayout } = (window as SideBlockDemoWindow).__rivtoDemo;
-    sideLayout
-      .getColumn("shared-width")!
-      .register({ type: "label", render: () => "Restored label" });
-  });
-  await expect(items).toHaveText(["Restored label"]);
-  await expect(items).toHaveAttribute("data-side-block-id", id);
-  await expect.poll(widths).toEqual([230]);
 });

@@ -1,7 +1,7 @@
 import type { BlockInput } from "@chulane/document-model";
 import type { ReactEditorApi } from "@chulane/rivto-react";
-import { isEditorSideWidth, SideLayoutController, type SideNode } from "@chulane/rivto-page";
-import { getDemoColumn, demoColumnOptions, type NoteColumnId } from "./column-options.ts";
+import { SideLayoutController, type SideNode } from "@chulane/rivto-page";
+import { demoColumns, type NoteColumnId } from "./column-options.ts";
 import { SideNodeStore } from "./side-node-store.ts";
 import { getSideBlockPage } from "./side-block-page.ts";
 
@@ -27,8 +27,6 @@ export interface CreateEditableSideBlockInput {
   readonly type: string;
   /** Host column for the new note. Defaults to the right reservation column. */
   readonly columnId?: NoteColumnId;
-  /** Preferred individual card width in CSS pixels. */
-  readonly width?: number;
   /** Ordinary block subtree inserted as one child of the storage root. */
   readonly container: BlockInput;
 }
@@ -44,7 +42,7 @@ type EditableSideBlock = SideNode<{ readonly rootBlockId: string }>;
  * pipeline inside the history batch and retains supplied block IDs.
  *
  * @param editor - Borrowed editor for the prepared document.
- * @param input - Anchor, content kind, optional location and width, and ordinary container subtree.
+ * @param input - Anchor, content kind, optional location, and ordinary container subtree.
  * @param layout - Active Page columns for commands. A short-lived controller handles initial seeding.
  * @returns The new side-block record with its created container root ID.
  * @throws If the page is unprepared, the anchor is outside the authored page,
@@ -53,7 +51,7 @@ type EditableSideBlock = SideNode<{ readonly rootBlockId: string }>;
 export function createEditableSideBlock(
   editor: EditableSideBlockEditor,
   input: CreateEditableSideBlockInput,
-  layout?: Parameters<typeof getDemoColumn>[0],
+  layout?: Pick<SideLayoutController, "append">,
 ): EditableSideBlock {
   const document = editor.getDocument();
   const topology = getSideBlockPage(document);
@@ -68,21 +66,19 @@ export function createEditableSideBlock(
   const store = new SideNodeStore(document);
   const seed = layout ? undefined : new SideLayoutController({ store });
   try {
-    const column = getDemoColumn(layout ?? seed!, input.columnId ?? "right");
+    const columnId = input.columnId ?? "right";
+    seed?.addColumn({ id: columnId });
+    const controller = layout ?? seed!;
     return editor.history.batchUpdates(() => {
       const root = editor.blocks.insertBlock(input.container, { parentId: topology.storageRootId });
       const data = { rootBlockId: root.id };
       let id: string;
       try {
-        id = column.append(input.blockAnchorId, { type: input.type, data });
+        id = controller.append(columnId, input.blockAnchorId, { type: input.type, data });
       } catch (error) {
         // History groups CRDT writes but does not roll them back when an insertion is rejected.
         editor.blocks.removeBlock(root.id);
         throw error;
-      }
-      if (input.width !== undefined) {
-        store.setNodeWidth(id, input.width);
-        return { id, type: input.type, data, width: input.width };
       }
       return { id, type: input.type, data };
     });
@@ -119,16 +115,15 @@ function isAuthoredPageDescendant(
 /**
  * Validates the host location and record fields before inserting the editable container.
  *
- * @param input - Candidate content kind, optional location and initial width.
+ * @param input - Candidate content kind, optional location.
  * @returns The input is safe to combine with a newly inserted container.
- * @throws If a runtime caller supplies an empty type or invalid location or width.
+ * @throws If a runtime caller supplies an empty type or invalid location.
  */
 function assertSideBlockLayout(input: CreateEditableSideBlockInput): void {
   if (
     !input.type.trim() ||
     (input.columnId !== undefined &&
-      (typeof input.columnId !== "string" || !Object.hasOwn(demoColumnOptions, input.columnId))) ||
-    (input.width !== undefined && !isEditorSideWidth(input.width))
+      (typeof input.columnId !== "string" || !Object.hasOwn(demoColumns, input.columnId)))
   ) {
     throw new Error("Invalid editable side-block layout");
   }

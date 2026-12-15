@@ -1,13 +1,8 @@
 /** Anchored stacks, visual order and collision policies for a single column. */
 import { getEditorSideTops } from "../editor-side-tops";
-import type { SideColumnOptions } from "../../../side-column";
+import type { SideColumnLayout } from "../../types";
 
-const defaults: Required<SideColumnOptions> = {
-  id: "test",
-  resize: "none",
-  position: "right",
-  offset: 0,
-  width: 280,
+const defaults: SideColumnLayout = {
   alignment: "center",
   gap: 8,
   spacing: "reserve",
@@ -27,23 +22,18 @@ function item(id: string, top: number, bottom: number, height: number) {
   return { id, blockAnchorId: id, top, bottom, height, blockTop: top, blockBottom: bottom };
 }
 
-for (const position of ["left", "center", "right"] as const) {
-  test.each([
-    ["before", 52],
-    ["top", 100],
-    ["center", 86],
-    ["bottom", 72],
-    ["after", 200],
-  ] as const)(
-    "aligns a complete ordered stack at %s in the " + position + " column",
-    (alignment, expected) => {
-      const first = { ...item("a", 100, 120, 30), blockBottom: 200 };
-      const second = { ...first, id: "later", height: 10 };
-      const tops = getEditorSideTops([first, second], { ...defaults, position, alignment });
-      expect([...tops.values()]).toEqual([expected, expected + 38]);
-    },
-  );
-}
+test.each([
+  ["before", 52],
+  ["top", 100],
+  ["center", 86],
+  ["bottom", 72],
+  ["after", 200],
+] as const)("aligns a complete ordered stack at %s in the column", (alignment, expected) => {
+  const first = { ...item("a", 100, 120, 30), blockBottom: 200 };
+  const second = { ...first, id: "later", height: 10 };
+  const tops = getEditorSideTops([first, second], { ...defaults, alignment });
+  expect([...tops.values()]).toEqual([expected, expected + 38]);
+});
 
 test("downward placement respects visual anchor order, custom gap and independent column calls", () => {
   const later = item("later", 20, 40, 20);

@@ -3,29 +3,38 @@ import type { EditorSideConnectorMode } from "../types";
 import type { SideColumnSnapshot } from "../side-layout-controller";
 import { measureEditorSideLayout } from "./dom/measure-editor-side-layout";
 import { EditorSideReservations } from "./dom/editor-side-reservations";
-import type { EditorSideMeasurement, EditorSidePosition } from "./types";
+import type {
+  EditorSideMeasurement,
+  EditorSidePosition,
+  SideLayoutBounds,
+  SideLayoutElements,
+} from "./types";
 
 /**
  * Observes one mounted page and releases its temporary layout changes on disposal.
  *
  * @param container - Positioning boundary owned by this view.
  * @param surface - Mounted page surface whose rows serve as anchors.
- * @param columns - Snapshot of column geometry and ordered items.
+ * @param columns - Snapshot of column registrations and ordered items.
+ * @param elements - Columns and live item elements registered by React within this Page occurrence.
  * @param connectors - Shared connector presentation for the side columns.
  * @param setPositions - Publishes current mounted positions.
+ * @param setBounds - Publishes changed viewport coordinates for custom renderers.
  * @returns Disposer for observers, event listeners, and temporary block margins.
  */
 export function observeEditorSideLayout(
   container: HTMLDivElement,
   surface: HTMLElement,
   columns: readonly SideColumnSnapshot[],
+  elements: SideLayoutElements,
   connectors: EditorSideConnectorMode | undefined,
   setPositions: (positions: Record<string, EditorSidePosition>) => void,
+  setBounds: (bounds: SideLayoutBounds) => void,
 ): () => void {
   const reservations = new EditorSideReservations(container);
-  const context = { surface, container, anchors: new Map<string, HTMLElement>() };
+  const context = { surface, container, elements, anchors: new Map<string, HTMLElement>() };
   let frame = 0;
-  let lastPositions: Record<string, EditorSidePosition> | undefined;
+
   const schedule = () => {
     frame ||= requestAnimationFrame(measure);
   };
@@ -38,20 +47,22 @@ export function observeEditorSideLayout(
    */
   function measure() {
     frame = 0;
-    const { measured, positions: next } = measureEditorSideLayout(columns, context, connectors);
+    const layout = measureEditorSideLayout(columns, context, connectors);
+    const { measured, positions: next, bounds } = layout;
+    setBounds(bounds);
+    applyColumnLimits(layout.limits);
     const changed = reservations.apply(measured, next);
     observeMeasuredElements(resize, observed, container, surface, measured);
-    if (!lastPositions || !samePositions(lastPositions, next)) {
-      lastPositions = next;
-      setPositions(next);
-    }
+    setPositions(next);
     if (changed) {
       schedule();
     }
   }
+  elements.schedule = schedule;
   const stopEvents = observeEditorSideEvents(surface, container, schedule);
   measure();
   return () => {
+    delete elements.schedule;
     cancelAnimationFrame(frame);
     resize.disconnect();
     stopEvents();
@@ -132,25 +143,17 @@ function observeMeasuredElements(
 }
 
 /**
- * Compares offsets to avoid rendering again after an unchanged measurement.
+ * Applies viewport limits after finishing the shared geometry reads.
  *
- * @param left - Previously published positions.
- * @param right - Newly measured positions.
- * @returns Whether every ID has the same geometry and connector path.
+ * @param limits - Local pixel constraints per wrapper, undefined for unbounded columns.
+ * @returns Updates only changed CSS variables and preserves the host's configured width.
  */
-function samePositions(
-  left: Record<string, EditorSidePosition>,
-  right: Record<string, EditorSidePosition>,
-): boolean {
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every(
-      (id) =>
-        left[id]?.top === right[id]?.top &&
-        left[id]?.connector === right[id]?.connector &&
-        left[id]?.width === right[id]?.width &&
-        left[id]?.maximumWidth === right[id]?.maximumWidth,
-    )
-  );
+function applyColumnLimits(limits: ReadonlyMap<HTMLElement, number | undefined>): void {
+  const property = "--rivto-side-column-max-width";
+  for (const [element, limit] of limits) {
+    const value = limit === undefined ? "" : `${limit}px`;
+    if (element.style.getPropertyValue(property) !== value) {
+      element.style.setProperty(property, value);
+    }
+  }
 }

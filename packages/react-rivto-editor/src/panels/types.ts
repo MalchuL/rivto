@@ -80,7 +80,18 @@ export interface ReactPanelApi extends PanelAPI, ReactEditorApi {
    * Read inside the effect or command using the columns. When switching surfaces
    * the preceding controller remains attached until React commits the change.
    */
-  readonly sideLayout?: Pick<SideLayoutController, "addColumn" | "getColumn" | "removeColumn">;
+  readonly sideLayout?: Pick<
+    SideLayoutController,
+    | "addColumn"
+    | "getColumn"
+    | "removeColumn"
+    | "register"
+    | "append"
+    | "prepend"
+    | "insert"
+    | "remove"
+    | "clear"
+  >;
   /**
    * Adds synchronous cleanup to this panel's local registration list.
    * Other panels and the shared runtime retain their resources when this panel closes.

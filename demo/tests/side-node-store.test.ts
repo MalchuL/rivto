@@ -49,8 +49,6 @@ for (const restore of [false, true]) {
     try {
       left.insert("primary", "a", 0, { id: "left", type: "note", data: {} });
       right.insert("primary", "a", 0, { id: "right", type: "comment", data: { messages: {} } });
-      left.setColumnWidth("primary", 340);
-      right.setColumnWidth("secondary", 210);
       sync(a, b);
       const positions = left.getColumn("primary");
       assert.deepEqual(positions, right.getColumn("primary"));
@@ -61,23 +59,18 @@ for (const restore of [false, true]) {
           .sort(),
         ["left", "right"],
       );
-      assert.equal(right.getColumn("primary").width, 340);
-      assert.equal(left.getColumn("secondary").width, 210);
       left.setData("right", ["messages", "a"], { content: "A" });
       right.setData("right", ["messages", "b"], { content: "B" });
       left.setData("right", "resolved", true);
-      right.setNodeWidth("right", 420);
       sync(a, b);
       assert.deepEqual(left.getNode("right"), right.getNode("right"));
       assert.deepEqual(left.getNode("right"), {
         id: "right",
         type: "comment",
-        width: 420,
         data: { resolved: true, messages: { a: { content: "A" }, b: { content: "B" } } },
       });
       left.remove("right");
       right.setData("right", "resolved", false);
-      right.setNodeWidth("right", 230);
       sync(a, b);
       right.setData("right", ["messages", "c"], { content: "C" });
       assert.equal(left.getNode("right"), undefined);
@@ -106,22 +99,22 @@ test("shares a stable snapshot until addressed changes and ignores unrelated doc
     document.pluginData.set("unrelated", true);
     document.blocks.insertBlock({ type: "paragraph" });
     store.setData("two", "something", true);
-    store.setColumnWidth("other", 220);
+    store.insert("other", "a", 0, { id: "three", type: "a", data: {} });
     assert.equal(store.getNode("one"), snapshot);
     assert.equal(nodeCalls, 0);
     document.history.batchUpdates(() => {
       store.setData("one", "flag", true);
-      store.setNodeWidth("one", 330);
+      store.setData("one", "title", "edited");
     });
     assert.equal(columnCalls, 0);
     assert.equal(nodeCalls, 1);
     assert.notEqual(store.getNode("one"), snapshot);
-    assert.equal(store.getNode("one")?.width, 330);
+    assert.deepEqual(store.getNode("one")?.data, { flag: true, title: "edited" });
     document.history.undo();
     assert.deepEqual(store.getNode("one"), snapshot);
     document.history.redo();
-    assert.equal(store.getNode("one")?.width, 330);
-    store.setColumnWidth("col", 210);
+    assert.deepEqual(store.getNode("one")?.data, { flag: true, title: "edited" });
+    store.insert("col", "a", 1, { id: "four", type: "a", data: {} });
     assert.equal(columnCalls, 1);
     stop();
     stopColumn();
@@ -185,7 +178,7 @@ test("rejects malformed restored membership before editing or releasing extensio
       { order: [{ ...item, columnId: "constructor" }] },
       { order: [{ ...item, blockAnchorId: " " }] },
     ]) {
-      const restored = { columns: {}, nodes, ...malformed };
+      const restored = { nodes, ...malformed };
       document.loadSnapshot({ version: 9, pluginData: { editor_sides: restored } });
       assert.equal(store.getColumn("col").blocks.size, 0);
       assert.throws(() => store.prepare(), TypeError);

@@ -24,10 +24,8 @@ test("creates a shared message map with the thread so concurrent first replies m
   const store = new SideNodeStore(left);
   const peer = new SideNodeStore(right);
   const layout = new SideLayoutController({ store });
-  const thread = createCommentThread(
-    layout.addColumn({ id: "discussion", position: "right" }),
-    anchor.id,
-  );
+  layout.addColumn({ id: "right" });
+  const thread = createCommentThread(layout, anchor.id);
   rightCrdt.applySnapshot(leftCrdt.getSnapshot());
   store.setData(thread, ["messages", "left"], { content: "Left" });
   peer.setData(thread, ["messages", "right"], { content: "Right" });
@@ -51,8 +49,8 @@ test("keeps the first comment and replies independent through edit and deletion"
   const layout = new SideLayoutController({ store });
   try {
     const anchor = document.blocks.insertBlock({ type: "paragraph" });
-    const column = layout.addColumn({ id: "discussion", position: "right" });
-    const threadId = createCommentThread(column, anchor.id);
+    layout.addColumn({ id: "right" });
+    const threadId = createCommentThread(layout, anchor.id);
     const args = { store, threadId, author: { id: "demo", name: "Demo" } };
     let rootId: string | undefined;
     assert.equal(createCommentMessage(args, "  "), false);
@@ -79,7 +77,7 @@ test("keeps the first comment and replies independent through edit and deletion"
     store.deleteData(threadId, ["messages", reply.id]);
     assert.deepEqual(read(), [root]);
     document.history.clear();
-    assert.ok(column.remove(threadId));
+    assert.ok(layout.remove(threadId));
     assert.equal(store.getNode(threadId), undefined);
     assert.deepEqual(read(), []);
     document.history.undo();

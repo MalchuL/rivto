@@ -432,10 +432,9 @@ test("drops a PNG into an empty side note and restores its add control on undo",
   const add = surface.getByRole("button", { name: /add (?:a )?block/i });
   await expect(add).toHaveCSS("border-top-style", "dashed");
   await expect(add).toHaveAccessibleName("Press to add a block or drop a block or file here");
-  const grip = side.getByRole("separator", { name: "Resize left side content" });
-  await grip.press("Shift+ArrowRight");
-  await grip.press("Shift+ArrowRight");
-  await expect(grip).toHaveAttribute("aria-valuenow", (await grip.getAttribute("aria-valuemin"))!);
+  await side.evaluate((element) => element.style.setProperty("width", "120px"));
+  // Wait for the narrower note to settle around its anchor before measuring the drop target.
+  await add.click({ trial: true });
   const bounds = (await add.boundingBox())!;
   const note = (await side.boundingBox())!;
   const leftInset = bounds.x - note.x;

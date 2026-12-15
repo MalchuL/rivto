@@ -1,4 +1,5 @@
 /** Shared geometry reads and virtual sibling identity in a single Page occurrence. */
+import type { SideLayoutElements } from "../../types";
 import { SideLayoutController } from "../../../side-layout-controller";
 import { blockBoundaryAfter } from "../block-boundary";
 import { measureEditorSideLayout } from "../measure-editor-side-layout";
@@ -12,15 +13,24 @@ test.each([1, 200])("measures a row and subtree once per pass across %i columns"
   const row = anchor.querySelector<HTMLElement>(".rivto-block-row")!;
   const shellReads = jest.spyOn(anchor, "getBoundingClientRect");
   const rowReads = jest.spyOn(row, "getBoundingClientRect");
-  const context = { surface, container, anchors: new Map([["shared", anchor]]) };
+  const context = {
+    surface,
+    container,
+    elements: { frames: new Map(), columns: new Map() } satisfies SideLayoutElements,
+    anchors: new Map([["shared", anchor]]),
+  };
   const layer = document.createElement("div");
   container.append(surface, layer);
   const controller = new SideLayoutController();
   for (let index = 0; index < count; index++) {
-    const column = controller.addColumn({ position: "center", alignment: "after" });
+    const column = controller.addColumn({});
+    context.elements.columns.set(column.options.id, {
+      element: layer,
+      options: { gap: 8, spacing: "reserve", alignment: "after", overlap: "down" },
+    });
     for (const text of ["First", "Second"]) {
       const item = document.createElement("div");
-      item.dataset.sideLayoutItemId = column.append("shared", text);
+      context.elements.frames.set(column.append("shared", text), item);
       layer.append(item);
     }
   }
@@ -59,16 +69,26 @@ test.each(["left", "right"] as const)(
     surface.dataset.rivtoBlockEditor = "";
     surface.innerHTML = '<div data-block-id="a"><div class="rivto-block-row"></div></div>';
     const anchor = surface.querySelector<HTMLElement>("[data-block-id]")!;
-    const context = { surface, container, anchors: new Map([["a", anchor]]) };
+    const context = {
+      surface,
+      container,
+      elements: { frames: new Map(), columns: new Map() } satisfies SideLayoutElements,
+      anchors: new Map([["a", anchor]]),
+    };
     const layer = document.createElement("div");
     const item = document.createElement("div");
     layer.append(item);
     container.append(surface, layer);
     const controller = new SideLayoutController();
-    const column = controller.addColumn({ position, width: 1030 });
+    const column = controller.addColumn({});
+    layer.style[position === "left" ? "right" : "left"] = "100%";
+    context.elements.columns.set(column.options.id, {
+      element: layer,
+      options: { gap: 8, spacing: "reserve", alignment: "center", overlap: "down" },
+    });
     const id = column.append("a", "Plain content");
-    item.dataset.sideLayoutItemId = id;
-    const rect = jest.spyOn(item, "getBoundingClientRect");
+    context.elements.frames.set(id, item);
+    const rect = jest.spyOn(layer, "getBoundingClientRect");
     for (const available of [1030, 100, 0, -10]) {
       const left = position === "right" ? window.innerWidth - available : available - 1030;
       rect.mockReturnValue({
@@ -82,8 +102,8 @@ test.each(["left", "right"] as const)(
         height: 40,
         toJSON: jest.fn(),
       });
-      const { positions } = measureEditorSideLayout(controller.snapshot, context, "none");
-      expect(positions[id]?.maximumWidth).toBe(Math.max(0, available));
+      const { limits } = measureEditorSideLayout(controller.snapshot, context, "none");
+      expect(limits.get(layer)).toBe(Math.max(0, available));
     }
     controller.destroy();
   },

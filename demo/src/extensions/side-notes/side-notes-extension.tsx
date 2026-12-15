@@ -10,8 +10,7 @@ import {
   type ReactEditorExtension,
   type SlashCommandContext,
 } from "@chulane/rivto-react";
-import { getDemoSideStore } from "../../editor-sides/side-columns";
-import { getDemoColumn, type NoteColumnId } from "../../editor-sides/column-options";
+import type { NoteColumnId } from "../../editor-sides/column-options";
 import { SideNote } from "./view/side-note";
 import { appearanceSchema, createSideNote, SIDE_NOTE_CONTAINER_TYPE } from "./side-note-model";
 
@@ -103,7 +102,7 @@ function registerSideNoteMenu(menu: Pick<ReactEditorApi["blockContextMenu"], "re
        * @returns Creates a flowing note in the invoking document.
        * @throws If the document rejects the side-block data.
        */
-      execute: (context) => addNote(context, `${placement}-notes`),
+      execute: (context) => addNote(context, placement === "right" ? "right" : "left-notes"),
     });
   }
   menu.register({
@@ -122,48 +121,23 @@ function registerSideNoteMenu(menu: Pick<ReactEditorApi["blockContextMenu"], "re
 }
 
 /**
- * Registers the note renderer in the Page's active columns, including shared discussions.
+ * Registers the note renderer once for all current and future Page columns.
  *
- * Extra reserve and overlay columns have no creation menu. Wait for their first
- * stored item before mounting them, including items loaded from another peer.
- * Removing the extension releases only its renderers and pending subscriptions.
+ * The host owns the shared right column and any other note locations. Unregistering
+ * the renderer hides notes without deleting their subtrees or affecting comments.
  *
- * @returns No direct markup. The column mounts each note by its stored ID.
+ * @returns No direct markup. The layout mounts each note by its stored ID.
  */
-function NoteColumns() {
+function NoteRenderer() {
   const panel = useReactPanel();
-  useLayoutEffect(() => {
-    const { sideLayout, editor } = panel;
-    if (!sideLayout) {
-      return;
-    }
-    const store = getDemoSideStore(editor);
-    const register = (id: NoteColumnId) =>
-      getDemoColumn(sideLayout, id).register({
+  useLayoutEffect(
+    () =>
+      panel.sideLayout?.register({
         type: "note",
         render: SideNote,
-        resizable: true,
-      });
-    const dispose = (["discussion", "left-notes", "right-notes", "after"] as const).map(register);
-    for (const id of ["left", "right", "overlay"] as const) {
-      if (store.getColumn(id).blocks.size) {
-        dispose.push(register(id));
-        continue;
-      }
-      const unsubscribe = store.subscribeColumn(id, () => {
-        if (store.getColumn(id).blocks.size) {
-          unsubscribe();
-          dispose.push(register(id));
-        }
-      });
-      dispose.push(unsubscribe);
-    }
-    return () => {
-      for (const release of dispose) {
-        release();
-      }
-    };
-  }, [panel]);
+      }),
+    [panel],
+  );
   return null;
 }
 
@@ -184,7 +158,7 @@ export function demoSideNotesExtension(): ReactEditorExtension {
      * @returns Binds mounted note contributions to the same extension lifetime.
      */
     setup: (editor) => {
-      editor.extensions.mount(NoteColumns, "afterSurface");
+      editor.extensions.mount(NoteRenderer, "afterSurface");
       editor.blockTypes.register({
         definition: {
           type: SIDE_NOTE_CONTAINER_TYPE,
@@ -195,11 +169,11 @@ export function demoSideNotesExtension(): ReactEditorExtension {
         behavior: new SideNoteContainerBehavior(),
       });
       editor.slashCommands.register({
-        id: "side-note.flow",
-        title: "Side note (flow)",
+        id: "side-note.right",
+        title: "Side note (right)",
         group: "Actions",
         isAvailable: canAnchorSideNote,
-        execute: (context) => addNote(context, "right-notes"),
+        execute: (context) => addNote(context, "right"),
       });
       editor.slashCommands.register({
         id: "side-note.full",
