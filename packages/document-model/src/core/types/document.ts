@@ -588,7 +588,11 @@ export interface DocumentElementManagerApi {
 export interface PluginDataChange {
   /** Exact namespace whose data changed. */
   readonly pluginId: string;
-  /** Relative field paths. An empty path denotes a replacement or deletion of the namespace. */
+  /**
+   * Relative field paths with string map keys and numeric array indexes.
+   * An empty path denotes replacement or deletion of the namespace. A splice
+   * addresses the list itself, so subscribers must reread the affected range.
+   */
   readonly paths: readonly (readonly (string | number)[])[];
 }
 
@@ -638,6 +642,7 @@ export interface DocumentPluginDataManagerApi {
   getField<Value = unknown>(pluginId: string, key: string | readonly string[]): Value | undefined;
   /**
    * Sets one portable field while preserving independently collaborative siblings.
+   *
    * A direct field creates an absent namespace. Nested writes require existing
    * parent maps so a late edit cannot recreate a deleted ancestor.
    *

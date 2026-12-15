@@ -22,47 +22,33 @@ async function measurePanelMutations(childCount: number) {
   const blocks = editor.getDocument().blocks;
   const hasBlock = jest.spyOn(blocks, "hasBlock");
   const getParentId = jest.spyOn(blocks, "getParentId");
+  /**
+   * Captures just the work since the preceding mutation and resets all three counters.
+   *
+   * @returns Membership checks, parent lookups and observer calls for one scenario.
+   */
+  function readAndResetCounts() {
+    const counts = {
+      hasBlock: hasBlock.mock.calls.length,
+      getParentId: getParentId.mock.calls.length,
+      notifications: changed.mock.calls.length,
+    };
+    hasBlock.mockClear();
+    getParentId.mockClear();
+    changed.mockClear();
+    return counts;
+  }
   try {
     editor.blocks.insertBlock({ id: "stored-item", type: "paragraph" }, { parentId: "storage" });
-    const storage = {
-      hasBlock: hasBlock.mock.calls.length,
-      getParentId: getParentId.mock.calls.length,
-      notifications: changed.mock.calls.length,
-    };
-    hasBlock.mockClear();
-    getParentId.mockClear();
-    changed.mockClear();
+    const storage = readAndResetCounts();
     editor.blocks.insertBlock({ id: "new-page-item", type: "paragraph" }, { parentId: "page" });
     editor.history.undo();
-    const insert = {
-      hasBlock: hasBlock.mock.calls.length,
-      getParentId: getParentId.mock.calls.length,
-      notifications: changed.mock.calls.length,
-    };
-    hasBlock.mockClear();
-    getParentId.mockClear();
-    changed.mockClear();
+    const insert = readAndResetCounts();
     editor.blocks.moveBlocks(["page-0"], "page-1", "after");
     editor.history.undo();
-    const move = {
-      hasBlock: hasBlock.mock.calls.length,
-      getParentId: getParentId.mock.calls.length,
-      notifications: changed.mock.calls.length,
-    };
-    hasBlock.mockClear();
-    getParentId.mockClear();
-    changed.mockClear();
+    const move = readAndResetCounts();
     editor.blocks.updateBlock("page-0", { content: "updated" });
-    return {
-      insert,
-      move,
-      storage,
-      text: {
-        hasBlock: hasBlock.mock.calls.length,
-        getParentId: getParentId.mock.calls.length,
-        notifications: changed.mock.calls.length,
-      },
-    };
+    return { insert, move, storage, text: readAndResetCounts() };
   } finally {
     hasBlock.mockRestore();
     getParentId.mockRestore();
@@ -162,7 +148,14 @@ it("does not notify or reattach an observer disposed by an earlier listener", as
   }
 });
 
-it("preserves scoped membership, notification depth, undo, nesting, and disposal", async () => {
+/**
+ * Mounts recursive and shallow observers inside nested panels alongside two absent targets.
+ *
+ * @returns Editors and subscription handles for the test to mutate and destroy, plus the
+ * listener spies for existing, outside and not-yet-created blocks.
+ * @throws Rejects if the editor or the initial block hierarchy cannot be created.
+ */
+async function createObservedPanels() {
   const editor = await createTestEditor();
   editor.blocks.insertBlock({
     id: "page",
@@ -192,6 +185,52 @@ it("preserves scoped membership, notification depth, undo, nesting, and disposal
   nested.blocks.subscribeBlockNode("child", descendant);
   nested.blocks.subscribeBlockNode("outside-child", initiallyOutside);
   nested.blocks.subscribeBlockNode("future-child", initiallyAbsent);
+  return {
+    editor,
+    panel,
+    nested,
+    recursive,
+    shallow,
+    descendant,
+    initiallyOutside,
+    initiallyAbsent,
+    stopRecursive,
+    stopShallow,
+  };
+}
+
+/**
+ * Checks entry and undo for observers registered before their blocks were visible.
+ *
+ * @param observers - Nested panels with an outside child and a pending subscription.
+ * @returns Verifies both listeners see entry and exit, including insertion outside the panel.
+ */
+function expectObserverEntryAndUndo(observers: Awaited<ReturnType<typeof createObservedPanels>>) {
+  const { editor, initiallyAbsent, initiallyOutside } = observers;
+  editor.blocks.moveBlocks(["outside"], "page", "inside");
+  expect(initiallyOutside).toHaveBeenCalledTimes(1);
+  editor.history.undo();
+  expect(initiallyOutside).toHaveBeenCalledTimes(2);
+
+  editor.blocks.insertBlock(
+    {
+      id: "future-group",
+      type: "paragraph",
+      children: [{ id: "future-child", type: "paragraph" }],
+    },
+    { parentId: "outside" },
+  );
+  expect(initiallyAbsent).not.toHaveBeenCalled();
+  editor.blocks.moveBlocks(["future-group"], "page", "inside");
+  expect(initiallyAbsent).toHaveBeenCalledTimes(1);
+  editor.history.undo();
+  expect(initiallyAbsent).toHaveBeenCalledTimes(2);
+}
+
+it("preserves scoped membership, notification depth, undo, nesting, and disposal", async () => {
+  const observers = await createObservedPanels();
+  const { editor, panel, nested, recursive, shallow, descendant } = observers;
+  const { stopRecursive, stopShallow } = observers;
   try {
     editor.blocks.updateBlock("child", { content: "updated" });
     expect(recursive).toHaveBeenCalledTimes(1);
@@ -213,24 +252,7 @@ it("preserves scoped membership, notification depth, undo, nesting, and disposal
     editor.history.undo();
     expect(descendant).toHaveBeenCalledTimes(4);
 
-    editor.blocks.moveBlocks(["outside"], "page", "inside");
-    expect(initiallyOutside).toHaveBeenCalledTimes(1);
-    editor.history.undo();
-    expect(initiallyOutside).toHaveBeenCalledTimes(2);
-
-    editor.blocks.insertBlock(
-      {
-        id: "future-group",
-        type: "paragraph",
-        children: [{ id: "future-child", type: "paragraph" }],
-      },
-      { parentId: "outside" },
-    );
-    expect(initiallyAbsent).not.toHaveBeenCalled();
-    editor.blocks.moveBlocks(["future-group"], "page", "inside");
-    expect(initiallyAbsent).toHaveBeenCalledTimes(1);
-    editor.history.undo();
-    expect(initiallyAbsent).toHaveBeenCalledTimes(2);
+    expectObserverEntryAndUndo(observers);
 
     stopRecursive();
     stopShallow();
@@ -246,22 +268,15 @@ it("preserves scoped membership, notification depth, undo, nesting, and disposal
 
 it("tracks a nested boundary when it or its ancestor leaves the outer panel", async () => {
   const editor = await createTestEditor();
+  const boundary = {
+    id: "boundary",
+    type: "paragraph",
+    children: [{ id: "descendant", type: "paragraph" }],
+  };
   editor.blocks.insertBlock({
     id: "outer",
     type: "paragraph",
-    children: [
-      {
-        id: "container",
-        type: "paragraph",
-        children: [
-          {
-            id: "boundary",
-            type: "paragraph",
-            children: [{ id: "descendant", type: "paragraph" }],
-          },
-        ],
-      },
-    ],
+    children: [{ id: "container", type: "paragraph", children: [boundary] }],
   });
   editor.blocks.insertBlock({ id: "outside", type: "paragraph" });
   const outer = new ChildrenPanel(editor, { rootBlockId: "outer" });
@@ -269,37 +284,26 @@ it("tracks a nested boundary when it or its ancestor leaves the outer panel", as
   const changed = jest.fn();
   inner.blocks.subscribeBlockNode("descendant", changed);
   try {
-    editor.blocks.moveBlocks(["boundary"], "outside", "inside");
-    expect(inner.blocks.getBlockNode("descendant")).toBeUndefined();
-    expect(changed).toHaveBeenCalledTimes(1);
-    editor.history.undo();
-    expect(inner.blocks.getBlockNode("descendant")?.id).toBe("descendant");
-    expect(changed).toHaveBeenCalledTimes(2);
-
-    editor.blocks.moveBlocks(["container"], "outside", "inside");
-    expect(inner.blocks.getBlockNode("descendant")).toBeUndefined();
-    expect(changed).toHaveBeenCalledTimes(3);
-    editor.history.undo();
-    expect(inner.blocks.getBlockNode("descendant")?.id).toBe("descendant");
-    expect(changed).toHaveBeenCalledTimes(4);
-
-    editor.history.batchUpdates(() => {
-      editor.blocks.moveBlocks(["descendant"], "outside", "after");
-    });
-    expect(inner.blocks.getBlockNode("descendant")).toBeUndefined();
-    expect(changed).toHaveBeenCalledTimes(5);
-    editor.history.undo();
-    expect(inner.blocks.getBlockNode("descendant")?.id).toBe("descendant");
-    expect(changed).toHaveBeenCalledTimes(6);
-
-    editor.history.batchUpdates(() => {
-      editor.blocks.moveBlocks(["boundary"], "outside", "after");
-    });
-    expect(inner.blocks.getBlockNode("descendant")).toBeUndefined();
-    expect(changed).toHaveBeenCalledTimes(7);
-    editor.history.undo();
-    expect(inner.blocks.getBlockNode("descendant")?.id).toBe("descendant");
-    expect(changed).toHaveBeenCalledTimes(8);
+    const moves = [
+      { id: "boundary", position: "inside" },
+      { id: "container", position: "inside" },
+      { id: "descendant", position: "after" },
+      { id: "boundary", position: "after" },
+    ] as const;
+    for (const [index, { id, position }] of moves.entries()) {
+      if (position === "inside") {
+        editor.blocks.moveBlocks([id], "outside", position);
+      } else {
+        editor.history.batchUpdates(() => {
+          editor.blocks.moveBlocks([id], "outside", position);
+        });
+      }
+      expect(inner.blocks.getBlockNode("descendant")).toBeUndefined();
+      expect(changed).toHaveBeenCalledTimes(index * 2 + 1);
+      editor.history.undo();
+      expect(inner.blocks.getBlockNode("descendant")?.id).toBe("descendant");
+      expect(changed).toHaveBeenCalledTimes(index * 2 + 2);
+    }
   } finally {
     await inner.destroy();
     await outer.destroy();

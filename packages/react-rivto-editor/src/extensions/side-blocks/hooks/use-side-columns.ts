@@ -1,6 +1,7 @@
+/** Binds extension columns to the nearest mounted Page layout. */
 import { useLayoutEffect, type ComponentType } from "react";
 import type { SideColumnProps } from "@chulane/rivto-page";
-import { useReactPanel } from "../../hooks";
+import { useReactPanel } from "../../../hooks";
 
 /**
  * Registers named column renderers on the current Page until the owner unmounts.
@@ -24,6 +25,11 @@ export function useSideColumns(
       return;
     }
     const added: ReturnType<typeof sideLayout.addColumn>[] = [];
+    /**
+     * Removes only columns registered by this effect, including partial setup.
+     *
+     * @returns Releases the local columns while keeping persisted side nodes intact.
+     */
     const release = () => {
       for (const column of added) {
         sideLayout.removeColumn(column);

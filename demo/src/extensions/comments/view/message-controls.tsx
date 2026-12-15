@@ -104,6 +104,7 @@ function CommentMessageEditor({ onSave, message, onClose }: CommentMessageEditor
    * Saves the replacement text and closes the editor.
    *
    * @returns Replaces the message's content through document history.
+   * @throws If the document rejects the edit, leaving the current draft open.
    */
   function save() {
     onSave(draft);
@@ -138,6 +139,7 @@ type CommentComposerProps = {
    */
   readonly onSubmit: (text: string) => boolean;
 };
+
 /**
  * Creates a new independent message for a thread and clears its draft after success.
  *

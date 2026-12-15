@@ -1,3 +1,4 @@
+/** Share overflow space between adjacent blocks and restore authored styles on teardown. */
 import { blockBoundaryAfter } from "./block-boundary";
 import {
   captureInlineStyle,

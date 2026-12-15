@@ -1,3 +1,4 @@
+/** Native PNG previews, committed destinations and undo in empty and populated notes. */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** Viewport point used for both file feedback and release. */
@@ -12,15 +13,6 @@ interface SideRowState {
   readonly targetId: string;
   readonly childIds: readonly string[];
   readonly targetChildIds: readonly string[];
-}
-
-/** Seeded nested ordinary row and explicit container lane identities. */
-interface SideTargetIds {
-  readonly rootId: string;
-  readonly rootChildIds: readonly string[];
-  readonly nestedParentId: string;
-  readonly nestedId: string;
-  readonly laneId: string;
 }
 
 /**
@@ -60,6 +52,7 @@ async function readLeftSideRow(page: Page): Promise<SideRowState> {
  * @param point - Viewport point shared by preview and release.
  * @param type - Native file event to dispatch.
  * @returns Resolves after the event reaches the topmost element at the point.
+ * @throws If no element receives pointer input at the requested coordinates.
  */
 async function dispatchFileDrag(
   page: Page,
@@ -196,6 +189,110 @@ async function expectRootImageAndUndo(page: Page, state: SideRowState): Promise<
     .toEqual(state.childIds);
 }
 
+test("drops a file after a side root at its outer edge and undoes the sibling", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await expect(
+    page.locator('[data-journal-document="today"] [data-side-block-placement="left"]'),
+  ).toBeVisible();
+  const state = await readLeftSideRow(page);
+  const target = page.locator(
+    `[data-journal-document="today"] [data-side-block-placement="left"] [data-block-id="${state.targetId}"]`,
+  );
+  const pageTarget = mainPageRoot(page);
+  const pageLineFromText = await previewLineFromText(page, pageTarget, "start");
+  const targetBounds = (await target.boundingBox())!;
+  const point = {
+    x: targetBounds.x + 2,
+    y: targetBounds.y + targetBounds.height - 1,
+  };
+
+  await dispatchFileDrag(page, point, "dragover");
+  const line = page.locator(".rivto-block-drop-line:visible");
+  await expect(line).toHaveCount(1);
+  const lineBounds = (await line.boundingBox())!;
+  const targetTextBounds = (await target
+    .locator(":scope > .rivto-block-row [data-block-content]")
+    .boundingBox())!;
+  expect(lineBounds.x - targetTextBounds.x).toBeCloseTo(pageLineFromText, 0);
+  expect(lineBounds.y + lineBounds.height / 2).toBeCloseTo(targetBounds.y + targetBounds.height, 0);
+
+  await dispatchFileDrag(page, point, "drop");
+  await expectRootImageAndUndo(page, state);
+  await expect(
+    page.locator('[data-journal-document="today"] [data-block-type="image"]'),
+  ).toHaveCount(0);
+});
+
+/**
+ * Narrows an empty note and checks that its add control has equal insets on all sides.
+ *
+ * @param side - Empty note whose width is set to 120 CSS pixels.
+ * @param add - Add control used as the native drop target.
+ * @returns Resolves to the center of the control in viewport coordinates.
+ * @throws If the control is inaccessible or its insets differ.
+ */
+async function measureEmptyNoteTarget(side: Locator, add: Locator): Promise<DropPoint> {
+  await side.evaluate((element) => element.style.setProperty("width", "120px"));
+  // Wait for the narrower note to settle around its anchor before measuring the drop target.
+  await add.click({ trial: true });
+  const bounds = (await add.boundingBox())!;
+  const note = (await side.boundingBox())!;
+  const leftInset = bounds.x - note.x;
+  expect(leftInset).toBeGreaterThan(0);
+  expect(note.x + note.width - bounds.x - bounds.width).toBeCloseTo(leftInset, 0);
+  expect(bounds.y - note.y).toBeCloseTo(leftInset, 0);
+  expect(note.y + note.height - bounds.y - bounds.height).toBeCloseTo(leftInset, 0);
+  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+}
+
+test("drops a PNG into an empty side note and restores its add control on undo", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
+  await expect(side).toBeVisible();
+  const { rootId, targetId } = await readLeftSideRow(page);
+  await page.evaluate((id) => {
+    window.__rivtoDemo.editor.blocks.removeBlock(id);
+    window.__rivtoDemo.editor.history.clear();
+  }, targetId);
+  const surface = side.locator("[data-rivto-block-editor]");
+  const add = surface.getByRole("button", { name: /add (?:a )?block/i });
+  await expect(add).toHaveCSS("border-top-style", "dashed");
+  await expect(add).toHaveAccessibleName("Press to add a block or drop a block or file here");
+  const point = await measureEmptyNoteTarget(side, add);
+  await dispatchFileDrag(page, point, "dragover");
+  await expect(surface).toHaveAttribute("data-block-drop-active", "true");
+  await expect(add).toHaveCSS("border-top-style", "solid");
+  await dispatchFileDrag(page, point, "drop");
+  await expect(side.locator("[data-block-type=image] .rivto-image")).toBeVisible();
+  /**
+   * Reads the note contents after each file, keyboard or undo operation.
+   *
+   * @returns Resolves to direct child types in stored order, with undefined for a missing node.
+   */
+  const readChildTypes = () =>
+    page.evaluate((id) => {
+      const { blocks } = window.__rivtoDemo.editor;
+      return blocks.getChildIds(id).map((child) => blocks.getBlockNode(child)?.type);
+    }, rootId);
+  await expect.poll(readChildTypes).toEqual(["image"]);
+  await page.evaluate(() => window.__rivtoDemo.editor.history.undo());
+  await expect.poll(readChildTypes).toEqual([]);
+  await expect(add).toHaveCSS("border-top-style", "dashed");
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(readChildTypes).toEqual(["paragraph"]);
+  await expect(side.locator('[data-block-type="paragraph"] [data-block-content]')).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(readChildTypes).toEqual([]);
+  await expect(add).toBeVisible();
+});
+
 /**
  * Verifies one ordinary child insertion and restores both affected child lists.
  *
@@ -240,6 +337,43 @@ async function expectChildImageAndUndo(
       ),
     )
     .toEqual({ rootChildren: state.childIds, targetChildren: state.targetChildIds });
+}
+
+test("drops a file inside ordinary side content and undoes the child", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
+  await expect(side).toBeVisible();
+  const state = await readLeftSideRow(page);
+  const target = side.locator(`[data-block-id="${state.targetId}"]`);
+  await expect(target).toBeVisible();
+  const pageTarget = mainPageRoot(page);
+  const pageLineFromText = await previewLineFromText(page, pageTarget, "end");
+  const sideLineFromText = await previewLineFromText(page, target, "end");
+  expect(sideLineFromText).toBeCloseTo(pageLineFromText, 0);
+  const content = (await target
+    .locator(":scope > .rivto-block-row .rivto-block-content")
+    .boundingBox())!;
+  const point = { x: content.x + content.width / 2, y: content.y + content.height / 2 };
+
+  await dispatchFileDrag(page, point, "dragover");
+  await expect(target).toHaveAttribute("data-block-drop-active", "true");
+  await expect(page.locator(".rivto-block-drop-line:visible")).toHaveCount(0);
+
+  await dispatchFileDrag(page, point, "drop");
+  await expectChildImageAndUndo(page, state, target);
+  await expect(
+    page.locator('[data-journal-document="today"] [data-block-type="image"]'),
+  ).toHaveCount(0);
+});
+
+/** Seeded nested ordinary row and explicit container lane identities. */
+interface SideTargetIds {
+  readonly rootId: string;
+  readonly rootChildIds: readonly string[];
+  readonly nestedParentId: string;
+  readonly nestedId: string;
+  readonly laneId: string;
 }
 
 /**
@@ -378,121 +512,6 @@ async function expectExplicitLaneBody(page: Page, side: Locator, laneId: string)
   await expect(page.locator(".rivto-block-drop-line:visible")).toHaveCount(0);
   await cancelFileDrag(page);
 }
-
-test("drops a file after a side root at its outer edge and undoes the sibling", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/");
-  await expect(
-    page.locator('[data-journal-document="today"] [data-side-block-placement="left"]'),
-  ).toBeVisible();
-  const state = await readLeftSideRow(page);
-  const target = page.locator(
-    `[data-journal-document="today"] [data-side-block-placement="left"] [data-block-id="${state.targetId}"]`,
-  );
-  const pageTarget = mainPageRoot(page);
-  const pageLineFromText = await previewLineFromText(page, pageTarget, "start");
-  const targetBounds = (await target.boundingBox())!;
-  const point = {
-    x: targetBounds.x + 2,
-    y: targetBounds.y + targetBounds.height - 1,
-  };
-
-  await dispatchFileDrag(page, point, "dragover");
-  const line = page.locator(".rivto-block-drop-line:visible");
-  await expect(line).toHaveCount(1);
-  const lineBounds = (await line.boundingBox())!;
-  const targetTextBounds = (await target
-    .locator(":scope > .rivto-block-row [data-block-content]")
-    .boundingBox())!;
-  expect(lineBounds.x - targetTextBounds.x).toBeCloseTo(pageLineFromText, 0);
-  expect(lineBounds.y + lineBounds.height / 2).toBeCloseTo(targetBounds.y + targetBounds.height, 0);
-
-  await dispatchFileDrag(page, point, "drop");
-  await expectRootImageAndUndo(page, state);
-  await expect(
-    page.locator('[data-journal-document="today"] [data-block-type="image"]'),
-  ).toHaveCount(0);
-});
-
-test("drops a PNG into an empty side note and restores its add control on undo", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/");
-  const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
-  await expect(side).toBeVisible();
-  const { rootId, targetId } = await readLeftSideRow(page);
-  await page.evaluate((id) => {
-    window.__rivtoDemo.editor.blocks.removeBlock(id);
-    window.__rivtoDemo.editor.history.clear();
-  }, targetId);
-  const surface = side.locator("[data-rivto-block-editor]");
-  const add = surface.getByRole("button", { name: /add (?:a )?block/i });
-  await expect(add).toHaveCSS("border-top-style", "dashed");
-  await expect(add).toHaveAccessibleName("Press to add a block or drop a block or file here");
-  await side.evaluate((element) => element.style.setProperty("width", "120px"));
-  // Wait for the narrower note to settle around its anchor before measuring the drop target.
-  await add.click({ trial: true });
-  const bounds = (await add.boundingBox())!;
-  const note = (await side.boundingBox())!;
-  const leftInset = bounds.x - note.x;
-  expect(leftInset).toBeGreaterThan(0);
-  expect(note.x + note.width - bounds.x - bounds.width).toBeCloseTo(leftInset, 0);
-  expect(bounds.y - note.y).toBeCloseTo(leftInset, 0);
-  expect(note.y + note.height - bounds.y - bounds.height).toBeCloseTo(leftInset, 0);
-  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  await dispatchFileDrag(page, point, "dragover");
-  await expect(surface).toHaveAttribute("data-block-drop-active", "true");
-  await expect(add).toHaveCSS("border-top-style", "solid");
-  await dispatchFileDrag(page, point, "drop");
-  await expect(side.locator("[data-block-type=image] .rivto-image")).toBeVisible();
-  const types = () =>
-    page.evaluate((id) => {
-      const { blocks } = window.__rivtoDemo.editor;
-      return blocks.getChildIds(id).map((child) => blocks.getBlockNode(child)?.type);
-    }, rootId);
-  await expect.poll(types).toEqual(["image"]);
-  await page.evaluate(() => window.__rivtoDemo.editor.history.undo());
-  await expect.poll(types).toEqual([]);
-  await expect(add).toHaveCSS("border-top-style", "dashed");
-  await add.focus();
-  await page.keyboard.press("Enter");
-  await expect.poll(types).toEqual(["paragraph"]);
-  await expect(side.locator('[data-block-type="paragraph"] [data-block-content]')).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(types).toEqual([]);
-  await expect(add).toBeVisible();
-});
-
-test("drops a file inside ordinary side content and undoes the child", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/");
-  const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
-  await expect(side).toBeVisible();
-  const state = await readLeftSideRow(page);
-  const target = side.locator(`[data-block-id="${state.targetId}"]`);
-  await expect(target).toBeVisible();
-  const pageTarget = mainPageRoot(page);
-  const pageLineFromText = await previewLineFromText(page, pageTarget, "end");
-  const sideLineFromText = await previewLineFromText(page, target, "end");
-  expect(sideLineFromText).toBeCloseTo(pageLineFromText, 0);
-  const content = (await target
-    .locator(":scope > .rivto-block-row .rivto-block-content")
-    .boundingBox())!;
-  const point = { x: content.x + content.width / 2, y: content.y + content.height / 2 };
-
-  await dispatchFileDrag(page, point, "dragover");
-  await expect(target).toHaveAttribute("data-block-drop-active", "true");
-  await expect(page.locator(".rivto-block-drop-line:visible")).toHaveCount(0);
-
-  await dispatchFileDrag(page, point, "drop");
-  await expectChildImageAndUndo(page, state, target);
-  await expect(
-    page.locator('[data-journal-document="today"] [data-block-type="image"]'),
-  ).toHaveCount(0);
-});
 
 test("drops at an indented side boundary and preserves an explicit lane body", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });

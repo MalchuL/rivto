@@ -1,6 +1,6 @@
 /** Merge host-owned ordered IDs with temporary React nodes in one Page occurrence. */
 import type { ReactNode } from "react";
-import type { SideColumnData, SideNode } from "./side-node-store";
+import type { SideColumnData, SideNode } from "../nodes/side-node-store";
 
 /** Only persistent references have a type. Temporary content never enters the store. */
 export type SideEntry =
@@ -18,28 +18,28 @@ export type SideEntry =
  */
 export function mergeColumnItems(groups: Map<string, SideEntry[]>, column: SideColumnData): void {
   for (const anchor of new Set([...groups.keys(), ...column.blocks.keys()])) {
-    const refs = column.blocks.get(anchor) ?? [];
+    const stored = column.blocks.get(anchor) ?? [];
     const previous = groups.get(anchor) ?? [];
-    const ids = new Set(refs.map(({ id }) => id));
-    const before = new Map<string | undefined, SideEntry[]>();
-    let next: string | undefined;
-    for (let i = previous.length - 1; i >= 0; i--) {
-      const entry = previous[i]!;
+    const storedIds = new Set(stored.map(({ id }) => id));
+    const temporaryBefore = new Map<string | undefined, SideEntry[]>();
+    let nextStoredId: string | undefined;
+    for (let index = previous.length - 1; index >= 0; index--) {
+      const entry = previous[index]!;
       if ("type" in entry) {
-        if (ids.has(entry.id)) {
-          next = entry.id;
+        if (storedIds.has(entry.id)) {
+          nextStoredId = entry.id;
         }
       } else {
-        const bucket = before.get(next) ?? [];
+        const bucket = temporaryBefore.get(nextStoredId) ?? [];
         bucket.push(entry);
-        before.set(next, bucket);
+        temporaryBefore.set(nextStoredId, bucket);
       }
     }
     const items: SideEntry[] = [];
-    for (const ref of refs) {
-      items.push(...(before.get(ref.id) ?? []).reverse(), ref);
+    for (const ref of stored) {
+      items.push(...(temporaryBefore.get(ref.id) ?? []).reverse(), ref);
     }
-    items.push(...(before.get(undefined) ?? []).reverse());
+    items.push(...(temporaryBefore.get(undefined) ?? []).reverse());
     if (items.length) {
       groups.set(anchor, items);
     } else {

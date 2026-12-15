@@ -1,8 +1,9 @@
+/** Host-defined widths and shared note and comment columns across Page remounts. */
 import { expect, test, type Locator } from "@playwright/test";
-import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
+import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/demo-window";
 
 /**
- * Returns the rendered width after layout observers and React settle.
+ * Reads the current rendered width so callers can poll while React and layout observers settle.
  *
  * @param note - Positioned side-note item.
  * @returns Current border-box width in CSS pixels.
@@ -16,10 +17,10 @@ test("keeps full and narrow notes on their host-defined layouts", async ({ page 
   await page.goto("/");
   const fullId = await page.evaluate(() => {
     const demo = (window as SideBlockDemoWindow).__rivtoDemo;
-    const document = demo.editor.getDocument();
-    const { pageRootId } = demo.getSideBlockPage(document)!;
+    const doc = demo.editor.getDocument();
+    const { pageRootId } = demo.getSideBlockPage(doc)!;
     return demo.createEditableSideBlock(demo.editor, {
-      blockAnchorId: document.blocks.getChildIds(pageRootId)[0]!,
+      blockAnchorId: doc.blocks.getChildIds(pageRootId)[0]!,
       type: "note",
       columnId: "after",
       container: {

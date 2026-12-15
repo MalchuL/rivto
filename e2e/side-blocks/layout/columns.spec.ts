@@ -1,6 +1,6 @@
 /** Arbitrary components share real Page gaps across independent columns. */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
+import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/demo-window";
 
 /**
  * Creates adjacent roots with a two-level outline ending at the first root's edge.
@@ -38,7 +38,7 @@ async function createOutline(page: Page) {
   const second = today.locator(`[data-block-id="${ids.following}"]`).first();
   await expect(second).toBeVisible();
   const base = 4;
-  await expect.poll(() => gap(first, second)).toBeCloseTo(base, 0);
+  await expect.poll(() => verticalGap(first, second)).toBeCloseTo(base, 0);
   return { today, first, second, ids, base };
 }
 
@@ -49,42 +49,52 @@ async function createOutline(page: Page) {
  * @param second - Following block shell or component.
  * @returns Vertical separation in CSS pixels, negative for overlaps.
  */
-async function gap(first: Locator, second: Locator) {
-  const a = (await first.boundingBox())!;
-  const b = (await second.boundingBox())!;
-  return b.y - a.y - a.height;
+async function verticalGap(first: Locator, second: Locator) {
+  const firstBox = (await first.boundingBox())!;
+  const secondBox = (await second.boundingBox())!;
+  return secondBox.y - firstBox.y - firstBox.height;
+}
+
+/**
+ * Mounts two reserving columns and a flow column around adjacent root subtrees.
+ *
+ * @param roots - Root IDs supplied by the outline fixture.
+ * @param roots.parent - First root receiving the two left items.
+ * @param roots.following - Next root receiving the right and floating items.
+ * @returns Live column registrations and the layout used to remove them after insertion.
+ * @throws If the mounted Page rejects a column or item.
+ */
+function mountAdjacentColumns({ parent, following }: { parent: string; following: string }) {
+  const { sideLayout, createElement, SideColumn, sideColumnStyle } = (window as SideBlockDemoWindow)
+    .__rivtoDemo;
+  const left = sideLayout.addColumn({
+    render: () =>
+      createElement(SideColumn, { style: sideColumnStyle("left", 280, 0), alignment: "after" }),
+  });
+  const right = sideLayout.addColumn({
+    render: () =>
+      createElement(SideColumn, { style: sideColumnStyle("right", 280, 0), alignment: "before" }),
+  });
+  const flow = sideLayout.addColumn({
+    render: () =>
+      createElement(SideColumn, {
+        style: sideColumnStyle("right", 280, 0),
+        alignment: "before",
+        spacing: "flow",
+      }),
+  });
+  left.append(parent, "Left bottom");
+  left.prepend(parent, "Left top");
+  right.append(following, "Right before");
+  flow.append(following, "Floating");
+  return { left, right, flow, sideLayout };
 }
 
 test("shares one 108px reservation across adjacent subtrees and splits it on insertion", async ({
   page,
 }) => {
   const { today, first, second, ids, base } = await createOutline(page);
-  const fixture = await page.evaluateHandle(({ parent, following }) => {
-    const { sideLayout, createElement, SideColumn, sideColumnStyle } = (
-      window as SideBlockDemoWindow
-    ).__rivtoDemo;
-    const left = sideLayout.addColumn({
-      render: () =>
-        createElement(SideColumn, { style: sideColumnStyle("left", 280, 0), alignment: "after" }),
-    });
-    const right = sideLayout.addColumn({
-      render: () =>
-        createElement(SideColumn, { style: sideColumnStyle("right", 280, 0), alignment: "before" }),
-    });
-    const flow = sideLayout.addColumn({
-      render: () =>
-        createElement(SideColumn, {
-          style: sideColumnStyle("right", 280, 0),
-          alignment: "before",
-          spacing: "flow",
-        }),
-    });
-    left.append(parent, "Left bottom");
-    left.prepend(parent, "Left top");
-    right.append(following, "Right before");
-    flow.append(following, "Floating");
-    return { left, right, flow, sideLayout };
-  }, ids);
+  const fixture = await page.evaluateHandle(mountAdjacentColumns, ids);
   const items = today.locator("[data-side-layout-item-id]");
   await expect(items).toHaveCount(4);
   await expect(items.locator("[data-side-block-resize]")).toHaveCount(0);
@@ -93,12 +103,12 @@ test("shares one 108px reservation across adjacent subtrees and splits it on ins
       element.style.height = `${[50, 50, 80, 300][index]}px`;
     });
   });
-  await expect.poll(() => gap(first, second)).toBeCloseTo(base + 108, 0);
+  await expect.poll(() => verticalGap(first, second)).toBeCloseTo(base + 108, 0);
   await expect
-    .poll(() => gap(first, today.getByText("Left top", { exact: true })))
+    .poll(() => verticalGap(first, today.getByText("Left top", { exact: true })))
     .toBeCloseTo(0, 0);
   await expect
-    .poll(() => gap(today.getByText("Right before", { exact: true }), second))
+    .poll(() => verticalGap(today.getByText("Right before", { exact: true }), second))
     .toBeCloseTo(0, 0);
   const id = await page.evaluate(({ pageRootId, following }) => {
     const { editor } = (window as SideBlockDemoWindow).__rivtoDemo;
@@ -108,16 +118,16 @@ test("shares one 108px reservation across adjacent subtrees and splits it on ins
     ).id;
   }, ids);
   const middle = today.locator(`[data-block-id="${id}"]`).first();
-  await expect.poll(() => gap(first, middle)).toBeCloseTo(base + 108, 0);
-  await expect.poll(() => gap(middle, second)).toBeCloseTo(base + 80, 0);
+  await expect.poll(() => verticalGap(first, middle)).toBeCloseTo(base + 108, 0);
+  await expect.poll(() => verticalGap(middle, second)).toBeCloseTo(base + 80, 0);
   await fixture.evaluate(({ left, right, flow, sideLayout }) => {
     left.clear();
     sideLayout.removeColumn(right);
     sideLayout.removeColumn(flow);
   });
   await expect(items).toHaveCount(0);
-  await expect.poll(() => gap(first, middle)).toBeCloseTo(base, 0);
-  await expect.poll(() => gap(middle, second)).toBeCloseTo(base, 0);
+  await expect.poll(() => verticalGap(first, middle)).toBeCloseTo(base, 0);
+  await expect.poll(() => verticalGap(middle, second)).toBeCloseTo(base, 0);
 });
 
 test("stacks a final nested child before its parent at one centered subtree edge", async ({
@@ -142,9 +152,9 @@ test("stacks a final nested child before its parent at one centered subtree edge
   const parentItem = today.getByText("After parent", { exact: true });
   const childItem = today.getByText("After leaf", { exact: true });
   await expect(childItem).toBeVisible();
-  await expect.poll(() => gap(first, childItem)).toBeCloseTo(0, 0);
-  await expect.poll(() => gap(childItem, parentItem)).toBeCloseTo(8, 0);
-  await expect.poll(() => gap(parentItem, second)).toBeCloseTo(base, 0);
+  await expect.poll(() => verticalGap(first, childItem)).toBeCloseTo(0, 0);
+  await expect.poll(() => verticalGap(childItem, parentItem)).toBeCloseTo(8, 0);
+  await expect.poll(() => verticalGap(parentItem, second)).toBeCloseTo(base, 0);
   const bounds = (await boundary.boundingBox())!;
   const child = (await childItem.boundingBox())!;
   expect(child.width).toBeCloseTo(bounds.width / 2, 0);
@@ -156,8 +166,8 @@ test("stacks a final nested child before its parent at one centered subtree edge
   await expect(row).toBeInViewport({ ratio: 1 });
   await row.locator("[data-collapse-toggle]").click();
   await expect(childItem).toBeHidden();
-  await expect.poll(() => gap(first, parentItem)).toBeCloseTo(0, 0);
-  await expect.poll(() => gap(parentItem, second)).toBeCloseTo(base, 0);
+  await expect.poll(() => verticalGap(first, parentItem)).toBeCloseTo(0, 0);
+  await expect.poll(() => verticalGap(parentItem, second)).toBeCloseTo(base, 0);
 });
 
 test("uses a plain item's full width above 960px and clips only to the actual viewport", async ({

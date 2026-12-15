@@ -1,3 +1,4 @@
+/** Layout inputs and measured geometry shared by the Page observer and React views. */
 import type { EditorSideLayoutItem } from "./geometry/types";
 
 /** Vertical rules provided by a mounted SideColumn. */
@@ -14,7 +15,9 @@ export interface SideColumnLayout {
 
 /** Elements and scheduling owned by one mounted Page occurrence. */
 export type SideLayoutElements = {
+  /** Live item frames keyed by the Page-wide item ID, including hidden frames. */
   readonly frames: Map<string, HTMLElement>;
+  /** Mounted wrappers and their current vertical policy keyed by column ID. */
   readonly columns: Map<string, { element: HTMLDivElement; options: SideColumnLayout }>;
   /**
    * Requests a new measurement after the renderer changes its vertical policy.
@@ -26,7 +29,9 @@ export type SideLayoutElements = {
 
 /** Viewport coordinates measured together for the current editor and its positioning boundary. */
 export type SideLayoutBounds = {
+  /** Border box of the BlockEditor surface in viewport CSS pixels. */
   readonly editorRect: DOMRectReadOnly;
+  /** Border box of the positioning boundary in the same viewport coordinates. */
   readonly containerRect: DOMRectReadOnly;
 };
 

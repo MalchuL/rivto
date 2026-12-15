@@ -1,6 +1,7 @@
+/** Renderer parity with Page, note controls, selection and persistent card appearance. */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addSideBlock } from "../fixtures/side-blocks/side-block";
-import type { SideBlockDemoWindow } from "../fixtures/side-blocks/types";
+import { addSideBlock } from "../fixtures/side-blocks/gestures";
+import type { SideBlockDemoWindow } from "../fixtures/side-blocks/demo-window";
 
 /**
  * Adds identical renderer samples through the main and side panel boundaries.
@@ -223,30 +224,15 @@ test("matches Page and side-note selection beneath a host overlay", async ({ pag
   await expect(sideInput).toHaveText("A note on the left.!");
 });
 
-test("styles a side note and restores its empty state and deleted container", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/");
-  const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
-  const note = side.locator("[data-side-note]");
-  await expect(side.getByRole("button", { name: /Press to add a block/ })).toHaveCount(0);
-  await expect(side.getByRole("button", { name: "Delete block" })).toHaveCount(0);
-  await note.hover();
-  await side.getByRole("button", { name: "Side note settings" }).click();
-  const settings = page.getByRole("dialog", { name: "Side note settings" });
-  const fill = settings.getByRole("group", { name: "Fill color" });
-  const border = settings.getByRole("group", { name: "Border color" });
-  await page.evaluate(() => window.__rivtoDemo.editor.history.clear());
-  await fill.getByRole("button", { name: "red", exact: true }).click();
-  await page.evaluate(() => window.__rivtoDemo.editor.history.undo());
-  await expect(fill.getByRole("button", { name: "Default", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.evaluate(() => window.__rivtoDemo.editor.history.redo());
-  await expect(fill.getByRole("button", { name: "red", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+/**
+ * Compares inherited note fill with an explicit nested block background.
+ *
+ * @param side - Left note containing the first writing block.
+ * @returns Resolves after checking computed colors and removing both temporary children in one history batch.
+ * @throws If insertion, style checks or child removal fails.
+ */
+async function expectNestedBackgrounds(side: Locator): Promise<void> {
+  const page = side.page();
   const styledBlocks = await page.evaluate(() => {
     const side = document.querySelector<HTMLElement>(
       '[data-journal-document="today"] [data-side-block-placement="left"]',
@@ -290,6 +276,34 @@ test("styles a side note and restores its empty state and deleted container", as
       editor.blocks.removeBlock(explicitId);
     });
   }, styledBlocks);
+}
+
+/**
+ * Checks fill history, animated borders, reduced motion and switching appearance modes.
+ *
+ * @param side - Left side item with the settings dialog open.
+ * @param note - Note frame whose computed background and border are checked.
+ * @returns Resolves after restoring card mode and closing the settings dialog.
+ * @throws If controls or rendered styles diverge from the selected settings.
+ */
+async function configureCardAppearance(side: Locator, note: Locator): Promise<void> {
+  const page = side.page();
+  const settings = page.getByRole("dialog", { name: "Side note settings" });
+  const fill = settings.getByRole("group", { name: "Fill color" });
+  const border = settings.getByRole("group", { name: "Border color" });
+  await page.evaluate(() => window.__rivtoDemo.editor.history.clear());
+  await fill.getByRole("button", { name: "red", exact: true }).click();
+  await page.evaluate(() => window.__rivtoDemo.editor.history.undo());
+  await expect(fill.getByRole("button", { name: "Default", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.evaluate(() => window.__rivtoDemo.editor.history.redo());
+  await expect(fill.getByRole("button", { name: "red", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expectNestedBackgrounds(side);
   await fill.getByRole("button", { name: "transparent", exact: true }).click();
   await expect(note).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await fill.getByRole("button", { name: "red", exact: true }).click();
@@ -315,6 +329,17 @@ test("styles a side note and restores its empty state and deleted container", as
     "true",
   );
   await page.keyboard.press("Escape");
+}
+
+/**
+ * Checks the stored container appearance and reloads the document from its dump.
+ *
+ * @param note - Live frame locator for the styled left note.
+ * @returns Resolves once the restored frame shows animated borders.
+ * @throws If the container is missing, reloading fails or appearance differs.
+ */
+async function expectAppearanceAfterReload(note: Locator): Promise<void> {
+  const page = note.page();
   const saved = await page.evaluate(() => {
     const editor = window.__rivtoDemo.editor;
     const noteId = document.querySelector<HTMLElement>(
@@ -337,6 +362,19 @@ test("styles a side note and restores its empty state and deleted container", as
     appearance: "card",
   });
   await expect(note).toHaveAttribute("data-border-animated", "true");
+}
+
+test("styles a side note and restores its empty state and deleted container", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const side = page.locator('[data-journal-document="today"] [data-side-block-placement="left"]');
+  const note = side.locator("[data-side-note]");
+  await expect(side.getByRole("button", { name: /Press to add a block/ })).toHaveCount(0);
+  await expect(side.getByRole("button", { name: "Delete block" })).toHaveCount(0);
+  await note.hover();
+  await side.getByRole("button", { name: "Side note settings" }).click();
+  await configureCardAppearance(side, note);
+  await expectAppearanceAfterReload(note);
   await side
     .getByRole("textbox", { name: "Markdown block content" })
     .click({ modifiers: ["Control"] });

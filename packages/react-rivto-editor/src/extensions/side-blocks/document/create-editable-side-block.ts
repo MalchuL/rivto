@@ -1,9 +1,10 @@
+/** Creates document-owned editable containers from Page commands or headless initialization. */
 import type { BlockInput } from "@chulane/document-model";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { isDangerousKey } from "@chulane/rivto-utils";
 import { SideLayoutController, type SideNode } from "@chulane/rivto-page";
 import { DocumentSideNodeStore } from "./document-side-node-store";
-import { getSideBlockPage } from "./side-block-page";
+import { getSideBlockPage, type SideBlockDocument } from "./side-block-page";
 
 /** Narrow editor operations used only by editable side-block creation. */
 interface EditableSideBlockEditor {
@@ -16,7 +17,7 @@ interface EditableSideBlockEditor {
    *
    * @returns The document that owns the prepared topology and new side block.
    */
-  getDocument(): ReturnType<DocumentEditorAPI["getDocument"]>;
+  getDocument(): SideBlockDocument;
 }
 
 /** Input for a document-owned editable side block. */
@@ -53,39 +54,59 @@ export function createEditableSideBlock(
   input: CreateEditableSideBlockInput,
   layout?: Pick<SideLayoutController, "append">,
 ): EditableSideBlock {
-  const document = editor.getDocument();
-  const topology = getSideBlockPage(document);
+  const model = editor.getDocument();
+  const topology = getSideBlockPage(model);
   if (!topology) {
     throw new Error("Prepare the side-block page before creating editable side blocks");
   }
   if (!isAuthoredPageDescendant(editor.blocks, input.blockAnchorId, topology.pageRootId)) {
     throw new Error("Editable side blocks require an anchor inside the prepared page");
   }
-  assertSideBlockLayout(input);
+  assertSideBlockTypeAndColumn(input);
 
-  const seed = layout
-    ? undefined
-    : new SideLayoutController({ store: new DocumentSideNodeStore(document) });
-  try {
-    const { columnId } = input;
-    seed?.addColumn({ id: columnId });
-    const controller = layout ?? seed!;
-    return editor.history.batchUpdates(() => {
-      const root = editor.blocks.insertBlock(input.container, { parentId: topology.storageRootId });
-      const data = { rootBlockId: root.id };
-      let id: string;
-      try {
-        id = controller.append(columnId, input.blockAnchorId, { type: input.type, data });
-      } catch (error) {
-        // History groups CRDT writes but does not roll them back when an insertion is rejected.
-        editor.blocks.removeBlock(root.id);
-        throw error;
-      }
-      return { id, type: input.type, data };
-    });
-  } finally {
-    seed?.destroy();
+  if (layout) {
+    return insertEditableSideBlock(editor, input, topology.storageRootId, layout);
   }
+
+  const temporaryLayout = new SideLayoutController({ store: new DocumentSideNodeStore(model) });
+  try {
+    temporaryLayout.addColumn({ id: input.columnId });
+    return insertEditableSideBlock(editor, input, topology.storageRootId, temporaryLayout);
+  } finally {
+    temporaryLayout.destroy();
+  }
+}
+
+/**
+ * Inserts a container and records its identity through the selected column.
+ *
+ * History groups CRDT writes but does not roll them back when an insertion is rejected.
+ * Remove the new subtree in the same batch if the layout refuses the side node.
+ *
+ * @param editor - Block insertion, removal and history of the prepared document.
+ * @param input - Validated target and subtree to insert through ordinary block creation.
+ * @param storageRootId - Hidden parent of all editable containers on this Page.
+ * @param layout - Borrowed Page or temporary layout with the target column registered.
+ * @returns The new node identity and the root ID of its editable subtree.
+ * @throws If block creation, column insertion or cleanup fails.
+ */
+function insertEditableSideBlock(
+  editor: Pick<EditableSideBlockEditor, "blocks" | "history">,
+  input: CreateEditableSideBlockInput,
+  storageRootId: string,
+  layout: Pick<SideLayoutController, "append">,
+): EditableSideBlock {
+  return editor.history.batchUpdates(() => {
+    const root = editor.blocks.insertBlock(input.container, { parentId: storageRootId });
+    const data = { rootBlockId: root.id };
+    try {
+      const id = layout.append(input.columnId, input.blockAnchorId, { type: input.type, data });
+      return { id, type: input.type, data };
+    } catch (error) {
+      editor.blocks.removeBlock(root.id);
+      throw error;
+    }
+  });
 }
 
 /**
@@ -116,11 +137,11 @@ function isAuthoredPageDescendant(
 /**
  * Validates the host location and record fields before inserting the editable container.
  *
- * @param input - Candidate content kind, target column.
- * @returns The input is safe to combine with a newly inserted container.
+ * @param input - Candidate content kind and target column supplied by the host.
+ * @returns Confirms the type and column are nonblank and the column is a safe storage key.
  * @throws If a runtime caller supplies an empty type or invalid location.
  */
-function assertSideBlockLayout(input: CreateEditableSideBlockInput): void {
+function assertSideBlockTypeAndColumn(input: CreateEditableSideBlockInput): void {
   if (
     typeof input.type !== "string" ||
     !input.type.trim() ||

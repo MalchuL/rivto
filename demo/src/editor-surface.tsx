@@ -1,3 +1,4 @@
+/** Selects the demo surface and binds prepared Pages to the shared document adapter. */
 import {
   RegisteredSurface,
   PageSurface,
@@ -5,7 +6,7 @@ import {
   useReactPanel,
   getSideBlockPage,
 } from "@chulane/rivto-react";
-import { getDemoSideStore } from "./editor-sides/side-columns";
+import { getDemoSideStore } from "./editor-sides/side-block-store";
 import { DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE } from "./editor-sides/side-connector-mode";
 
 /**
@@ -14,7 +15,8 @@ import { DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE } from "./editor-sides/side-conn
  * Ordinary unprepared journals have no layout. The playground deliberately allows
  * independent comments on the unscoped Page without creating hidden block roots.
  *
- * @returns Page configured for the current editor and its authored root.
+ * @returns Page configured for the current editor and its authored root, if available.
+ * @throws Outside an editor panel.
  */
 export function DemoPageSurface() {
   const { editor } = useReactPanel();

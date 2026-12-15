@@ -1,3 +1,4 @@
+/** Verifies the demo thread and message model against shared documents and history. */
 import { SideLayoutController } from "@chulane/rivto-page";
 import { DocumentSideNodeStore } from "@chulane/rivto-react";
 import { YjsDoc } from "@chulane/crdt-doc";
@@ -14,6 +15,27 @@ import {
   createCommentThread,
   readThreadData,
 } from "../src/extensions/comments/model/comment-thread.ts";
+
+test("filters malformed and foreign messages before ordering replies and promoting the root", () => {
+  const reply = { id: "a", threadId: "thread", createdAt: 1, content: "Reply" };
+  const sibling = { ...reply, id: "b" };
+  const root = { ...reply, id: "root", createdAt: 2, author: { id: "user", name: "User" } };
+  const messages = readMessages(
+    {
+      root,
+      sibling,
+      reply,
+      invalidAuthor: { ...reply, author: { id: "user" } },
+      invalidTime: { ...reply, createdAt: "yesterday" },
+      foreign: { ...reply, threadId: "other" },
+      removed: null,
+    },
+    "thread",
+  );
+  assert.deepEqual(messages, [reply, sibling, root]);
+  assert.deepEqual(orderCommentMessages(messages, root.id), [root, reply, sibling]);
+  assert.equal(orderCommentMessages(messages, "missing"), messages);
+});
 
 test("creates a shared message map with the thread so concurrent first replies merge", async () => {
   const leftCrdt = new YjsDoc("comments-left");
@@ -54,18 +76,17 @@ test("keeps the first comment and replies independent through edit and deletion"
     const args = { store, threadId, author: { id: "demo", name: "Demo" } };
     let rootId: string | undefined;
     assert.equal(createCommentMessage(args, "  "), false);
-    assert.ok(
-      createCommentMessage(
-        {
-          ...args,
-          onFirstMessage: (id) => {
-            store.setData(threadId, "rootMessageId", id);
-            rootId = id;
-          },
-        },
-        " Root ",
-      ),
-    );
+    /**
+     * Records the first message in both the document and the test fixture.
+     *
+     * @param id - Generated ID of the new root message.
+     * @returns Captures the expected root for later edit and undo assertions.
+     */
+    const onFirstMessage = (id: string) => {
+      store.setData(threadId, "rootMessageId", id);
+      rootId = id;
+    };
+    assert.ok(createCommentMessage({ ...args, onFirstMessage }, " Root "));
     assert.ok(createCommentMessage(args, " Reply "));
     const read = () =>
       readMessages(readThreadData(store.getNode(threadId)?.data).messages, threadId);

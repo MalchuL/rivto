@@ -12,7 +12,12 @@ import {
 } from "@chulane/rivto-react";
 import type { NoteColumnId } from "../../editor-sides/column-options";
 import { SideNote } from "./view/side-note";
-import { appearanceSchema, createSideNote, SIDE_NOTE_CONTAINER_TYPE } from "./side-note-model";
+import {
+  sideNoteAppearanceSchema,
+  createSideNote,
+  SIDE_NOTE_CONTAINER_TYPE,
+  SIDE_NOTE_TYPE,
+} from "./side-note-model";
 
 /** Applies shared container behavior to the document root of a side note. */
 class SideNoteContainerBehavior extends ContainerBlockBehavior {
@@ -69,10 +74,42 @@ function addNote({ reactPanel, blockId }: SlashCommandContext, columnId: NoteCol
 }
 
 /**
+ * Registers the right and full-width note commands for the active extension.
+ *
+ * @param commands - Slash command registry borrowed during setup.
+ * @returns Adds both placements using the same anchor check and insertion policy.
+ * @throws If either command ID is already registered.
+ */
+function registerSideNoteCommands(
+  commands: Pick<ReactEditorApi["slashCommands"], "register">,
+): void {
+  for (const [id, title, column] of [
+    ["side-note.right", "Side note (right)", "right"],
+    ["side-note.full", "Full-width note", "after"],
+  ] as const) {
+    commands.register({
+      id,
+      title,
+      group: "Actions",
+      isAvailable: canAnchorSideNote,
+      /**
+       * Inserts a note in the column selected by this command.
+       *
+       * @param context - Invoking Page panel and captured block identity.
+       * @returns Creates the editable subtree and side record if the layout is mounted.
+       * @throws If the anchor is stale or the document rejects the write.
+       */
+      execute: (context) => addNote(context, column),
+    });
+  }
+}
+
+/**
  * Registers the two side-note placement actions and their separator in the Page block menu.
  *
  * @param menu - Registry whose active extension owns these menu entries.
  * @returns Installs each entry for the note extension's lifetime.
+ * @throws If a menu entry conflicts with an existing registration.
  */
 function registerSideNoteMenu(menu: Pick<ReactEditorApi["blockContextMenu"], "register">): void {
   /**
@@ -127,13 +164,14 @@ function registerSideNoteMenu(menu: Pick<ReactEditorApi["blockContextMenu"], "re
  * the renderer hides notes without deleting their subtrees or affecting comments.
  *
  * @returns No direct markup. The layout mounts each note by its stored ID.
+ * @throws Outside a panel or if another renderer already owns this type.
  */
 function NoteRenderer() {
   const panel = useReactPanel();
   useLayoutEffect(
     () =>
       panel.sideLayout?.register({
-        type: "note",
+        type: SIDE_NOTE_TYPE,
         render: SideNote,
       }),
     [panel],
@@ -156,6 +194,7 @@ export function demoSideNotesExtension(): ReactEditorExtension {
      *
      * @param editor - Editor whose active extension captures the manager registrations.
      * @returns Binds mounted note contributions to the same extension lifetime.
+     * @throws If a block type, action or mounted contribution cannot be registered.
      */
     setup: (editor) => {
       editor.extensions.mount(NoteRenderer, "afterSurface");
@@ -163,25 +202,12 @@ export function demoSideNotesExtension(): ReactEditorExtension {
         definition: {
           type: SIDE_NOTE_CONTAINER_TYPE,
           title: "Side note",
-          propSchema: appearanceSchema,
+          propSchema: sideNoteAppearanceSchema,
         },
         render: SideNoteContainer,
         behavior: new SideNoteContainerBehavior(),
       });
-      editor.slashCommands.register({
-        id: "side-note.right",
-        title: "Side note (right)",
-        group: "Actions",
-        isAvailable: canAnchorSideNote,
-        execute: (context) => addNote(context, "right"),
-      });
-      editor.slashCommands.register({
-        id: "side-note.full",
-        title: "Full-width note",
-        group: "Actions",
-        isAvailable: canAnchorSideNote,
-        execute: (context) => addNote(context, "after"),
-      });
+      registerSideNoteCommands(editor.slashCommands);
       registerSideNoteMenu(editor.blockContextMenu);
     },
   };

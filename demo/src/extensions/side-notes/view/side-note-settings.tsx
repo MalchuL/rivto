@@ -9,8 +9,11 @@ import {
   useReactPanel,
 } from "@chulane/rivto-react";
 import { BlockColorPalette } from "./block-color-palette";
-import { appearanceSchema, getStoredSideNoteContainer } from "../side-note-model";
-import type { SideNoteAppearance } from "../types";
+import {
+  type SideNoteAppearance,
+  sideNoteAppearanceSchema,
+  getStoredSideNoteContainer,
+} from "../side-note-model";
 
 /** Props for settings bound to the document-owned container. */
 type SideNoteSettingsProps = {
@@ -55,6 +58,28 @@ function SideNoteSettingsForm({ rootBlockId, appearance }: SideNoteSettingsProps
           onChange={(value) => update(field, value || "default")}
         />
       ))}
+      <SideNoteBorderControls appearance={appearance} update={update} />
+    </div>
+  );
+}
+
+/** Border options share the form's validated write operation. */
+type SideNoteBorderControlsProps = {
+  readonly appearance: SideNoteAppearance;
+  readonly update: ReturnType<typeof useUpdateSideNoteAppearance>;
+};
+
+/**
+ * Shows the border style and allows animation only while dashed borders are selected.
+ *
+ * @param props - Current appearance and the form's write operation.
+ * @param props.appearance - Stored border style and animation preference.
+ * @param props.update - Persists the selected style or checkbox state immediately.
+ * @returns Both controls, retaining the animation preference while disabled.
+ */
+function SideNoteBorderControls({ appearance, update }: SideNoteBorderControlsProps) {
+  return (
+    <>
       <label>
         Border style
         <select
@@ -75,7 +100,7 @@ function SideNoteSettingsForm({ rootBlockId, appearance }: SideNoteSettingsProps
         />{" "}
         Animate dashes
       </label>
-    </div>
+    </>
   );
 }
 
@@ -114,23 +139,26 @@ export function SideNoteSettings(props: SideNoteSettingsProps) {
  *
  * @param rootBlockId - Container belonging to the currently displayed note.
  * @returns An update operation that rechecks storage ownership before each write.
+ * @throws Outside the scoped editor panel.
  */
 function useUpdateSideNoteAppearance(rootBlockId: string) {
   const panel = useReactPanel();
-  // The scoped panel protects its hidden root; its owner edits container settings.
   /**
    * Persists one appearance change on the document-owned container.
+   *
+   * The scoped panel protects its hidden root. Its owner edits container settings.
    *
    * @param field - Persisted appearance field selected by the control.
    * @param value - Input value validated against this field’s schema before persistence.
    * @returns The updated container node.
    * @throws If the field is invalid or the container no longer belongs to side-block storage.
    */
-  return (field: keyof SideNoteAppearance, value: string | boolean) => {
-    const parsed = appearanceSchema.shape[field].parse(value);
+  const update = (field: keyof SideNoteAppearance, value: string | boolean) => {
+    const parsed = sideNoteAppearanceSchema.shape[field].parse(value);
     if (!getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)) {
       throw new Error("Side note container is outside side-block storage");
     }
     return panel.editor.blocks.updateBlock(rootBlockId, { props: { [field]: parsed } });
   };
+  return update;
 }

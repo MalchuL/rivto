@@ -17,7 +17,9 @@ import type {
 interface SideBlockDemo {
   /** Renders the same column component used by the demo at the requested edge. */
   readonly createElement: typeof import("react").createElement;
+  /** Page column rendered by test-owned layout registrations. */
   readonly SideColumn: typeof import("@chulane/rivto-page").SideColumn;
+  /** Demo styling function for placement, width and horizontal offset. */
   readonly sideColumnStyle: typeof import("@chulane/rivto-page").sideColumnStyle;
   /** Document editor owning the anchor and cards, including their editable content subtrees. */
   readonly editor: DocumentEditorAPI;

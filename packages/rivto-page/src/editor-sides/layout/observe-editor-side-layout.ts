@@ -1,6 +1,7 @@
+/** Coordinate DOM reads, reservations and observers for one mounted side layer. */
 import { BLOCK_EDITOR_CLASSES } from "../../presentation/block-editor-classes";
 import type { EditorSideConnectorMode } from "../types";
-import type { SideColumnSnapshot } from "../side-layout-controller";
+import type { SideColumnSnapshot } from "../columns/side-column";
 import { measureEditorSideLayout } from "./dom/measure-editor-side-layout";
 import { EditorSideReservations } from "./dom/editor-side-reservations";
 import type {
@@ -34,7 +35,11 @@ export function observeEditorSideLayout(
   const reservations = new EditorSideReservations(container);
   const context = { surface, container, elements, anchors: new Map<string, HTMLElement>() };
   let frame = 0;
-
+  /**
+   * Coalesces observer notifications and follow-up measurements after margin changes.
+   *
+   * @returns Leaves at most one pending frame for this Page occurrence.
+   */
   const schedule = () => {
     frame ||= requestAnimationFrame(measure);
   };
@@ -48,12 +53,11 @@ export function observeEditorSideLayout(
   function measure() {
     frame = 0;
     const layout = measureEditorSideLayout(columns, context, connectors);
-    const { measured, positions: next, bounds } = layout;
-    setBounds(bounds);
+    setBounds(layout.bounds);
     applyColumnLimits(layout.limits);
-    const changed = reservations.apply(measured, next);
-    observeMeasuredElements(resize, observed, container, surface, measured);
-    setPositions(next);
+    const changed = reservations.apply(layout.measured, layout.positions);
+    observeMeasuredElements(resize, observed, container, surface, layout.measured);
+    setPositions(layout.positions);
     if (changed) {
       schedule();
     }

@@ -1,5 +1,13 @@
+/** Share canonical sibling snapshots between root rows and the trailing drop region. */
 import { Listeners } from "@chulane/rivto-utils";
-import { createContext, useMemo, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useSyncExternalStore,
+  useMemo,
+  type ReactNode,
+} from "react";
 import type { BlockEditorBlocks } from "../../adapter/types";
 import type { BlockChildPlacement } from "../components/block-layout/block-item-context";
 import { useBlockEditorController } from "../hooks/use-block-editor-controller";
@@ -10,7 +18,12 @@ interface BlockRootPlacementGroup {
   placements: Map<string, BlockChildPlacement>;
   /** Mounted placement readers indexed by canonical block ID. */
   readonly listeners: Listeners<Record<string, void>>;
-  /** Releases the one shared model subscription, when attached. */
+  /**
+   * Releases the shared model subscription after the last reader leaves.
+   *
+   * @returns Stops observing the canonical sibling list.
+   * @throws If the model disposer fails.
+   */
   release?: () => void;
 }
 
@@ -36,6 +49,7 @@ class BlockRootPlacementStore {
    * @param parentId - Canonical parent, or null for the document root list.
    * @param blockId - Canonical child identity.
    * @returns Placement, or undefined when the block is absent from that sibling list.
+   * @throws If the adapter cannot supply the initial sibling order.
    */
   get(parentId: string | null, blockId: string): BlockChildPlacement | undefined {
     return this.getGroup(parentId).placements.get(blockId);
@@ -53,6 +67,7 @@ class BlockRootPlacementStore {
    * @param blockId - Child whose canonical neighbors this reader observes.
    * @param listener - React snapshot invalidation callback for that mounted child.
    * @returns Disposer releasing that listener and the unused shared model subscription.
+   * @throws If the adapter fails to subscribe or read siblings, or a refresh listener fails.
    */
   subscribe = (parentId: string | null, blockId: string, listener: () => void): (() => void) => {
     const group = this.getGroup(parentId);
@@ -98,6 +113,7 @@ class BlockRootPlacementStore {
    *
    * @param parentId - Canonical parent, or null for document roots.
    * @returns Stable group for this occurrence and parent identity.
+   * @throws If the initial hierarchy read fails before the group is cached.
    */
   private getGroup(parentId: string | null): BlockRootPlacementGroup {
     const current = this.groups.get(parentId);
@@ -126,6 +142,7 @@ class BlockRootPlacementStore {
    * @param parentId - Canonical parent, or null for document roots.
    * @param group - Existing occurrence-local state for that sibling list.
    * @returns Current neighbors are indexed and only changed mounted readers are notified.
+   * @throws If the hierarchy read or a subscriber fails.
    */
   private refresh(parentId: string | null, group: BlockRootPlacementGroup): void {
     const previous = group.placements;
@@ -147,19 +164,20 @@ class BlockRootPlacementStore {
    * @param parentId - Canonical parent, or null for document roots.
    * @param previous - Optional prior placements whose unchanged objects can be reused.
    * @returns Complete placement map for the current canonical sibling order.
+   * @throws If the adapter cannot read the root list or the parent's child IDs.
    */
   private readPlacements(
     parentId: string | null,
     previous?: ReadonlyMap<string, BlockChildPlacement>,
   ): Map<string, BlockChildPlacement> {
-    const roots =
+    const siblingIds =
       parentId === null
         ? (this.blocks.getRootIds() ?? [])
         : (this.blocks.getBlockNode(parentId)?.childIds ?? []);
     const placements = new Map<string, BlockChildPlacement>();
-    roots.forEach((blockId, index) => {
-      const previousId = roots[index - 1] ?? null;
-      const nextId = roots[index + 1] ?? null;
+    siblingIds.forEach((blockId, index) => {
+      const previousId = siblingIds[index - 1] ?? null;
+      const nextId = siblingIds[index + 1] ?? null;
       const old = previous?.get(blockId);
       placements.set(
         blockId,
@@ -221,4 +239,40 @@ export function BlockRootPlacements({ children }: BlockRootPlacementsProps) {
       {children}
     </BlockRootPlacementContext.Provider>
   );
+}
+
+/**
+ * Observes the actual neighbors of a displayed root without requiring its DOM node.
+ *
+ * Document roots and projected siblings borrow the shared occurrence store. Each
+ * canonical parent has one child-order subscription. React releases subscriptions
+ * on identity changes and unmount; unchanged placement snapshots retain identity.
+ *
+ * Undefined identity disables addressed reads and subscriptions while retaining hook order.
+ *
+ * @param blockId - Existing displayed root, including a virtualized root; undefined for an empty trailing host.
+ * @returns Canonical placement, or undefined for an empty identity, a missing placement
+ * provider or a block absent from its parent's children.
+ * @throws If outside an editor or delegated adapter reads fail.
+ */
+export function useBlockRootPlacement(
+  blockId: string | undefined,
+): BlockChildPlacement | undefined {
+  const { blocks } = useBlockEditorController().adapter;
+  const parentId = blockId === undefined ? null : (blocks.getParentId(blockId) ?? null);
+  const placements = useContext(BlockRootPlacementContext);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (blockId === undefined) {
+        return () => {};
+      }
+      return placements?.subscribe(parentId, blockId, listener) ?? (() => {});
+    },
+    [parentId, placements, blockId],
+  );
+  const read = useCallback(
+    () => (blockId === undefined ? undefined : placements?.get(parentId, blockId)),
+    [parentId, placements, blockId],
+  );
+  return useSyncExternalStore(subscribe, read, read);
 }

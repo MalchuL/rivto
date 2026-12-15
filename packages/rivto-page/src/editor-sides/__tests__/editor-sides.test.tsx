@@ -1,3 +1,4 @@
+/** Exercise Page rendering, occurrence isolation and per-node subscriptions through the public API. */
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -122,7 +123,7 @@ function createNoteStore(count: number) {
  * @param count - Total mounted items, including those with currently invisible anchors.
  * @returns One layout with a registered note, its column, and mutation spies.
  */
-function createContent(count: number) {
+function createNoteLayout(count: number) {
   const { store, ...observed } = createNoteStore(count);
   const renders = jest.fn();
   const layout = new SideLayoutController({ store });
@@ -164,7 +165,7 @@ function mountSides(count = 1) {
   nestedAdapter.setBlockIds(["shared"]);
   const nested = new BlockEditorController({ adapter: nestedAdapter });
   editor.renderers.register("embed", { content: () => <BlockEditor editor={nested} /> });
-  const content = createContent(count);
+  const content = createNoteLayout(count);
   const host = document.createElement("div");
   document.body.append(host);
   const view = createRoot(host);
@@ -184,6 +185,11 @@ function mountSides(count = 1) {
   act(() => view.render(<Fixture />));
   const root = host.querySelector<HTMLElement>("[data-rivto-block-editor]")!;
   const item = host.querySelector<HTMLElement>("[data-side-block-id]")!;
+  /**
+   * Unmounts the React tree before releasing its layout and both borrowed editors.
+   *
+   * @returns Removes the fixture host after React has released DOM and node subscriptions.
+   */
   const unmount = () => {
     act(() => view.unmount());
     content.layout.destroy();
@@ -191,14 +197,7 @@ function mountSides(count = 1) {
     editor.destroy();
     host.remove();
   };
-  return {
-    adapter,
-    host,
-    root,
-    item,
-    ...content,
-    unmount,
-  };
+  return { adapter, host, root, item, ...content, unmount };
 }
 
 test.each([1, 2])(
@@ -371,6 +370,7 @@ function ReviewColumn({ id }: SideColumnProps) {
     </SideColumn>
   );
 }
+
 test("measures frames through custom markup and keeps operations local to the rendered column", async () => {
   const { host, layout, unmount } = mountSides();
   try {

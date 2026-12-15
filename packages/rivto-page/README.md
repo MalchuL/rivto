@@ -133,14 +133,14 @@ bridge variables into detached portals.
 
 ## Side columns on Page
 
-Give each mounted Page its own `SideLayoutController`. The host creates it,
+Give each mounted Page its own [`SideLayoutController`](src/editor-sides/side-layout-controller.ts). The host creates it,
 borrows its columns in extensions, and calls `layout.destroy()` on permanent
 disposal. The view subscribes to the controller and measures the surface
 exposed by the editor ref. Components own their content and can render
 arbitrary React nodes, including plain text.
 
 A layout works with temporary React nodes alone. To persist nodes, inject a
-[SideNodeStore](src/editor-sides/side-node-store.ts) and give the column a
+[SideNodeStore](src/editor-sides/nodes/side-node-store.ts) and give the column a
 stable `id`. The host owns the store and defines its data, transactions and
 history. Here a temporary hint and a stored task share the same column.
 
@@ -219,7 +219,7 @@ items until its own row returns. `layout.getColumn(id)` finds a mounted column
 without creating it. Each Page accepts one registration per type across all its columns. Adding a
 renderer later reveals previously unknown entries in their saved order.
 
-The registered component receives its node ID. `useSideNode<Data>(id)` reads
+The registered component receives its node ID. [`useSideNode<Data>(id)`](src/editor-sides/nodes/use-side-node.tsx) reads
 that one snapshot and returns `operations.setData(key, value)` and
 `operations.remove()` bound to the ID. The generic describes the expected
 data shape. The host should validate untrusted data and return a stable
@@ -248,7 +248,7 @@ edit the ordered list without mounting a component or supplying dimensions.
 
 ### Custom column markup
 
-Set `render` in `addColumn` to replace the default `SideColumn` wrapper.
+Set `render` in `addColumn` to replace the default [`SideColumn` wrapper](src/editor-sides/view/side-column.tsx).
 The renderer receives the column ID. It can read the current options and
 items with `useSideColumn(id)` and edit its own lists through `operations`.
 

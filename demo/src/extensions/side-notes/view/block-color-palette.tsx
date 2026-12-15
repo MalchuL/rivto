@@ -1,7 +1,7 @@
 /** Palette used by the fill and border settings of demo side notes. */
 import { CheckIcon, SlashIcon } from "lucide-react";
 import type { CSSProperties } from "react";
-import { BLOCK_BACKGROUND_COLORS } from "../side-note-model";
+import { SIDE_NOTE_COLORS } from "../side-note-model";
 
 /** Props for the side-note color swatches. */
 type BlockColorPaletteProps = {
@@ -35,12 +35,12 @@ interface BlockColorSwatchStyle extends CSSProperties {
  * @returns A group of focusable swatches.
  */
 export function BlockColorPalette({ value, label, onChange }: BlockColorPaletteProps) {
-  const colors = ["", "transparent", ...BLOCK_BACKGROUND_COLORS.slice(1)];
   return (
     <div className="demo-side-note-color-field">
       <span>{label}</span>
       <div role="group" aria-label={label} className="block-color-swatches">
-        {colors.map((color) => {
+        {SIDE_NOTE_COLORS.map((token) => {
+          const color = token === "default" ? "" : token;
           const selected = value === color;
           const style: BlockColorSwatchStyle = {
             backgroundColor: "var(--block-background)",

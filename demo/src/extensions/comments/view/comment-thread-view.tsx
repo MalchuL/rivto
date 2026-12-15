@@ -31,6 +31,8 @@ type CommentThreadProps = {
  */
 function useCommentThread(id: string, author?: CommentAuthor) {
   const { editor } = useReactPanel();
+  // Page operations address top-level fields. The document adapter also addresses
+  // individual messages, so editing one reply preserves concurrent changes to others.
   const store = useMemo(() => new DocumentSideNodeStore(editor.getDocument()), [editor]);
   const { node, operations } = useSideNode<CommentThreadData>(id);
   if (!node) {
@@ -70,7 +72,8 @@ function useCommentThread(id: string, author?: CommentAuthor) {
  * @param props - Identity supplied by the discussion column and optional author.
  * @param props.id - Persisted thread identity for subscribing to its data and editing messages.
  * @param props.author - Identity copied onto new messages.
- * @returns A thread with message, reply, resolve, and delete controls.
+ * @returns A thread with message, reply, resolve, and delete controls, or null after removal.
+ * @throws Outside the matching registered side node or editor panel.
  */
 export function CommentThread({ id, author }: CommentThreadProps) {
   const thread = useCommentThread(id, author);
@@ -107,13 +110,13 @@ type CommentHeaderProps = {
   /**
    * Toggles the thread's resolved state.
    *
-   * @returns Completes the state update.
+   * @returns Writes the new resolution state without replacing the message map.
    */
   readonly onToggle: () => void;
   /**
    * Deletes the thread and its messages.
    *
-   * @returns Completes thread deletion.
+   * @returns Removes the side record and its message map from the owning document.
    */
   readonly onDelete: () => void;
 };

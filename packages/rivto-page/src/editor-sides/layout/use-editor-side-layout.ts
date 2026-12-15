@@ -1,6 +1,7 @@
+/** Keep React snapshots stable across equivalent measurements of the mounted Page. */
 import { useLayoutEffect, useState } from "react";
 import type { EditorSideConnectorMode } from "../types";
-import type { SideColumnSnapshot } from "../side-layout-controller";
+import type { SideColumnSnapshot } from "../columns/side-column";
 import { observeEditorSideLayout } from "./observe-editor-side-layout";
 import type { EditorSidePosition, SideLayoutBounds, SideLayoutElements } from "./types";
 
@@ -75,12 +76,29 @@ function samePositions(
 /**
  * Compares viewport coordinates without relying on DOMRect object identity.
  *
- * @param a - Last published bounds.
- * @param b - Current measurement.
- * @returns Whether position and size stayed unchanged.
+ * @param previous - Last published editor and positioning boundary bounds.
+ * @param next - Current measurements in the same viewport coordinates.
+ * @returns Whether position and size stayed unchanged for both elements.
  */
-function sameBounds(a: SideLayoutBounds, b: SideLayoutBounds): boolean {
-  const sameRect = (a: DOMRectReadOnly, b: DOMRectReadOnly) =>
-    a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
-  return sameRect(a.editorRect, b.editorRect) && sameRect(a.containerRect, b.containerRect);
+function sameBounds(previous: SideLayoutBounds, next: SideLayoutBounds): boolean {
+  return (
+    sameRect(previous.editorRect, next.editorRect) &&
+    sameRect(previous.containerRect, next.containerRect)
+  );
+}
+
+/**
+ * Compares the viewport coordinates used by column renderers.
+ *
+ * @param previous - Previously published border box in CSS pixels.
+ * @param next - New border box measured for the same element.
+ * @returns Whether the element retained its origin and dimensions.
+ */
+function sameRect(previous: DOMRectReadOnly, next: DOMRectReadOnly): boolean {
+  return (
+    previous.left === next.left &&
+    previous.top === next.top &&
+    previous.width === next.width &&
+    previous.height === next.height
+  );
 }

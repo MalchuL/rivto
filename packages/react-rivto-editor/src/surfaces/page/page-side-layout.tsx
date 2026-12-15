@@ -17,6 +17,9 @@ export interface PageSideLayoutOptions extends SideLayoutControllerOptions {
   readonly connectors?: EditorSideConnectorMode;
 }
 
+/** Layout configuration and extension subtree owned by one mounted Page. */
+type PageSideLayoutProps = PropsWithChildren<{ readonly options: PageSideLayoutOptions }>;
+
 /**
  * Creates one independent layout before mounting this Page's surface extensions.
  *
@@ -28,12 +31,10 @@ export interface PageSideLayoutOptions extends SideLayoutControllerOptions {
  * @param props - Current Page occurrence and presentation settings.
  * @param props.options - Borrowed storage, generator and connector policy for this view.
  * @param props.children - Existing Page surface and extensions.
- * @returns The Page inside its layout boundary once the controller is available.
+ * @returns The Page inside its layout boundary, or null until the controller for this configuration is available.
+ * @throws If called outside a panel or if controller setup or cleanup fails.
  */
-export function PageSideLayout({
-  options,
-  children,
-}: PropsWithChildren<{ readonly options: PageSideLayoutOptions }>) {
+export function PageSideLayout({ options, children }: PageSideLayoutProps) {
   const { reactPanel } = useReactPanelContext();
   const { element } = useEditorRoot();
   const { store, generateId, connectors } = options;

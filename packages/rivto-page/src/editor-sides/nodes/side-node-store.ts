@@ -4,7 +4,7 @@
 export interface SideNode<Data = unknown> {
   /** Stable document identity supplied by the layout's ID generator. */
   readonly id: string;
-  /** Name resolved against the registrations of the column displaying this node. */
+  /** Name resolved against the Page's registrations across all columns displaying stored nodes. */
   readonly type: string;
   /** Extension-owned data. The renderer is responsible for interpreting its shape. */
   readonly data: Data;
@@ -64,6 +64,7 @@ export interface SideNodeStore {
    *
    * @param id - Stable node identity.
    * @returns False for an already missing node.
+   * @throws If the host rejects deletion of this node.
    */
   remove(id: string): boolean;
   /**
@@ -72,6 +73,7 @@ export interface SideNodeStore {
    * @param columnId - Column whose stored items should be cleared.
    * @param blockAnchorId - Optional restriction to one anchor's list.
    * @returns The selected persistent content has been removed.
+   * @throws If the host rejects deletion of the selected nodes.
    */
   clear(columnId: string, blockAnchorId?: string): void;
   /**

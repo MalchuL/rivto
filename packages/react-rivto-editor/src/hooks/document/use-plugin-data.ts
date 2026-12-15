@@ -1,3 +1,4 @@
+/** Binds a React snapshot and history edits to a single collaborative plugin path. */
 import { useMemo, useSyncExternalStore } from "react";
 import { usePanel } from "../editor/use-panel";
 
@@ -5,6 +6,7 @@ import { usePanel } from "../editor/use-panel";
 export type UsePluginDataResult<Data> = {
   /** Undefined for a missing namespace or field. Treat snapshots as read-only. */
   readonly data: Data | undefined;
+  /** Commands retain the document and path that supplied this snapshot. */
   readonly operations: {
     /**
      * Writes one child field in a history batch, preserving sibling fields.
@@ -21,6 +23,8 @@ export type UsePluginDataResult<Data> = {
 /**
  * Observes a plugin namespace or one nested field in the nearest panel's document.
  *
+ * Inline path arrays are compared by their keys without serializing any document data.
+ * React checks the snapshot again after subscribing, including writes between render and mount.
  * Only changes to the selected path, its ancestors or its descendants invalidate
  * the snapshot. Reading an absent value never initializes storage. A field write
  * at the namespace root can create that namespace. Owners must explicitly create
@@ -37,7 +41,6 @@ export function usePluginData<Data = Record<string, unknown>>(
   path?: string | readonly string[],
 ): UsePluginDataResult<Data> {
   const { pluginData, history } = usePanel().getDocument();
-  // Compare inline path arrays by their keys without serializing any document data.
   const pathKey = JSON.stringify(typeof path === "string" ? [path] : path);
   const source = useMemo(() => {
     const keys: string[] | undefined = pathKey === undefined ? undefined : JSON.parse(pathKey);
@@ -47,7 +50,7 @@ export function usePluginData<Data = Record<string, unknown>>(
      *
      * @returns The selected value, including a cached absence until invalidation.
      */
-    const read = () => {
+    const getSnapshot = () => {
       cached ??= {
         value: keys ? pluginData.getField<Data>(pluginId, keys) : pluginData.get<Data>(pluginId),
       };
@@ -60,24 +63,43 @@ export function usePluginData<Data = Record<string, unknown>>(
      * @returns Disposer for this hook's namespace subscription.
      */
     const subscribe = (notify: () => void) => {
-      // React checks the snapshot again after subscribing. Include writes between render and mount.
       cached = undefined;
       return pluginData.subscribe(pluginId, ({ paths }) => {
-        if (
-          !keys ||
-          paths.some((changed) =>
-            keys.every((key, index) => index >= changed.length || changed[index] === key),
-          )
-        ) {
+        if (!keys || paths.some((changed) => pathsOverlap(keys, changed))) {
           cached = undefined;
           notify();
         }
       });
     };
+    /**
+     * Extends the captured path with one child key for a history-tracked edit.
+     *
+     * @param key - Direct child name under the selected record.
+     * @param value - Portable replacement for this field alone.
+     * @returns Commits the edit through the original document's history manager.
+     * @throws If the path or value is invalid or a nested parent no longer exists.
+     */
     const setField = (key: string, value: unknown) =>
       history.batchUpdates(() => pluginData.setField(pluginId, keys ? [...keys, key] : key, value));
-    return { read, subscribe, operations: { setField } };
+    return { getSnapshot, subscribe, operations: { setField } };
   }, [pluginData, history, pluginId, pathKey]);
-  const data = useSyncExternalStore(source.subscribe, source.read, source.read);
+  const data = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
   return { data, operations: source.operations };
+}
+
+/**
+ * Checks whether a plugin change replaces, contains or falls under the selected field.
+ *
+ * @param selected - Map keys captured by the hook.
+ * @param changed - Relative plugin path, empty for an entire namespace replacement.
+ * @returns Whether the two paths agree up to the end of the shorter path.
+ */
+function pathsOverlap(selected: readonly string[], changed: readonly (string | number)[]): boolean {
+  const length = Math.min(selected.length, changed.length);
+  for (let index = 0; index < length; index++) {
+    if (selected[index] !== changed[index]) {
+      return false;
+    }
+  }
+  return true;
 }

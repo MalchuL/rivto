@@ -1,49 +1,30 @@
 /** Ordered temporary and host-owned content placed at a Page's visible block anchors. */
-import { createElement, type ComponentType, type ReactNode } from "react";
+import { createElement } from "react";
 import { mergeColumnItems, type SideEntry } from "./side-column-order";
-import type { SideColumnSnapshot } from "./side-layout-controller";
-import type { SideNode, SideNodeStore } from "./side-node-store";
-import { SideNodeContent } from "./use-side-node";
-
-/** Identity passed to the column renderer within its own Page occurrence. */
-export type SideColumnProps = { readonly id: string };
-
-/** Identity and presentation chosen by the host for one independent column. */
-export interface SideColumnOptions {
-  /** Stable storage key shared between Page occurrences. Omit for a generated, temporary-only column. */
-  readonly id?: string;
-  /** Replaces the default SideColumn wrapper. Mount SideColumnContent once to display the items. */
-  readonly render?: ComponentType<SideColumnProps>;
-}
-
-/** A type resolves across every current and future column of one Page. */
-export interface SideNodeRegistration {
-  /** Nonblank type stored on persistent nodes in this Page. */
-  readonly type: string;
-  /** Component receiving only the stored identity. Read data with useSideNode(id). */
-  readonly render: ComponentType<{ readonly id: string }>;
-}
-
-/** One mounted layout identity. Temporary items never enter the document. */
-export interface SideColumnItem {
-  /** Stable ID for this item, shared with the host for persistent nodes. */
-  readonly id: string;
-  /** Stable document block ID retained even while its DOM element is missing. */
-  readonly blockAnchorId: string;
-  /** React content supplied by the extension, with no required props for temporary nodes. */
-  readonly content: ReactNode;
-  /** True when the host owns a corresponding persisted record. */
-  readonly stored: boolean;
-}
-
-/** A temporary React child or a persistent description interpreted by the host. */
-export type SideContent = ReactNode | Pick<SideNode, "type" | "data">;
+import type {
+  SideColumnOptions,
+  SideColumnItem,
+  SideContent,
+  SideNodeRegistration,
+} from "../types";
+import type { SideNodeStore } from "../nodes/side-node-store";
+import { SideNodeContent } from "../nodes/use-side-node";
 
 /** Column operations borrowed by extensions, excluding owner-only teardown and snapshots. */
 export type SideColumn = Pick<
   MountedSideColumn,
   "options" | "append" | "prepend" | "insert" | "remove" | "clear"
 >;
+
+/** Content and rules captured together for one render and layout pass. */
+export interface SideColumnSnapshot {
+  /** Stable ID and optional host renderer for this column. */
+  readonly options: SideColumn["options"];
+  /** List operations scoped to this column for use by its renderer. */
+  readonly operations: Omit<SideColumn, "options">;
+  /** Items grouped by original anchor in list order, retaining the supplied React nodes. */
+  readonly items: readonly SideColumnItem[];
+}
 
 /** An ordered list per block with one column identity and an optional React renderer. */
 export class MountedSideColumn {
@@ -70,9 +51,9 @@ export class MountedSideColumn {
     const { id, render } = options;
     this.options = { id, render };
     if (store) {
-      this.refresh(store);
+      this.refreshMembership(store);
       this.unsubscribe = store.subscribeColumn(id, () => {
-        this.refresh(store);
+        this.refreshMembership(store);
         this.publish?.();
       });
     }
@@ -170,7 +151,7 @@ export class MountedSideColumn {
           data: content.data,
         });
       } catch (error) {
-        this.refresh(this.store);
+        this.refreshMembership(this.store);
         throw error;
       }
     } else {
@@ -233,7 +214,7 @@ export class MountedSideColumn {
         for (const [anchor, entries] of removed) {
           this.groups.set(anchor, entries);
         }
-        this.refresh(this.store);
+        this.refreshMembership(this.store);
         this.publish?.();
         throw error;
       }
@@ -258,9 +239,10 @@ export class MountedSideColumn {
   }
 
   /**
-   * Releases the controller, subscriptions and both temporary and stored React nodes on Page teardown.
+   * Drops references to the controller, unsubscribes from column membership and clears all local lists on removal or Page teardown.
    *
-   * @returns Leaves the host's document untouched.
+   * @returns Leaves the host's document untouched. React releases node subscriptions on unmount.
+   * @throws If the host's membership disposer fails.
    */
   detach(): void {
     this.publish = undefined;
@@ -272,7 +254,7 @@ export class MountedSideColumn {
   }
 
   /**
-   * Rejects attempts to mutate a column after the owning Page has released it.
+   * Rejects attempts to insert items into a column after the owning Page has released it.
    *
    * @returns The column is still attached.
    * @throws If detached by the controller.
@@ -289,7 +271,7 @@ export class MountedSideColumn {
    * @param store - Host whose membership has changed.
    * @returns Updates the ordered lists without reading individual payloads.
    */
-  private refresh(store: Pick<SideNodeStore, "getColumn">): void {
+  private refreshMembership(store: Pick<SideNodeStore, "getColumn">): void {
     const data = store.getColumn(this.options.id);
     mergeColumnItems(this.groups, data);
   }

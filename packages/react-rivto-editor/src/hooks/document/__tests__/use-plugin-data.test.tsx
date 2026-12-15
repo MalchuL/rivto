@@ -1,8 +1,8 @@
 /** @jest-environment ./jest-browser-environment.mjs */
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { createTestCoreEditor, createTestReactEditor, TestPanel } from "../../test-utils";
-import { usePluginData, type UsePluginDataResult } from "./use-plugin-data";
+import { createTestCoreEditor, createTestReactEditor, TestPanel } from "../../../test-utils";
+import { usePluginData, type UsePluginDataResult } from "../use-plugin-data";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;

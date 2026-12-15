@@ -1,6 +1,6 @@
 /** Column ownership, ordering and publication within one mounted Page. */
 import { SideLayoutController } from "../side-layout-controller";
-import type { SideNodeStore } from "../side-node-store";
+import type { SideNodeStore } from "../nodes/side-node-store";
 
 test("keeps per-anchor list order and stable identities across removal", () => {
   const layout = new SideLayoutController();

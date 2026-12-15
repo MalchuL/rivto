@@ -1,6 +1,6 @@
 /** @jest-environment ./jest-browser-environment.mjs */
 import { SideColumn } from "@chulane/rivto-page";
-import { useSideColumns } from "../../../extensions/side-blocks/use-side-columns";
+import { useSideColumns } from "../../../extensions/side-blocks/hooks/use-side-columns";
 import { useReactPanel } from "../../../hooks";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { act, useEffect, StrictMode, useLayoutEffect } from "react";

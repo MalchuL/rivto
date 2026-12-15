@@ -44,7 +44,9 @@ type CreateCommentMessageArgs = {
  *
  * @param args - Thread persistence, first-message callback, and optional author.
  * @param text - Untrimmed composer content.
- * @returns Whether a nonempty message was created.
+ * @returns False for whitespace alone. Otherwise submits the message and optional root ID
+ * in one history batch and returns true even if the thread disappeared before the write.
+ * @throws If ID generation, persistence or the first-message callback fails.
  */
 export function createCommentMessage(args: CreateCommentMessageArgs, text: string): boolean {
   const content = text.trim();
@@ -67,6 +69,54 @@ export function createCommentMessage(args: CreateCommentMessageArgs, text: strin
 }
 
 /**
+ * Copies supported fields from one detached record belonging to the displayed thread.
+ *
+ * @param value - Untrusted entry in the collaborative message map.
+ * @param threadId - Expected owner of the record.
+ * @returns A detached message or undefined for malformed records, authors or another thread.
+ */
+function readCommentMessage(value: unknown, threadId: string): CommentMessage | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  if (
+    !("id" in value) ||
+    typeof value.id !== "string" ||
+    !("threadId" in value) ||
+    value.threadId !== threadId ||
+    !("content" in value) ||
+    typeof value.content !== "string" ||
+    !("createdAt" in value) ||
+    typeof value.createdAt !== "number"
+  ) {
+    return undefined;
+  }
+  let author: CommentAuthor | undefined;
+  if ("author" in value && value.author !== undefined) {
+    const candidate = value.author;
+    if (
+      !candidate ||
+      typeof candidate !== "object" ||
+      !("id" in candidate) ||
+      typeof candidate.id !== "string" ||
+      !("name" in candidate) ||
+      typeof candidate.name !== "string"
+    ) {
+      return undefined;
+    }
+    author = { id: candidate.id, name: candidate.name };
+  }
+  return {
+    id: value.id,
+    threadId,
+    content: value.content,
+    createdAt: value.createdAt,
+    ...(author ? { author } : {}),
+  };
+}
+
+/**
  * Reads structurally valid messages for a thread from the detached message map.
  *
  * @param records - Detached fields of this node's message map.
@@ -78,44 +128,8 @@ export function readMessages(records: unknown, threadId: string): CommentMessage
     return [];
   }
   return Object.values(records)
-    .flatMap((value) => {
-      if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return [];
-      }
-      const message = value as Record<string, unknown>;
-      if (
-        typeof message.id !== "string" ||
-        message.threadId !== threadId ||
-        typeof message.content !== "string" ||
-        typeof message.createdAt !== "number"
-      ) {
-        return [];
-      }
-      let author: CommentAuthor | undefined;
-      if (message.author !== undefined) {
-        const value = message.author;
-        if (
-          !value ||
-          typeof value !== "object" ||
-          !("id" in value) ||
-          typeof value.id !== "string" ||
-          !("name" in value) ||
-          typeof value.name !== "string"
-        ) {
-          return [];
-        }
-        author = { id: value.id, name: value.name };
-      }
-      return [
-        {
-          id: message.id,
-          threadId,
-          content: message.content,
-          createdAt: message.createdAt,
-          ...(author ? { author } : {}),
-        },
-      ];
-    })
+    .map((value) => readCommentMessage(value, threadId))
+    .filter((message) => message !== undefined)
     .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
 }
 
@@ -125,7 +139,8 @@ export function readMessages(records: unknown, threadId: string): CommentMessage
  * @param store - Adapter writing one message field through its document's history.
  * @param message - Detached message being edited.
  * @param text - Replacement content, trimmed before persistence.
- * @returns Completes the edit as one history operation.
+ * @returns Completes the edit as one history operation while the thread still exists.
+ * @throws If the document rejects the message field or its value.
  */
 export function editCommentMessage(
   store: Pick<DocumentSideNodeStore, "setData">,

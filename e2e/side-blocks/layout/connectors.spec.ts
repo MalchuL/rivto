@@ -1,7 +1,83 @@
 /** Connector modes and wire endpoints between anchor rows and side notes. */
 import { expect, test, type Locator } from "@playwright/test";
-import { addSideBlock, deleteSideCard } from "../../fixtures/side-blocks/side-block";
-import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
+import { addSideBlock, deleteSideCard } from "../../fixtures/side-blocks/gestures";
+import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/demo-window";
+
+/**
+ * Reads every connector start in viewport coordinates.
+ *
+ * @param path - Live SVG path for the selected connector mode.
+ * @returns Resolves to the current path starts in rendered order.
+ */
+function readStarts(path: Locator) {
+  return path.evaluate((element: SVGPathElement) => {
+    const matrix = element.getScreenCTM()!;
+    return [...(element.getAttribute("d") ?? "").matchAll(/M ([\d.-]+) ([\d.-]+)/g)].map(
+      (match) => {
+        const x = Number(match[1]);
+        const y = Number(match[2]);
+        return {
+          x: x * matrix.a + y * matrix.c + matrix.e,
+          y: x * matrix.b + y * matrix.d + matrix.f,
+        };
+      },
+    );
+  });
+}
+
+/**
+ * Compares current starts with expected viewport points at pixel precision.
+ *
+ * @param path - Connector path to sample on each poll.
+ * @param expected - Ordered viewport endpoints for the selected mode.
+ * @returns Resolves to the connector count and rounded distances from the expected points.
+ */
+async function distancesFrom(
+  path: Locator,
+  expected: readonly { readonly x: number; readonly y: number }[],
+) {
+  const starts = await readStarts(path);
+  return {
+    count: starts.length,
+    distances: starts.map((start, index) => {
+      const target = expected[index];
+      return target ? Math.round(Math.hypot(start.x - target.x, start.y - target.y)) : Infinity;
+    }),
+  };
+}
+
+/**
+ * Cycles the connector modes using the same two card rectangles for each comparison.
+ *
+ * @param cards - Two stacked left cards in rendering order.
+ * @param select - Demo control for changing the wire mode.
+ * @param path - Live SVG path that disappears when wiring is disabled.
+ * @returns Resolves after checking the start points and restoring first-card mode.
+ * @throws If a mode fails to produce its expected paths.
+ */
+async function expectWireModes(cards: Locator, select: Locator, path: Locator): Promise<void> {
+  const boxes = await cards.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().toJSON()),
+  );
+  const firstStart = { x: boxes[0]!.right, y: (boxes[0]!.top + boxes[0]!.bottom) / 2 };
+  const secondStart = { x: boxes[1]!.right, y: (boxes[1]!.top + boxes[1]!.bottom) / 2 };
+  const centerStart = { x: boxes[0]!.right, y: (boxes[0]!.top + boxes[1]!.bottom) / 2 };
+  await expect(select).toHaveValue("first");
+  await expect.poll(() => distancesFrom(path, [firstStart])).toEqual({ count: 1, distances: [0] });
+  await select.selectOption("all");
+  await expect
+    .poll(() => distancesFrom(path, [firstStart, secondStart]))
+    .toEqual({
+      count: 2,
+      distances: [0, 0],
+    });
+  await select.selectOption("none");
+  await expect(path).toHaveCount(0);
+  await select.selectOption("center");
+  await expect.poll(() => distancesFrom(path, [centerStart])).toEqual({ count: 1, distances: [0] });
+  await select.selectOption("first");
+  await expect.poll(() => distancesFrom(path, [firstStart])).toEqual({ count: 1, distances: [0] });
+}
 
 test("switches side-block wires in place without losing edits or undo", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -24,62 +100,7 @@ test("switches side-block wires in place without losing edits or undo", async ({
   });
   const select = today.getByRole("combobox", { name: "Side block wires" });
   const path = side.locator("[data-side-block-connector] path");
-  /**
-   * Reads every connector start in viewport coordinates.
-   *
-   * @returns Current path starts in rendered order.
-   */
-  const readStarts = () =>
-    path.evaluate((element: SVGPathElement) => {
-      const matrix = element.getScreenCTM()!;
-      return [...(element.getAttribute("d") ?? "").matchAll(/M ([\d.-]+) ([\d.-]+)/g)].map(
-        (match) => {
-          const x = Number(match[1]);
-          const y = Number(match[2]);
-          return {
-            x: x * matrix.a + y * matrix.c + matrix.e,
-            y: x * matrix.b + y * matrix.d + matrix.f,
-          };
-        },
-      );
-    });
-  /**
-   * Compares current starts with expected viewport points at pixel precision.
-   *
-   * @param expected - Ordered viewport endpoints for the selected mode.
-   * @returns Connector count and rounded distances from the expected points.
-   */
-  const distancesFrom = async (expected: readonly { readonly x: number; readonly y: number }[]) => {
-    const starts = await readStarts();
-    return {
-      count: starts.length,
-      distances: starts.map((start, index) => {
-        const target = expected[index];
-        return target ? Math.round(Math.hypot(start.x - target.x, start.y - target.y)) : Infinity;
-      }),
-    };
-  };
-  const boxes = await cards.evaluateAll((elements) =>
-    elements.map((element) => element.getBoundingClientRect().toJSON()),
-  );
-  const firstStart = { x: boxes[0]!.right, y: (boxes[0]!.top + boxes[0]!.bottom) / 2 };
-  const secondStart = { x: boxes[1]!.right, y: (boxes[1]!.top + boxes[1]!.bottom) / 2 };
-  const centerStart = { x: boxes[0]!.right, y: (boxes[0]!.top + boxes[1]!.bottom) / 2 };
-  await expect(select).toHaveValue("first");
-  await expect.poll(() => distancesFrom([firstStart])).toEqual({ count: 1, distances: [0] });
-  await select.selectOption("all");
-  await expect
-    .poll(() => distancesFrom([firstStart, secondStart]))
-    .toEqual({
-      count: 2,
-      distances: [0, 0],
-    });
-  await select.selectOption("none");
-  await expect(path).toHaveCount(0);
-  await select.selectOption("center");
-  await expect.poll(() => distancesFrom([centerStart])).toEqual({ count: 1, distances: [0] });
-  await select.selectOption("first");
-  await expect.poll(() => distancesFrom([firstStart])).toEqual({ count: 1, distances: [0] });
+  await expectWireModes(cards, select, path);
   await expect(edited).toHaveText("Wire mode edit");
   expect(
     await identity.evaluate((before) => {

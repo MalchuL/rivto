@@ -203,26 +203,28 @@ export {
 } from "./presentation/components/block-editor/block-editor-end";
 
 export {
+  EditorSides,
+  EditorSideConnectorModeContext,
+  useSideLayout,
+  type EditorSidesProps,
+} from "./editor-sides/editor-sides";
+export {
   SideColumn,
   SideColumnContent,
   useSideColumn,
-  useSideLayout,
   type SideColumnViewProps,
-  EditorSides,
-  EditorSideConnectorModeContext,
-} from "./editor-sides/editor-sides";
-export { sideColumnStyle } from "./editor-sides/side-column-style";
+} from "./editor-sides/view/side-column";
+export { sideColumnStyle } from "./editor-sides/view/side-column-style";
 export type { SideLayoutBounds } from "./editor-sides/layout/types";
-export type { EditorSidesProps } from "./editor-sides/editor-sides";
 export {
   SideLayoutController,
   type SideLayoutControllerOptions,
 } from "./editor-sides/side-layout-controller";
 export type {
+  EditorSideConnectorMode,
   SideColumnProps,
   SideColumnOptions,
   SideNodeRegistration,
-} from "./editor-sides/side-column";
-export type { SideColumnData, SideNode, SideNodeStore } from "./editor-sides/side-node-store";
-export { useSideNode, type UseSideNodeResult } from "./editor-sides/use-side-node";
-export type { EditorSideConnectorMode } from "./editor-sides/types";
+} from "./editor-sides/types";
+export type { SideColumnData, SideNode, SideNodeStore } from "./editor-sides/nodes/side-node-store";
+export { useSideNode, type UseSideNodeResult } from "./editor-sides/nodes/use-side-node";

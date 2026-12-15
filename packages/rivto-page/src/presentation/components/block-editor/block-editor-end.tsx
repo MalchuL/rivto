@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { BlockDropTarget } from "../../drag-and-drop/block-drop-target";
-import { useBlockRootPlacement } from "../../drag-and-drop/block-root-node";
+import { useBlockRootPlacement } from "../../drag-and-drop/block-root-placements";
 
 /** Canonical identity of the final root displayed by this occurrence. */
 export interface BlockEditorEndProps {

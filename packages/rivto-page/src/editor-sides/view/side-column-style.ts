@@ -1,3 +1,4 @@
+/** Horizontal Page offsets and widths for the default and custom column wrappers. */
 import type { CSSProperties } from "react";
 
 /**

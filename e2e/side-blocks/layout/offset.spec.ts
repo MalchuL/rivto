@@ -1,5 +1,6 @@
+/** Independent column offsets on the default journal and a repeated document. */
 import { expect, test, type Locator } from "@playwright/test";
-import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
+import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/demo-window";
 
 /**
  * Measures each note's nearest edge from the editor boundary.

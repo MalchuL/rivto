@@ -90,7 +90,8 @@ export class BlockDropFeedback {
    *
    * @param rect - Viewport rectangle, or undefined to hide the line.
    * @param root - Current receiving attachment whose stacking context paints the line.
-   * @returns A pointer-transparent line is positioned or hidden.
+   * @returns A pointer-transparent line is positioned or hidden for reuse by the next target.
+   * @throws If the receiving DOM root rejects the line during attachment.
    */
   private updateLine(rect: BlockDropIndicator | undefined, root: HTMLElement): void {
     if (rect && !this.line) {

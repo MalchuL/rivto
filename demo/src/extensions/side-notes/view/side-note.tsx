@@ -12,8 +12,12 @@ import {
 import { Trash2 } from "lucide-react";
 import { z } from "zod";
 
-import { appearanceSchema, getStoredSideNoteContainer } from "../side-note-model";
-import type { SideNoteAppearance } from "../types";
+import {
+  type SideNoteAppearance,
+  sideNoteAppearanceSchema,
+  getStoredSideNoteContainer,
+} from "../side-note-model";
+
 import { SideNoteSettings } from "./side-note-settings";
 
 /** Document subtree identity associated with one demo note. */
@@ -64,6 +68,7 @@ function useSideNote(id: string): SideNoteViewProps | null | undefined {
    * obsolete note view from deleting a container that has since moved to the authored page.
    *
    * @returns Deletes the current note, or leaves a stale reference alone.
+   * @throws If the document rejects removal of the side node or its container.
    */
   const onDelete = () => {
     if (!getStoredSideNoteContainer(panel.editor.getDocument(), rootBlockId)) {
@@ -80,7 +85,8 @@ function useSideNote(id: string): SideNoteViewProps | null | undefined {
  *
  * @param props - Identity supplied by the mounted column.
  * @param props.id - Persisted note association used to subscribe to its current data.
- * @returns A scoped editor and note controls, or an error for invalid data.
+ * @returns A scoped editor and note controls, an alert for invalid data, or null after removal.
+ * @throws Outside the matching side node or editor panel.
  */
 export function SideNote({ id }: { readonly id: string }) {
   const note = useSideNote(id);
@@ -111,7 +117,7 @@ type SideNoteViewProps = {
  * @param props - Container identity and note removal callback.
  * @param props.rootBlockId - Document-owned root containing the note's blocks.
  * @param props.onDelete - Removes the note association and its document container.
- * @returns The styled note and its scoped editing panel.
+ * @returns The styled note and its scoped editing panel, or an alert for an invalid container.
  */
 function SideNoteView({ rootBlockId, onDelete }: SideNoteViewProps) {
   const appearance = useSideNoteAppearance(rootBlockId);
@@ -137,23 +143,41 @@ function SideNoteView({ rootBlockId, onDelete }: SideNoteViewProps) {
             <rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="13" />
           </svg>
         )}
-        <div className="demo-side-note-controls">
-          <SideNoteSettings rootBlockId={rootBlockId} appearance={appearance} />
-          <Button
-            {...editorControlProps}
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Delete note"
-            title="Delete note"
-            onClick={onDelete}
-          >
-            <Trash2 size={14} aria-hidden="true" />
-          </Button>
-        </div>
+        <SideNoteControls rootBlockId={rootBlockId} appearance={appearance} onDelete={onDelete} />
         <SideBlockContent emptyContent={<SideNoteActions />} />
       </div>
     </SideBlockEditor>
+  );
+}
+
+/** Toolbar inputs for the note whose container passed the current storage check. */
+type SideNoteControlsProps = SideNoteViewProps & { readonly appearance: SideNoteAppearance };
+
+/**
+ * Opens settings or deletes the note from its scoped toolbar.
+ *
+ * @param props - Validated container binding and deletion callback.
+ * @param props.rootBlockId - Persisted container edited by the settings popover.
+ * @param props.appearance - Current validated settings for that container.
+ * @param props.onDelete - Rechecks ownership before removing the note and restoring focus.
+ * @returns The settings trigger and deletion button inside the scoped editor.
+ */
+function SideNoteControls({ rootBlockId, appearance, onDelete }: SideNoteControlsProps) {
+  return (
+    <div className="demo-side-note-controls">
+      <SideNoteSettings rootBlockId={rootBlockId} appearance={appearance} />
+      <Button
+        {...editorControlProps}
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label="Delete note"
+        title="Delete note"
+        onClick={onDelete}
+      >
+        <Trash2 size={14} aria-hidden="true" />
+      </Button>
+    </div>
   );
 }
 
@@ -165,29 +189,30 @@ function SideNoteView({ rootBlockId, onDelete }: SideNoteViewProps) {
  * unmount their controls instead of mutating another page subtree.
  *
  * @param rootBlockId - Candidate note container already validated by its renderer.
- * @returns Current validated appearance, or undefined when the reference becomes stale.
+ * @returns Current validated appearance, or undefined for invalid props or a stale reference.
+ * @throws Outside an editor panel.
  */
 function useSideNoteAppearance(rootBlockId: string): SideNoteAppearance | undefined {
   const panel = useReactPanel();
-  const document = panel.editor.getDocument();
+  const model = panel.editor.getDocument();
   const subscribe = useCallback(
     (listener: () => void) => {
-      const releaseNode = document.blocks.subscribeBlockNode(rootBlockId, listener);
-      const releaseStructure = document.blocks.subscribeStructure(listener);
+      const releaseNode = model.blocks.subscribeBlockNode(rootBlockId, listener);
+      const releaseStructure = model.blocks.subscribeStructure(listener);
       return () => {
         releaseStructure();
         releaseNode();
       };
     },
-    [document, rootBlockId],
+    [model, rootBlockId],
   );
   const getSnapshot = useCallback(
-    () => getStoredSideNoteContainer(document, rootBlockId),
-    [document, rootBlockId],
+    () => getStoredSideNoteContainer(model, rootBlockId),
+    [model, rootBlockId],
   );
   const block = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   return useMemo(() => {
-    const parsed = appearanceSchema.safeParse(block?.props ?? {});
+    const parsed = sideNoteAppearanceSchema.safeParse(block?.props ?? {});
     return block && parsed.success ? parsed.data : undefined;
   }, [block]);
 }

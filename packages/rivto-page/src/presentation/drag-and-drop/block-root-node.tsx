@@ -1,12 +1,13 @@
+/** Render a displayed subtree with boundaries from its canonical sibling list. */
+import { memo } from "react";
 import type { BlockChildPlacement } from "../components/block-layout/block-item-context";
 import { BlockNode } from "../components/block-layout/block-node";
-import { BlockRootPlacementContext } from "./block-root-placements";
-import { useCallback, useContext, useSyncExternalStore, memo } from "react";
-import { useBlockEditorController } from "../hooks/use-block-editor-controller";
+import { useBlockRootPlacement } from "./block-root-placements";
 import { BlockDropItem } from "./block-drop-item";
 
 /** One displayed root, which need not share a parent with other displayed roots. */
 export interface BlockRootNodeProps {
+  /** Displayed block whose canonical neighbors define its insertion boundaries. */
   readonly blockId: string;
 }
 
@@ -20,7 +21,8 @@ export interface BlockRootNodeProps {
  *
  * @param props - Stable identity of the displayed subtree.
  * @param props.blockId - Root whose actual parent supplies insertion neighbors.
- * @returns One addressed subtree with live ordinary outline boundaries.
+ * @returns One addressed subtree with live ordinary outline boundaries when placement is available.
+ * @throws If the editor context is missing or the adapter cannot read the hierarchy.
  */
 export const BlockRootNode = memo(function BlockRootNode({ blockId }: BlockRootNodeProps) {
   const placement = useBlockRootPlacement(blockId);
@@ -47,38 +49,3 @@ const BlockRootNodeView = memo(function BlockRootNodeView(props: BlockChildPlace
     </BlockDropItem>
   );
 });
-
-/**
- * Observes the actual neighbors of a displayed root without requiring its DOM node.
- *
- * Document roots and projected siblings borrow the shared occurrence store. Each
- * canonical parent has one child-order subscription. React releases subscriptions
- * on identity changes and unmount; unchanged placement snapshots retain identity.
- *
- * Undefined identity disables addressed reads and subscriptions while retaining hook order.
- *
- * @param blockId - Existing displayed root, including a virtualized root; undefined for an empty trailing host.
- * @returns Canonical placement, or undefined for an empty identity or a block absent from its parent's children.
- * @throws If outside an editor or delegated adapter reads fail.
- */
-export function useBlockRootPlacement(
-  blockId: string | undefined,
-): BlockChildPlacement | undefined {
-  const { blocks } = useBlockEditorController().adapter;
-  const parentId = blockId === undefined ? null : (blocks.getParentId(blockId) ?? null);
-  const roots = useContext(BlockRootPlacementContext);
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      if (blockId === undefined) {
-        return () => {};
-      }
-      return roots?.subscribe(parentId, blockId, listener) ?? (() => {});
-    },
-    [parentId, roots, blockId],
-  );
-  const read = useCallback(
-    () => (blockId === undefined ? undefined : roots?.get(parentId, blockId)),
-    [parentId, roots, blockId],
-  );
-  return useSyncExternalStore(subscribe, read, read);
-}

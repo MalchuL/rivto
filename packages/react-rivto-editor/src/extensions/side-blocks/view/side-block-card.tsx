@@ -1,3 +1,4 @@
+/** Routes pointer and keyboard menu requests within one side panel. */
 import {
   useState,
   type HTMLAttributes,
@@ -12,6 +13,7 @@ import { blockMenuTargets } from "../../../managers/block-context-menu/targets";
 import type { BlockContextMenuContext } from "../../../managers/block-context-menu/types";
 import { useReactPanel } from "../../../hooks";
 import { BLOCK_ID_ATTRIBUTE, BLOCK_ID_SELECTOR } from "../../../constants";
+import type { ReactPanelApi } from "../../../panels/types";
 import { isInPanel } from "../../../panels/panel-dom";
 
 /** Page-owned block shells, excluding block-like attributes inside rendered content. */
@@ -41,6 +43,7 @@ type SideBlockMenuState = {
  * @param props.blockId - Side block targeted by the context menu.
  * @param props.children - Content displayed inside the card.
  * @returns A card that opens registered block actions on context-menu input.
+ * @throws If rendered outside a parent editor panel.
  */
 export function SideBlockCard({ blockId, children, ...attributes }: SideBlockCardProps) {
   const { menu, openAt, closeMenu, ownsTarget } = useSideBlockMenu(blockId);
@@ -132,38 +135,50 @@ function useSideBlockMenu(blockId: string) {
   /**
    * Dismisses the menu and restores keyboard focus when dismissal leaves it unclaimed.
    *
-   * Restoration waits until the portaled menu unmounts and runs only while focus
-   * remains with that closing menu or the document itself. The current panel root
-   * is read in that frame, and replaces a removed or no-longer-local target.
-   *
    * @returns Closes the menu and restores focus when possible.
    */
   function closeMenu(): void {
     setMenu(undefined);
-    if (!menu?.focus) {
-      return;
+    if (menu?.focus) {
+      restoreMenuFocus(panel, menu.focus);
     }
-    const preferredFocus = menu.focus;
-    const ownerDocument = preferredFocus.ownerDocument;
-    const closingPortal = ownerDocument.activeElement?.closest<HTMLElement>('[role="menu"]');
-    ownerDocument.defaultView?.requestAnimationFrame(() => {
-      const root = panel.getRoot();
-      if (!root?.isConnected) {
-        return;
-      }
-      const active = root.ownerDocument.activeElement;
-      if (
-        active &&
-        active !== root.ownerDocument.body &&
-        active !== root.ownerDocument.documentElement &&
-        !closingPortal?.contains(active)
-      ) {
-        return;
-      }
-      const focus =
-        preferredFocus.isConnected && root.contains(preferredFocus) ? preferredFocus : root;
-      focus.focus({ preventScroll: true });
-    });
   }
   return { menu, openAt, closeMenu, ownsTarget };
+}
+
+/**
+ * Restores the keyboard target only if no other control has claimed focus.
+ *
+ * Restoration waits until the portaled menu unmounts and runs only while focus
+ * remains with that closing menu or the document itself. The current panel root
+ * is read in that frame, and replaces a removed or no-longer-local target.
+ *
+ * @param panel - Borrowed panel whose current root bounds the focus target.
+ * @param preferredFocus - Original keyboard target captured before opening the menu.
+ * @returns Schedules a focus check for the next frame when the window is available.
+ */
+function restoreMenuFocus(
+  panel: Pick<ReactPanelApi, "getRoot">,
+  preferredFocus: HTMLElement,
+): void {
+  const ownerDocument = preferredFocus.ownerDocument;
+  const closingPortal = ownerDocument.activeElement?.closest<HTMLElement>('[role="menu"]');
+  ownerDocument.defaultView?.requestAnimationFrame(() => {
+    const root = panel.getRoot();
+    if (!root?.isConnected) {
+      return;
+    }
+    const active = root.ownerDocument.activeElement;
+    if (
+      active &&
+      active !== root.ownerDocument.body &&
+      active !== root.ownerDocument.documentElement &&
+      !closingPortal?.contains(active)
+    ) {
+      return;
+    }
+    const focus =
+      preferredFocus.isConnected && root.contains(preferredFocus) ? preferredFocus : root;
+    focus.focus({ preventScroll: true });
+  });
 }

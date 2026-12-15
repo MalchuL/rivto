@@ -1,3 +1,4 @@
+/** Exercises the public React page preparation and editable side-block APIs with real documents. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SideLayoutController } from "@chulane/rivto-page";
@@ -107,7 +108,6 @@ test("runs creation processors once and bypasses interactive move rejection duri
   assert.deepEqual(editor.blocks.getParentId(authored.id), topology.pageRootId);
   assert.deepEqual(editor.blocks.getBlockNode(topology.pageRootId)?.content, "!");
   assert.deepEqual(editor.blocks.getBlockNode(topology.storageRootId)?.content, "!");
-
   const sideBlock = createEditableSideBlock(editor, {
     columnId: "right",
     blockAnchorId: authored.id,
@@ -131,47 +131,35 @@ test("runs creation processors once and bypasses interactive move rejection duri
 test("rejects editable creation before every write when page, anchor, or container is invalid", async () => {
   const { editor, document } = createSideBlockEditor();
   const authored = editor.blocks.insertBlock({ id: "authored", type: "paragraph" });
+  const note = {
+    columnId: "right",
+    blockAnchorId: authored.id,
+    type: "note",
+    container: { id: "note-root", type: "paragraph" },
+  };
   const beforePreparation = editor.dump();
-  assert.throws(
-    () =>
-      createEditableSideBlock(editor, {
-        columnId: "right",
-        blockAnchorId: authored.id,
-        type: "note",
-        container: { id: "note-root", type: "paragraph" },
-      }),
-    /Prepare/,
-  );
+  assert.throws(() => createEditableSideBlock(editor, note), /Prepare/);
   assert.deepEqual(editor.dump(), beforePreparation);
   const topology = prepareSideBlockPage(editor);
   const beforeFailures = editor.dump();
   assert.throws(
-    () =>
-      createEditableSideBlock(editor, {
-        columnId: "right",
-        blockAnchorId: topology.storageRootId,
-        type: "note",
-        container: { id: "note-root", type: "paragraph" },
-      }),
+    () => createEditableSideBlock(editor, { ...note, blockAnchorId: topology.storageRootId }),
     /anchor inside/,
   );
   assert.throws(
     () =>
       createEditableSideBlock(editor, {
-        columnId: "right",
-        blockAnchorId: authored.id,
-        type: "note",
-        container: { id: "note-root", type: "missing.type" },
+        ...note,
+        container: { ...note.container, type: "missing.type" },
       }),
     /not registered/,
   );
   assert.throws(
     () =>
       createEditableSideBlock(editor, {
-        columnId: "right",
-        blockAnchorId: authored.id,
+        ...note,
         type: " ",
-        container: { id: "invalid-type-note", type: "paragraph" },
+        container: { ...note.container, id: "invalid-type-note" },
       }),
     /Invalid editable side-block layout/,
   );

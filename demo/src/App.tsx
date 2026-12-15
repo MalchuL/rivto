@@ -1,9 +1,6 @@
 import { commentsExtension } from "./extensions/comments/comments";
-import {
-  demoColumnsExtension,
-  getDemoSideStore,
-  type DemoLayoutRef,
-} from "./editor-sides/side-columns";
+import { getDemoSideStore } from "./editor-sides/side-block-store";
+import type { DemoLayoutRef } from "./editor-sides/side-columns";
 import { DocumentHtmlPermissionToggle } from "./extensions/html-surface/document-permissions";
 import { BLOCK_HANDLE_SELECTOR } from "../../packages/react-rivto-editor/src/components/block-handle/constants";
 import { paragraphBlockFactory, separatorBlockFactory } from "@chulane/rivto-react/block-factories";
@@ -15,7 +12,10 @@ import {
   DemoEditorSideConnectorModeControl,
   DemoEditorSideConnectorModeProvider,
 } from "./editor-sides/side-connector-mode";
-import { demoSideBlockExtensions } from "./editor-sides/side-note-and-comment-extensions";
+import {
+  routeSideBlockExtensions,
+  demoSideBlocksEnabled,
+} from "./editor-sides/side-block-extensions";
 import {
   createElement,
   createContext,
@@ -101,36 +101,6 @@ const DEMO_LOCAL_FILE_ROUTE = "/__rivto_demo_local_file";
 const DEMO_CLIPBOARD_FILE_ROUTE = "/__rivto_demo_clipboard_file";
 const DEMO_OPEN_FILE_ROUTE = "/__rivto_demo_open_file";
 
-/**
- * Installs editable notes and Page comments for journals with side blocks enabled.
- * The sideBlocks query parameter also enables the Page comment slash command.
- *
- * @param showExamples - Whether the default journal displays side-note examples.
- * @param inspection - Live handle to the Page layout shared with the demo inspection fixture.
- * @returns The full note and comment setup, only the playground columns for custom comments, or an empty list.
- */
-function enabledSideBlockExtensions(
-  showExamples = false,
-  inspection?: DemoLayoutRef,
-): ReactEditorExtension[] {
-  if (!demoSideBlocksEnabled(showExamples)) {
-    return new URLSearchParams(window.location.search).has("test_features")
-      ? [demoColumnsExtension(inspection)]
-      : [];
-  }
-  const commentsMenuOnly = !new URLSearchParams(window.location.search).has("sideBlocks");
-  return demoSideBlockExtensions({ commentsMenuOnly, inspection });
-}
-
-/**
- * Reports whether the active demo route installs editable side blocks.
- *
- * @param showExamples - Whether the default journal includes its side-note examples.
- * @returns Whether the host must prepare and display the document's page scope.
- */
-function demoSideBlocksEnabled(showExamples = false): boolean {
-  return showExamples || new URLSearchParams(window.location.search).has("sideBlocks");
-}
 /** Maximum image size retained briefly for immediate display, in bytes. */
 const DEMO_PREVIEW_MAX_BYTES = 1024 * 1024;
 /** Maximum number of recently uploaded image previews retained. */
@@ -403,6 +373,7 @@ interface DemoEditorRuntime {
   readonly editor: DocumentEditorAPI;
   readonly reactEditor: ReactEditorApi;
   readonly editorStorage?: EditorStorage;
+  /** Hidden authored root shared by the journal panels when side blocks are enabled. */
   readonly pageRootId?: string;
 }
 
@@ -413,8 +384,10 @@ interface JournalEditorRuntime extends DemoEditorRuntime {
 
 /**
  * Releases runtime registrations before closing all document connections.
+ *
  * @param runtime - Resources created by a demo factory.
- * @returns Nothing after the host storage has closed its registry and documents.
+ * @returns Resolves after the host storage has closed its registry and documents.
+ * @throws If editor, document or storage cleanup fails.
  */
 async function destroyDemoEditor(runtime: DemoEditorRuntime): Promise<void> {
   if (runtime.editorStorage) {
@@ -425,6 +398,49 @@ async function destroyDemoEditor(runtime: DemoEditorRuntime): Promise<void> {
     await runtime.editor.getDocument().destroy();
   }
   await runtime.storage.destroy();
+}
+
+/**
+ * Publishes the current journal and the side-column tools used by browser fixtures.
+ *
+ * The editor cache retains ownership. The layout getter follows panel changes and
+ * the handle remains available until a later journal replaces it.
+ *
+ * @param editor - Acquired journal editor exposed through both existing window fields.
+ * @param pageLayout - Live handle populated by the Page column extension.
+ * @param playground - Whether to expose the standalone comment extension factory.
+ * @returns Replaces the browser inspection handle with a fresh instance token.
+ */
+function exposeJournalEditor(
+  editor: ReactEditorApi,
+  pageLayout: DemoLayoutRef,
+  playground: boolean,
+): void {
+  // Playwright and host scripts locate this demo instance through window, not React refs.
+  // The token changes on each create so a stale handle cannot be mistaken for a remount.
+  const demoToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  Object.assign(window, {
+    __rivtoDemo: {
+      token: demoToken,
+      editor,
+      reactEditor: editor,
+      /**
+       * Exposes only the active journal Page's column operations for browser inspection.
+       *
+       * @returns Mounted column manager or undefined while the Page is detached.
+       */
+      get sideLayout() {
+        return pageLayout.current;
+      },
+      ...(playground ? { commentsExtension } : {}),
+      sideNodeStore: getDemoSideStore(editor),
+      getSideBlockPage,
+      createElement,
+      SideColumn,
+      sideColumnStyle,
+      createEditableSideBlock,
+    },
+  });
 }
 
 /**
@@ -488,7 +504,7 @@ async function createDemoEditor() {
             ? []
             : [imageExtension({ provider: demoBinaryProvider })]),
           standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-          ...enabledSideBlockExtensions(
+          ...routeSideBlockExtensions(
             showSideExamples,
             documentEditor.getDocument().id === resources.document.id ? pageLayout : undefined,
           ),
@@ -516,31 +532,7 @@ async function createDemoEditor() {
     },
   });
   const { editor } = await editorStorage.acquireEditor(resources.document.id);
-  // Playwright and host scripts locate this demo instance through window, not React refs.
-  // The token changes on each create so a stale handle cannot be mistaken for a remount.
-  const demoToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  Object.assign(window, {
-    __rivtoDemo: {
-      token: demoToken,
-      editor,
-      reactEditor: editor,
-      /**
-       * Exposes only the active journal Page's column operations for browser inspection.
-       *
-       * @returns Mounted column manager or undefined while the Page is detached.
-       */
-      get sideLayout() {
-        return pageLayout.current;
-      },
-      ...(demoParams.has("test_features") ? { commentsExtension } : {}),
-      sideNodeStore: getDemoSideStore(editor),
-      getSideBlockPage,
-      createElement,
-      SideColumn,
-      sideColumnStyle,
-      createEditableSideBlock,
-    },
-  });
+  exposeJournalEditor(editor, pageLayout, demoParams.has("test_features"));
   if (demoParams.get("test_features") === "1") {
     seedFeatureDemo(editor, resources.document.id);
   } else {
@@ -1072,7 +1064,7 @@ async function createEmptyDemoEditor(pageDrag: PageDragOptions = {}) {
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-      ...enabledSideBlockExtensions(),
+      ...routeSideBlockExtensions(),
       pageDragExtension(pageDrag),
       ...edgelessPreset({ visuals: edgelessOptions }),
       mindmapExtension(),
@@ -1790,6 +1782,49 @@ function MultiEditorApp() {
 }
 
 /**
+ * Inserts the introduction and repeated paragraphs on the first peer before Page preparation.
+ *
+ * @param editor - Empty shared document opened by the left peer.
+ * @param repeatCount - Additional writing blocks appended in one history batch.
+ * @returns Populates the document so the other peer can receive the same authored blocks.
+ * @throws If the editor rejects a paragraph insertion.
+ */
+function seedSyncedDocument(
+  editor: {
+    readonly blocks: Pick<
+      DocumentEditorAPI["blocks"],
+      "insertBlock" | "getRootIds" | "getInsertionDestinationAfter"
+    >;
+    readonly history: Pick<DocumentEditorAPI["history"], "batchUpdates">;
+  },
+  repeatCount: number,
+): void {
+  const introId = editor.blocks.insertBlock({
+    ...paragraphBlockFactory.createEmptyBlock(),
+    content: "**Synced demo** — edit here or in the other pane.",
+  }).id;
+  editor.blocks.insertBlock(
+    {
+      ...paragraphBlockFactory.createEmptyBlock(),
+      content: "Both editors share one Yjs room over `BroadcastChannel` (same PC, no server).",
+    },
+    editor.blocks.getInsertionDestinationAfter(introId),
+  );
+  editor.history.batchUpdates(() => {
+    let afterId = editor.blocks.getRootIds().at(-1);
+    for (let index = 0; index < repeatCount; index += 1) {
+      afterId = editor.blocks.insertBlock(
+        {
+          ...paragraphBlockFactory.createEmptyBlock(),
+          content: `Synced repeated block ${index + 1}`,
+        },
+        editor.blocks.getInsertionDestinationAfter(afterId),
+      ).id;
+    }
+  });
+}
+
+/**
  * Creates one peer for the local BroadcastChannel sync demo.
  *
  * Needed to wire a Yjs-backed editor + `BroadcastChannelProvider` without a
@@ -1800,7 +1835,8 @@ function MultiEditorApp() {
  * @param roomId - Broadcast channel shared by every peer.
  * @param repeatCount - Additional writing blocks seeded on the left peer.
  * @param signal - Cancels pending registry discovery and document acquisition when the demo unmounts.
- * @returns Editor runtime and provider resources for one peer.
+ * @returns Editor runtime and provider resources after the shared Page is ready when enabled.
+ * @throws If discovery is cancelled, the document fails to open, or preparation or seeding fails.
  */
 async function createSyncedPeer(
   side: "left" | "right",
@@ -1866,7 +1902,7 @@ async function createSyncedPeer(
       demoLocalFileExtension,
       imageExtension({ provider: demoBinaryProvider }),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
-      ...enabledSideBlockExtensions(),
+      ...routeSideBlockExtensions(),
       // Every peer is a replica of the room's shared page, so drags between peers move in place.
       pageDragExtension({ documentIdentity: `${roomId}:shared` }),
       ...edgelessPreset({ visuals: edgelessOptions }),
@@ -1879,29 +1915,7 @@ async function createSyncedPeer(
   });
   try {
     if (side === "left" && !editor.blocks.getRootIds().length) {
-      const introId = editor.blocks.insertBlock({
-        ...paragraphBlockFactory.createEmptyBlock(),
-        content: "**Synced demo** — edit here or in the other pane.",
-      }).id;
-      editor.blocks.insertBlock(
-        {
-          ...paragraphBlockFactory.createEmptyBlock(),
-          content: "Both editors share one Yjs room over `BroadcastChannel` (same PC, no server).",
-        },
-        editor.blocks.getInsertionDestinationAfter(introId),
-      );
-      editor.history.batchUpdates(() => {
-        let afterId = editor.blocks.getRootIds().at(-1);
-        for (let index = 0; index < repeatCount; index += 1) {
-          afterId = editor.blocks.insertBlock(
-            {
-              ...paragraphBlockFactory.createEmptyBlock(),
-              content: `Synced repeated block ${index + 1}`,
-            },
-            editor.blocks.getInsertionDestinationAfter(afterId),
-          ).id;
-        }
-      });
+      seedSyncedDocument(editor, repeatCount);
     }
     let page: SideBlockPage | undefined;
     if (demoSideBlocksEnabled()) {

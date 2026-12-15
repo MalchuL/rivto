@@ -24,16 +24,20 @@ import { useEffect, useState } from "react";
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DemoEditorSurface } from "./editor-surface";
 import { DemoEditorSideConnectorModeControl } from "./editor-sides/side-connector-mode";
-import { demoSideBlockExtensions } from "./editor-sides/side-note-and-comment-extensions";
+import { demoSideBlockExtensions } from "./editor-sides/side-block-extensions";
 
 interface Pane {
   readonly mode: ModeManager;
   id: string;
   instanceId: string;
   readonly reactEditor: ReactEditorApi;
+  /** Authored Page root received from the document creator, omitted without side blocks. */
   readonly pageRootId?: string;
   /**
    * Releases the pane's editor and document resources asynchronously.
+   *
+   * @returns Resolves when this pane has released its editor acquisition.
+   * @throws If the editor cache fails to release its resources.
    */
   release(): Promise<void>;
 }
@@ -122,6 +126,13 @@ export function DocumentsDemo() {
       storage.getDocumentIds().forEach((id) => database.openDocument(id));
       refresh();
     });
+    /**
+     * Acquires one view and waits for the creator's prepared Page before publishing it.
+     *
+     * @param id - Registered document to display in a new pane.
+     * @returns Resolves after publishing the pane or releasing a late acquisition on unmount.
+     * @throws If acquisition fails or waiting for the shared Page fails or is cancelled.
+     */
     const open = async (id: string) => {
       if (!active) {
         return;
@@ -153,6 +164,14 @@ export function DocumentsDemo() {
       setPanes((current) => [...current, pane]);
       setActiveTab(pane.instanceId);
     };
+    /**
+     * Seeds a new document and retains its prepared editor until the first pane is ready.
+     *
+     * @param id - Document ID to register in this room.
+     * @param blocks - Initial authored content to place inside the Page when enabled.
+     * @returns Resolves after retaining the seed or destroying a late model on unmount.
+     * @throws If creation, acquisition, preparation or cleanup fails or preparation is cancelled.
+     */
     const create = async (id: string, blocks: Parameters<DocumentStorage["create"]>[1]) => {
       const model = await storage.create(id, blocks);
       if (!active) {
@@ -160,15 +179,15 @@ export function DocumentsDemo() {
         return;
       }
       prepared.set(id, model);
-      const seed = await editor.acquireEditor(id);
+      const acquisition = await editor.acquireEditor(id);
       try {
         lifetime.signal.throwIfAborted();
         if (sideBlocks) {
-          prepareSideBlockPage(seed.editor);
+          prepareSideBlockPage(acquisition.editor);
         }
-        seeded.set(id, seed);
+        seeded.set(id, acquisition);
       } catch (failure) {
-        await seed.release();
+        await acquisition.release();
         throw failure;
       }
     };

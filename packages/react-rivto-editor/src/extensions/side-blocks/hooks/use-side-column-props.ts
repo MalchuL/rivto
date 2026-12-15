@@ -1,9 +1,10 @@
-import { usePluginData } from "../../hooks/document/use-plugin-data";
-import { SIDE_LAYOUT_PLUGIN_ID } from "./document-side-node-store";
+/** Reads optional column metadata independently of the mounted Page layout. */
 import { isPortableRecord } from "@chulane/rivto-utils";
+import { usePluginData } from "../../../hooks/document/use-plugin-data";
+import { SIDE_LAYOUT_PLUGIN_ID } from "../document/constants";
 
 /** All unconfigured columns share this immutable fallback without writing to the document. */
-const emptyProps = Object.freeze({});
+const EMPTY_COLUMN_PROPS = Object.freeze({});
 
 /**
  * Reads extension-owned properties for a named document column.
@@ -17,5 +18,5 @@ const emptyProps = Object.freeze({});
  */
 export function useSideColumnProps(id: string): Readonly<Record<string, unknown>> {
   const { data } = usePluginData(SIDE_LAYOUT_PLUGIN_ID, ["columns", id, "props"]);
-  return isPortableRecord(data) ? data : emptyProps;
+  return isPortableRecord(data) ? data : EMPTY_COLUMN_PROPS;
 }

@@ -5,41 +5,13 @@ import {
   type ReactEditorExtension,
   type ReactPanelApi,
   useSideColumns,
-  createSideBlockStore,
-  type DocumentSideNodeStore,
 } from "@chulane/rivto-react";
-import { SIDE_NOTE_CONTAINER_TYPE } from "../extensions/side-notes/side-note-model";
 import { demoColumns } from "./column-options";
 
 const commentColumns = { right: demoColumns.right };
-type Layout = NonNullable<ReactPanelApi["sideLayout"]>;
 
 /** Optional live reference to the columns of the inspected journal Page. */
-export type DemoLayoutRef = { current?: Layout };
-
-/** All panels borrowing the same editor share its adapter and removal policy. */
-type SideBlockEditor = Parameters<typeof createSideBlockStore>[0];
-const stores = new WeakMap<SideBlockEditor, DocumentSideNodeStore>();
-
-/**
- * Binds the demo's side-node adapter to its owning document editor.
- *
- * Explicit removal and clear run the cleanup inside the adapter's history batch.
- * A stale reference must never delete a block moved outside side-note storage.
- * Column subscriptions end on unmount. The adapter shares the document’s node cache.
- *
- * @param editor - Fixed document editor shared by this view and other occurrences.
- * @returns The same adapter for all operations on this editor.
- */
-export function getDemoSideStore(editor: SideBlockEditor): DocumentSideNodeStore {
-  const existing = stores.get(editor);
-  if (existing) {
-    return existing;
-  }
-  const store = createSideBlockStore(editor, { note: SIDE_NOTE_CONTAINER_TYPE });
-  stores.set(editor, store);
-  return store;
-}
+export type DemoLayoutRef = { current?: ReactPanelApi["sideLayout"] };
 
 /**
  * Installs host columns before extensions mount and optionally exposes the Page for inspection.
@@ -55,7 +27,9 @@ export function demoColumnsExtension(inspection?: DemoLayoutRef): ReactEditorExt
    * of these columns, so removing one extension preserves another's entries.
    * The standalone comment playground only uses the right column.
    *
-   * @returns No additional presentation.
+   * @returns No additional presentation. Unmount releases columns and clears the handle
+   * only if another Page has not taken its place.
+   * @throws Outside a panel or if a column registration fails.
    */
   function DemoColumns() {
     const panel = useReactPanel();

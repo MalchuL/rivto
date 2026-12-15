@@ -141,7 +141,7 @@ Full-document root reads include both. The visible Page is scoped to the
 children of `pageRootId`, keeping note roots outside the Page's block list.
 
 The React package exports [`sideBlocksExtension()`](../src/extensions/side-blocks/side-blocks-extension.ts)
-and [preparation helpers](../src/extensions/side-blocks/side-block-page.ts).
+and [preparation helpers](../src/extensions/side-blocks/document/side-block-page.ts).
 Register the block types before preparing the document. Run preparation
 once on the initializer before connecting replicas. Repeated calls on the
 same document reuse the existing topology and preserve authored block order.
@@ -171,7 +171,7 @@ unique across the document.
 
 ## Creating and reading notes
 
-[`createEditableSideBlock`](../src/extensions/side-blocks/create-editable-side-block.ts)
+[`createEditableSideBlock`](../src/extensions/side-blocks/document/create-editable-side-block.ts)
 validates the prepared page, the anchor and the supplied column ID.
 A live layout requires a registered column. Seeding accepts any safe, nonblank ID. It inserts an
 ordinary `BlockInput` in the storage root and appends the side node inside one
@@ -321,7 +321,7 @@ The layer stacks in-flow cards in column order.
 To wrap a column, pass a component as `render` to `addColumn` and include
 [`SideColumnContent`](../../rivto-page/README.md#custom-column-markup) once.
 
-A custom renderer can call [`useSideColumnProps(id)`](../src/extensions/side-blocks/use-side-column-props.ts) from `@chulane/rivto-react`.
+A custom renderer can call [`useSideColumnProps(id)`](../src/extensions/side-blocks/hooks/use-side-column-props.ts) from `@chulane/rivto-react`.
 It uses [`usePluginData`](developer-guide.md) to read the optional path
 `editor_sides.columns[id].props`. A missing or malformed record yields an
 empty object. The default columns declare no fields, create no records and
@@ -329,15 +329,15 @@ do not subscribe to that path.
 
 ## Document storage and history
 
-[`DocumentSideNodeStore`](../src/extensions/side-blocks/document-side-node-store.ts) uses
+[`DocumentSideNodeStore`](../src/extensions/side-blocks/document/document-side-node-store.ts) uses
 `pluginData.editor_sides`. The host supplies portable data records and
 chooses how to synchronize and validate them. The adapter persists these fields.
 
-| Field                     | Stored value                                             |
-| ------------------------- | -------------------------------------------------------- |
-| `page`                    | Optional `pageRootId` and `storageRootId`                |
-| `order`                   | Shared list of `{ columnId, blockAnchorId, id }` entries |
-| `nodes[id]`               | Type and data fields                                    |
+| Field       | Stored value                                             |
+| ----------- | -------------------------------------------------------- |
+| `page`      | Optional `pageRootId` and `storageRootId`                |
+| `order`     | Shared list of `{ columnId, blockAnchorId, id }` entries |
+| `nodes[id]` | Type and data fields                                     |
 
 Filtering the order by column ID and anchor yields the list for one block.
 The shared sequence is initialized before replicas start editing so concurrent
@@ -378,7 +378,7 @@ reactEditor.blocks.removeBlock(child.id);
 store.remove(note.id);
 ```
 
-[`createSideBlockStore`](../src/extensions/side-blocks/side-block-page.ts)
+[`createSideBlockStore`](../src/extensions/side-blocks/document/side-block-page.ts)
 checks the node type, container type and current parent. It deletes only
 a note-owned subtree still under the storage root. Clear and remove use
 the same cleanup policy. Undo restores the subtree and order together.

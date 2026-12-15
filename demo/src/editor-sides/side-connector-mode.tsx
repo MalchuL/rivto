@@ -4,6 +4,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { z } from "zod";
 
 const sideBlockConnectorModeSchema = z.enum(["all", "none", "first", "center"]);
+/** Initial wire placement shared by the toolbar and each mounted Page. */
 export const DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE: EditorSideConnectorMode = "first";
 
 /** Shares the host setter with the demo's toolbar occurrences. */
@@ -41,6 +42,7 @@ export function DemoEditorSideConnectorModeProvider({
  * Displays the demo's compact native connector-mode setting.
  *
  * @returns A labeled select bound to the host override, or null outside its provider.
+ * @throws On change if the selected value is outside the supported connector modes.
  */
 export function DemoEditorSideConnectorModeControl() {
   const mode = useContext(EditorSideConnectorModeContext);

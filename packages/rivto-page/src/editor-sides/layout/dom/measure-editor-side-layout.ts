@@ -1,6 +1,7 @@
+/** Read mounted Page geometry before the observer writes reservations and width limits. */
 import { blockLayoutRegion } from "../../../presentation/components/block-layout/block-layout-regions";
 import type { EditorSideConnectorMode } from "../../types";
-import type { SideColumnSnapshot } from "../../side-layout-controller";
+import type { SideColumnSnapshot } from "../../columns/side-column";
 import { getEditorSideConnectorPath } from "../geometry/editor-side-connector";
 import { getEditorSideTops } from "../geometry/editor-side-tops";
 import type {
@@ -68,14 +69,14 @@ export function measureEditorSideLayout(
     const box = element.getBoundingClientRect();
     const placement = columnPlacement(element, box, bounds.containerRect);
     limits.set(element, columnWidthLimit(element, box, placement));
-    const group: EditorSideMeasurement[] = [];
+    const columnItems: EditorSideMeasurement[] = [];
     for (const { id, blockAnchorId } of column.items) {
       const anchor = anchors.get(blockAnchorId);
       const item = context.elements.frames.get(id);
       if (anchor && item) {
         const itemBounds = item.getBoundingClientRect();
         const connectorCards = getConnectorCards(item, placement, connectorMode);
-        group.push({
+        columnItems.push({
           ...anchor,
           id,
           blockAnchorId,
@@ -87,8 +88,8 @@ export function measureEditorSideLayout(
         });
       }
     }
-    const tops = getEditorSideTops(group, options);
-    for (const item of group) {
+    const tops = getEditorSideTops(columnItems, options);
+    for (const item of columnItems) {
       measured.push(item);
       const top = tops.get(item.id)!;
       positions[item.id] = getEditorSidePosition(item, top, connectorMode, placement);
@@ -158,14 +159,13 @@ function columnWidthLimit(
  * @param columns - Ordered snapshots requested by this Page occurrence.
  * @param context - Mounted elements and anchor cache for this occurrence.
  * @param context.surface - Occurrence-scoped block lookup.
- * @param context.container - Owner of the items and origin for viewport-relative coordinates.
  * @param context.anchors - Cached anchor shells belonging to this occurrence.
- * @param origin - Viewport top of the positioning boundary in CSS pixels.
+ * @param origin - Viewport top of the positioning boundary that owns the items, used as the origin for offsets in CSS pixels.
  * @returns Measurements for anchors currently mounted in this occurrence.
  */
 function measureAnchors(
   columns: readonly SideColumnSnapshot[],
-  { surface, anchors }: EditorSideLayoutContext,
+  { surface, anchors }: Pick<EditorSideLayoutContext, "surface" | "anchors">,
   origin: number,
 ): Map<string, EditorSideAnchor> {
   const missing = new Set(

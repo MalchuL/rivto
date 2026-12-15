@@ -1,3 +1,4 @@
+/** Compute item-local SVG curves from viewport measurements of the row and its cards. */
 import type { EditorSideConnectorMode } from "../../types";
 
 /** Viewport coordinates needed to calculate connector endpoints. */

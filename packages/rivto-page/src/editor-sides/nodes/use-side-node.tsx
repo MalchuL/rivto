@@ -1,6 +1,6 @@
 /** React bindings scoped to the current registered side node. */
 import { createContext, memo, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
-import type { SideNodeRegistration } from "./side-column";
+import type { SideNodeRegistration } from "../types";
 import type { SideNode, SideNodeStore } from "./side-node-store";
 
 /** A detached view and field-level mutations bound to one node ID. */
@@ -22,15 +22,19 @@ export type UseSideNodeResult<Data> = {
      * Removes this node and its membership through the owning host.
      *
      * @returns False if the node was already removed.
+     * @throws If the host rejects deletion of this node.
      */
     remove(): boolean;
   };
 };
 
-const SideNodeContext = createContext<{
+/** The provider only mounts while the record exists and matches the renderer. */
+type SideNodeContextValue = {
   readonly node: SideNode;
   readonly operations: UseSideNodeResult<Record<string, unknown>>["operations"];
-} | null>(null);
+};
+
+const SideNodeContext = createContext<SideNodeContextValue | null>(null);
 
 /**
  * Reads the current registered node and its ID-bound operations.
@@ -44,7 +48,7 @@ const SideNodeContext = createContext<{
  */
 export function useSideNode<Data = Record<string, unknown>>(id: string): UseSideNodeResult<Data> {
   const value = useContext(SideNodeContext);
-  if (!value || value.node?.id !== id) {
+  if (!value || value.node.id !== id) {
     throw new Error("useSideNode requires the current registered side node ID");
   }
   return { node: value.node as SideNode<Data>, operations: value.operations };
@@ -67,7 +71,8 @@ type SideNodeContentProps = {
  * @param props.id - Node identity in the host store.
  * @param props.store - Operations borrowed for this record only.
  * @param props.registration - Matching renderer for this node type.
- * @returns A scoped renderer bound to the current node, or null for a missing node.
+ * @returns A scoped renderer bound to the current node, or null for a missing or retyped node.
+ * @throws If the host fails to read the record or subscribe to changes.
  */
 export const SideNodeContent = memo(function SideNodeContent({
   store,
@@ -82,7 +87,21 @@ export const SideNodeContent = memo(function SideNodeContent({
   const node = useSyncExternalStore(subscribe, read, read);
   const operations = useMemo(
     () => ({
+      /**
+       * Delegates a field edit to the current node's host without replacing sibling fields.
+       *
+       * @param key - Top-level field selected by the renderer.
+       * @param value - Replacement value for that field.
+       * @returns Applies the host's edit policy for this node ID.
+       * @throws If the host rejects the field or value.
+       */
       setData: (key: string, value: unknown) => store.setData(id, key, value),
+      /**
+       * Asks the host to remove this record and its membership.
+       *
+       * @returns False when the record is already absent.
+       * @throws If the host rejects deletion.
+       */
       remove: () => store.remove(id),
     }),
     [store, id],

@@ -1,3 +1,4 @@
+/** Checks the installed React extension through the same package exports used by the demo. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { YjsDoc } from "@chulane/crdt-doc";

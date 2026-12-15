@@ -1,7 +1,9 @@
+/** Prepares and verifies the authored Page and its separate editable side storage. */
 import { isPortableRecord } from "@chulane/rivto-utils";
 import type { BlockNode, DocumentModel } from "@chulane/document-model";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import { DocumentSideNodeStore, SIDE_LAYOUT_PLUGIN_ID } from "./document-side-node-store";
+import { SIDE_LAYOUT_PLUGIN_ID, SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE } from "./constants";
+import { DocumentSideNodeStore, type SideDocument } from "./document-side-node-store";
 
 /** Root identities shared by every mounted occurrence of the prepared document. */
 export interface SideBlockPage {
@@ -11,31 +13,14 @@ export interface SideBlockPage {
   readonly storageRootId: string;
 }
 
-/**
- * Reads only the optional Page topology, independently of column and node data.
- *
- * @param document - Document exposing addressed plugin fields.
- * @returns Stored root identities, or undefined for missing or malformed metadata.
- */
-function readSidePage(document: {
-  readonly pluginData: Pick<DocumentModel["pluginData"], "getField">;
-}): SideBlockPage | undefined {
-  const page = document.pluginData.getField<SideBlockPage>(SIDE_LAYOUT_PLUGIN_ID, "page");
-  if (typeof page?.pageRootId !== "string" || typeof page.storageRootId !== "string") {
-    return undefined;
-  }
-  return page;
-}
-
-/** Native container whose children are the authored page roots. */
-export const SIDE_BLOCK_PAGE_TYPE = "rivto.side-block-page";
-/** Native container whose children are document-owned side-note containers. */
-export const SIDE_BLOCK_STORAGE_TYPE = "rivto.side-block-storage";
-
 /** Block lookup and scoped metadata read needed for checking root identity. */
-type PageRootReader = Parameters<typeof readSidePage>[0] & {
+type PageRootReader = {
+  readonly pluginData: Pick<DocumentModel["pluginData"], "getField">;
   readonly blocks: Pick<DocumentModel["blocks"], "getBlockNode" | "getParentId">;
 };
+
+/** Shared document operations needed to validate the Page and persist editable side nodes. */
+export type SideBlockDocument = SideDocument & PageRootReader;
 
 /** Narrow editor operations used only by one-time page preparation. */
 interface SideBlockPagePreparer {
@@ -48,7 +33,9 @@ interface SideBlockPagePreparer {
    *
    * @returns The document that owns both the block hierarchy and side metadata.
    */
-  getDocument(): DocumentModel;
+  getDocument(): SideBlockDocument & {
+    readonly blocks: Pick<DocumentModel["blocks"], "moveBlocks" | "getChildIds">;
+  };
 }
 
 /**
@@ -58,22 +45,26 @@ interface SideBlockPagePreparer {
  * reserved types as distinct document roots. Malformed or stale metadata is left
  * untouched so callers can report it instead of silently adopting another tree.
  *
- * @param document - Document containing the topology metadata and blocks.
+ * Missing or malformed metadata yields no root identities, even if a reserved
+ * block happens to exist elsewhere in the document.
+ *
+ * @param model - Document exposing addressed plugin fields and the corresponding blocks.
  * @returns Validated page and storage root IDs, or undefined when unavailable.
  */
-export function getSideBlockPage(document: PageRootReader): SideBlockPage | undefined {
-  const value = readSidePage(document);
-  if (!value) {
+export function getSideBlockPage(model: PageRootReader): SideBlockPage | undefined {
+  // Read only the optional Page topology, independently of column and node data.
+  const value = model.pluginData.getField<SideBlockPage>(SIDE_LAYOUT_PLUGIN_ID, "page");
+  if (typeof value?.pageRootId !== "string" || typeof value.storageRootId !== "string") {
     return undefined;
   }
-  const page = document.blocks.getBlockNode(value.pageRootId);
-  const storage = document.blocks.getBlockNode(value.storageRootId);
+  const page = model.blocks.getBlockNode(value.pageRootId);
+  const storage = model.blocks.getBlockNode(value.storageRootId);
   if (
     value.pageRootId === value.storageRootId ||
     page?.type !== SIDE_BLOCK_PAGE_TYPE ||
     storage?.type !== SIDE_BLOCK_STORAGE_TYPE ||
-    document.blocks.getParentId(page.id) !== null ||
-    document.blocks.getParentId(storage.id) !== null
+    model.blocks.getParentId(page.id) !== null ||
+    model.blocks.getParentId(storage.id) !== null
   ) {
     return undefined;
   }
@@ -95,18 +86,18 @@ export function getSideBlockPage(document: PageRootReader): SideBlockPage | unde
  * delegated block operation rejects the topology.
  */
 export function prepareSideBlockPage(editor: SideBlockPagePreparer): SideBlockPage {
-  const document = editor.getDocument();
-  const existing = getSideBlockPage(document);
+  const model = editor.getDocument();
+  const existing = getSideBlockPage(model);
   if (existing) {
     return existing;
   }
-  if (document.pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, "page") !== undefined) {
+  if (model.pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, "page") !== undefined) {
     throw new Error("Side-block page metadata is invalid");
   }
 
   const authoredRootIds = editor.blocks.getRootIds();
   return editor.history.batchUpdatesWithoutHistory(() => {
-    const store = new DocumentSideNodeStore(document);
+    const store = new DocumentSideNodeStore(model);
     store.prepare();
     const { roots } = editor.blocks.importForest([
       { type: SIDE_BLOCK_PAGE_TYPE },
@@ -117,10 +108,10 @@ export function prepareSideBlockPage(editor: SideBlockPagePreparer): SideBlockPa
       throw new Error("Side-block topology roots were not created");
     }
     if (authoredRootIds.length) {
-      document.blocks.moveBlocks(
+      model.blocks.moveBlocks(
         authoredRootIds.map((id) => ({ id, targetId: page.id, position: "inside" })),
       );
-      const pageChildIds = document.blocks.getChildIds(page.id);
+      const pageChildIds = model.blocks.getChildIds(page.id);
       if (
         pageChildIds.length !== authoredRootIds.length ||
         pageChildIds.some((id, index) => id !== authoredRootIds[index])
@@ -131,10 +122,15 @@ export function prepareSideBlockPage(editor: SideBlockPagePreparer): SideBlockPa
     const topology = { pageRootId: page.id, storageRootId: storage.id };
     // Associate the authored page and its storage root with the initial shared
     // collections in the same history-excluded initialization transaction.
-    document.pluginData.setField(SIDE_LAYOUT_PLUGIN_ID, "page", topology);
+    model.pluginData.setField(SIDE_LAYOUT_PLUGIN_ID, "page", topology);
     return topology;
   });
 }
+
+/** Follower reading both roots while subscribed to the initializer's metadata. */
+type SideBlockPageFollower = PageRootReader & {
+  readonly pluginData: Pick<DocumentModel["pluginData"], "subscribe">;
+};
 
 /**
  * Waits for the synchronized initializer to publish a valid side-block page.
@@ -142,39 +138,53 @@ export function prepareSideBlockPage(editor: SideBlockPagePreparer): SideBlockPa
  * The follower never creates competing roots and removes both listeners when
  * the topology arrives or the owning synchronization session is cancelled.
  *
- * @param document - Follower model receiving updates from the synchronized initializer.
+ * @param model - Follower model receiving updates from the synchronized initializer.
  * @param signal - Host lifetime that cancels an incomplete synchronization.
  * @returns A promise resolving to the validated topology published by the initializer.
- * @throws If the host aborts before a valid topology arrives.
+ * @throws Rejects with the signal reason if cancelled before a valid topology arrives.
+ * An already prepared page resolves immediately even if the signal was aborted.
  */
 export function waitForSideBlockPage(
-  document: PageRootReader & {
-    readonly pluginData: Pick<DocumentModel["pluginData"], "subscribe">;
-  },
+  model: SideBlockPageFollower,
   signal: AbortSignal,
 ): Promise<SideBlockPage> {
-  const existing = getSideBlockPage(document);
+  const existing = getSideBlockPage(model);
   if (existing) {
     return Promise.resolve(existing);
   }
   return new Promise((resolve, reject) => {
     let unsubscribe: () => void = () => undefined;
+    /**
+     * Stops observing both possible outcomes of this wait.
+     *
+     * @returns Releases the plugin subscription and the host abort listener.
+     */
     const finish = () => {
       unsubscribe();
       signal.removeEventListener("abort", abort);
     };
+    /**
+     * Rechecks both document roots after a side namespace change.
+     *
+     * @returns Resolves the wait only once both roots match the published identities.
+     */
     const refresh = () => {
-      const page = getSideBlockPage(document);
+      const page = getSideBlockPage(model);
       if (page) {
         finish();
         resolve(page);
       }
     };
+    /**
+     * Cancels this follower without writing any local topology.
+     *
+     * @returns Rejects the pending wait with the host's abort reason after cleanup.
+     */
     const abort = () => {
       finish();
       reject(signal.reason);
     };
-    unsubscribe = document.pluginData.subscribe(SIDE_LAYOUT_PLUGIN_ID, refresh);
+    unsubscribe = model.pluginData.subscribe(SIDE_LAYOUT_PLUGIN_ID, refresh);
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) {
       abort();
@@ -187,29 +197,35 @@ export function waitForSideBlockPage(
 /**
  * Resolves a renderer reference only while side storage still owns its container.
  *
- * @param document - Document containing topology and the referenced block.
+ * @param model - Document containing topology and the referenced block.
  * @param rootBlockId - Candidate container identity from side-block data.
  * @param containerType - Block type owned by the extension.
  * @returns The stable block node, or undefined outside storage or for a different type.
  */
 export function getStoredSideBlockContainer(
-  document: PageRootReader,
+  model: PageRootReader,
   rootBlockId: string,
   containerType: string,
 ): BlockNode | undefined {
-  const topology = getSideBlockPage(document);
-  const block = document.blocks.getBlockNode(rootBlockId);
+  const topology = getSideBlockPage(model);
+  const block = model.blocks.getBlockNode(rootBlockId);
   return topology &&
-    document.blocks.getParentId(rootBlockId) === topology.storageRootId &&
+    model.blocks.getParentId(rootBlockId) === topology.storageRootId &&
     block?.type === containerType
     ? block
     : undefined;
 }
 
 /** Document and block deletion borrowed for the store's lifetime. */
-type SideBlockStoreEditor = Pick<DocumentEditorAPI, "getDocument"> & {
+interface SideBlockStoreEditor {
+  /**
+   * Binds storage and removal checks to one document for the adapter's lifetime.
+   *
+   * @returns The model shared by the store and the editor's block commands.
+   */
+  getDocument(): SideBlockDocument;
   readonly blocks: Pick<DocumentEditorAPI["blocks"], "removeBlock">;
-};
+}
 
 /**
  * Creates a document store that removes owned editable subtrees with their side nodes.
@@ -227,8 +243,8 @@ export function createSideBlockStore(
   editor: SideBlockStoreEditor,
   containers: Readonly<Record<string, string>>,
 ): DocumentSideNodeStore {
-  const document = editor.getDocument();
-  return new DocumentSideNodeStore(document, ({ type, data }) => {
+  const model = editor.getDocument();
+  return new DocumentSideNodeStore(model, ({ type, data }) => {
     if (
       !Object.hasOwn(containers, type) ||
       !isPortableRecord(data) ||
@@ -236,9 +252,9 @@ export function createSideBlockStore(
     ) {
       return;
     }
-    const root = data.rootBlockId;
-    if (getStoredSideBlockContainer(document, root, containers[type]!)) {
-      editor.blocks.removeBlock(root);
+    const { rootBlockId } = data;
+    if (getStoredSideBlockContainer(model, rootBlockId, containers[type]!)) {
+      editor.blocks.removeBlock(rootBlockId);
     }
   });
 }

@@ -1,3 +1,4 @@
+/** Composes ordinary Page rendering with a card around each side root. */
 import type { BlockWrapperProps } from "@chulane/rivto-page";
 import { useLayoutEffect, type ReactNode } from "react";
 import { useRootBlockIds } from "../../../hooks";
@@ -17,6 +18,7 @@ type SideBlockContentProps = { readonly emptyContent?: ReactNode };
  * @param props - Optional presentation for an empty side collection.
  * @param props.emptyContent - Content shown inside the Page drop surface until its first root is inserted.
  * @returns The side block forest with the same registered layouts as the page.
+ * @throws If rendered outside a parent editor panel.
  */
 export function SideBlockContent({ emptyContent }: SideBlockContentProps) {
   const { reactPanel: panel } = useReactPanelContext();

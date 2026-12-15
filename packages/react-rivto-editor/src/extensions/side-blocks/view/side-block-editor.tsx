@@ -1,3 +1,4 @@
+/** Scopes a Page panel to an editable side container in the shared document. */
 import type { ReactNode } from "react";
 import { EditorPanel } from "../../../panels/editor-panel/editor-panel";
 import { useReactPanel } from "../../../hooks";
@@ -30,6 +31,7 @@ export type SideBlockEditorProps = {
  * @param props.rootBlockId - Document block whose children appear in the side panel.
  * @param props.children - Rendered side cards.
  * @returns A panel with its registered extension UI; its surface registers the DOM root.
+ * @throws If rendered outside a parent editor panel.
  */
 export function SideBlockEditor({ rootBlockId, children }: SideBlockEditorProps) {
   const host = useReactPanel();

@@ -1,7 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+/** Comment creation, editing and layout in the journal and custom extension teardown on Page. */
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ReactEditorApi, getSideBlockPage, DocumentSideNodeStore } from "@chulane/rivto-react";
 import type { commentsExtension } from "../demo/src/extensions/comments/comments";
-import { expectAligned } from "./fixtures/side-blocks/side-block";
+import { expectAligned } from "./fixtures/side-blocks/layout";
 
 /** Test-feature journal's live editor and optional extensions. */
 type CommentsDemoWindow = typeof window & {
@@ -13,14 +14,54 @@ type CommentsDemoWindow = typeof window & {
   };
 };
 
+/** Browser operations bound to the journal and node store captured at installation. */
+interface CustomCommentsFixture {
+  /** Whether the journal had no prepared side-block roots before installation. */
+  readonly wasUnprepared: boolean;
+  /** Whether installation preserved the number of Edgeless wrappers. */
+  readonly canvasUnchanged: boolean;
+
+  /**
+   * Removes the thread most recently rendered by the custom component.
+   *
+   * @returns Whether removal succeeded, or undefined before the first render.
+   */
+  removeThread(): boolean | undefined;
+
+  /**
+   * Undoes the last journal edit after removing the thread.
+   *
+   * @returns Requests restoration of the removed thread through journal history.
+   */
+  restoreThread(): void;
+
+  /**
+   * Checks the live store even after the renderer has been released.
+   *
+   * @param id - Persisted thread ID captured before removal.
+   * @returns Whether a node still exists for this thread.
+   */
+  hasThread(id: string): boolean;
+
+  /**
+   * Uninstalls the custom comments extension without deleting its data.
+   *
+   * @returns Checks for restoration of the original wrapper count and removal of both actions.
+   */
+  dispose(): { pageReleased: boolean; commandReleased: boolean; menuReleased: boolean };
+}
+
 /**
  * Installs comment rendering independently of editable side blocks in the live test journal.
  *
+ * The test owns the installation and calls dispose before inspecting the retained node.
+ *
  * @param page - Browser page with its unprepared journal already mounted.
- * @returns A browser handle for removing rendered threads and checking extension teardown.
+ * @returns Resolves to a browser handle for removing rendered threads and checking extension teardown.
+ * @throws If the test route lacks the comments factory or extension installation fails.
  */
 function installCustomComments(page: Page) {
-  return page.evaluateHandle(() => {
+  return page.evaluateHandle((): CustomCommentsFixture => {
     const { reactEditor, sideNodeStore, commentsExtension, getSideBlockPage } = (
       window as CommentsDemoWindow
     ).__rivtoDemo;
@@ -47,7 +88,7 @@ function installCustomComments(page: Page) {
       canvasUnchanged: reactEditor.surfaces.getEditorWrappers("edgeless").length === canvasWrappers,
       removeThread: () => removeThread?.(),
       restoreThread: () => reactEditor.history.undo(),
-      hasThread: (id: string) => !!sideNodeStore.getNode(id),
+      hasThread: (id) => !!sideNodeStore.getNode(id),
       dispose: () => {
         removeComments();
         return {
@@ -58,6 +99,21 @@ function installCustomComments(page: Page) {
       },
     };
   });
+}
+
+/**
+ * Opens a comment at the end of a writing block using the registered slash command.
+ *
+ * @param content - Editable content of the intended anchor in today's journal.
+ * @returns Resolves after clicking the command, before waiting for a rendered thread.
+ * @throws If the block or command cannot be clicked.
+ */
+async function createCommentWithSlashCommand(content: Locator): Promise<void> {
+  const page = content.page();
+  await content.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" /comment");
+  await page.locator('[data-slash-command="comment.create"]').click();
 }
 
 test("renders a custom comment on an ordinary Page and releases its registrations", async ({
@@ -72,10 +128,9 @@ test("renders a custom comment on an ordinary Page and releases its registration
 
   expect(await fixture.evaluate((state) => state.wasUnprepared)).toBe(true);
   expect(await fixture.evaluate((state) => state.canvasUnchanged)).toBe(true);
-  await journal.locator(".page-surface [data-block-content]").first().click();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" /comment");
-  await page.locator('[data-slash-command="comment.create"]').click();
+  await createCommentWithSlashCommand(
+    journal.locator(".page-surface [data-block-content]").first(),
+  );
   const thread = journal.locator("[data-side-block-id]");
   await expect(thread).toHaveCount(1);
   const id = (await thread.getAttribute("data-side-block-id"))!;
@@ -99,18 +154,15 @@ test("edits a comment alongside its anchor and keeps it outside the page surface
   page,
 }) => {
   await page.goto("/?sideBlocks=1");
-  const document = page.locator('[data-journal-document="today"]');
-  const content = document.locator("[data-block-content]").first();
-  await content.click();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" /comment");
-  await page.locator('[data-slash-command="comment.create"]').click();
+  const journal = page.locator('[data-journal-document="today"]');
+  const content = journal.locator("[data-block-content]").first();
+  await createCommentWithSlashCommand(content);
 
   const anchor = content.locator("xpath=ancestor::*[@data-block-id][1]");
-  const side = document.locator("[data-side-block-id]");
+  const side = journal.locator("[data-side-block-id]");
   const thread = side.locator("[data-comment-thread-id]");
   await expect(thread).toBeVisible();
-  await expect(document.locator(".page-surface [data-comment-thread-id]")).toHaveCount(0);
+  await expect(journal.locator(".page-surface [data-comment-thread-id]")).toHaveCount(0);
   await expectAligned(anchor, side, "top");
   await thread.getByRole("textbox", { name: "New comment" }).fill("Please clarify");
   await thread.getByRole("button", { name: "Comment", exact: true }).click();
@@ -119,7 +171,7 @@ test("edits a comment alongside its anchor and keeps it outside the page surface
   await expect
     .poll(async () => {
       const card = await side.boundingBox();
-      const next = await document.locator("[data-block-content]").nth(1).boundingBox();
+      const next = await journal.locator("[data-block-content]").nth(1).boundingBox();
       return card && next ? next.y - (card.y + card.height) : -Infinity;
     })
     .toBeGreaterThanOrEqual(-1);
@@ -148,27 +200,57 @@ test("edits a comment alongside its anchor and keeps it outside the page surface
 
 test("reserves space for multiple comments on the same block", async ({ page }) => {
   await page.goto("/?sideBlocks=1");
-  const document = page.locator('[data-journal-document="today"]');
-  const content = document.locator("[data-block-content]").first();
+  const journal = page.locator('[data-journal-document="today"]');
+  const content = journal.locator("[data-block-content]").first();
   for (let index = 0; index < 2; index += 1) {
-    await content.click();
-    await page.keyboard.press("End");
-    await page.keyboard.type(" /comment");
-    await page.locator('[data-slash-command="comment.create"]').click();
+    await createCommentWithSlashCommand(content);
   }
-  const comments = document.locator('[data-side-block-spacing="reserve"]');
+  const comments = journal.locator('[data-side-block-spacing="reserve"]');
   await expect(comments).toHaveCount(2);
   await expect
     .poll(async () => {
       const first = await comments.nth(0).boundingBox();
       const second = await comments.nth(1).boundingBox();
-      const following = await document.locator("[data-block-content]").nth(1).boundingBox();
+      const following = await journal.locator("[data-block-content]").nth(1).boundingBox();
       return first && second && following
         ? Math.min(second.y - first.y - first.height, following.y - second.y - second.height)
         : -Infinity;
     })
     .toBeGreaterThanOrEqual(-1);
 });
+
+/**
+ * Adds a comment from the context menu of the anchor's own row.
+ *
+ * @param anchor - Block shell whose handle opens the menu.
+ * @returns Resolves after clicking Add comment in the page-level menu.
+ * @throws If the row handle or comment action is unavailable.
+ */
+async function addCommentFromMenu(anchor: Locator): Promise<void> {
+  const page = anchor.page();
+  const handle = anchor.locator(":scope > .rivto-block-row .block-handle");
+  await handle.hover();
+  await handle.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add comment", exact: true }).click();
+}
+
+/**
+ * Checks the same eight-pixel gap before and after the column switches to stacked layout.
+ *
+ * @param note - Existing first item in the right column.
+ * @param comment - Thread added to the same anchor.
+ * @returns Resolves when both boxes are visible and their vertical gap rounds to eight CSS pixels.
+ * @throws If the gap fails to settle within the assertion timeout.
+ */
+async function expectCommentBelowNote(note: Locator, comment: Locator): Promise<void> {
+  await expect
+    .poll(async () => {
+      const first = await note.boundingBox();
+      const second = await comment.boundingBox();
+      return first && second ? second.y - first.y - first.height : -Infinity;
+    })
+    .toBeCloseTo(8, 0);
+}
 
 test("stacks a comment after the existing note in the right column", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -181,21 +263,12 @@ test("stacks a comment after the existing note in the right column", async ({ pa
     .locator(".page-surface [data-block-content]")
     .first()
     .locator("xpath=ancestor::*[@data-block-id][1]");
-  const handle = anchor.locator(":scope > .rivto-block-row .block-handle");
-  await handle.hover();
-  await handle.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Add comment", exact: true }).click();
+  await addCommentFromMenu(anchor);
   const comment = right.filter({ has: page.getByRole("region", { name: "Comment thread" }) });
   await expectAligned(anchor, note, "top");
   await expect(note).toHaveAttribute("data-side-column-id", "right");
   await expect(comment).toHaveAttribute("data-side-column-id", "right");
-  await expect
-    .poll(async () => {
-      const first = await note.boundingBox();
-      const second = await comment.boundingBox();
-      return first && second ? second.y - first.y - first.height : -Infinity;
-    })
-    .toBeCloseTo(8, 0);
+  await expectCommentBelowNote(note, comment);
   const boundary = (await today.locator("[data-side-layout]").boundingBox())!;
   for (const card of [note, comment]) {
     expect((await card.boundingBox())!.x).toBeCloseTo(boundary.x + boundary.width, 0);
@@ -203,13 +276,7 @@ test("stacks a comment after the existing note in the right column", async ({ pa
   await page.setViewportSize({ width: 375, height: 900 });
   await expect(comment).toHaveCSS("position", "static");
   await expect(note).toHaveCSS("position", "static");
-  await expect
-    .poll(async () => {
-      const first = await note.boundingBox();
-      const second = await comment.boundingBox();
-      return first && second ? second.y - first.y - first.height : -Infinity;
-    })
-    .toBeCloseTo(8, 0);
+  await expectCommentBelowNote(note, comment);
 });
 
 test("keeps a growing right-side comment aligned to the top of its anchor", async ({ page }) => {
@@ -223,13 +290,15 @@ test("keeps a growing right-side comment aligned to the top of its anchor", asyn
     .toBeGreaterThan(30);
   const before = (await surface.boundingBox())!;
   const anchor = pageContent.nth(1).locator("xpath=ancestor::*[@data-block-id][1]");
+  /**
+   * Reads the anchor's inline margins again after thread growth or deletion.
+   *
+   * @returns Resolves to the current top and bottom declarations, empty when unset.
+   */
   const inlineMargins = () =>
     anchor.evaluate((element) => [element.style.marginTop, element.style.marginBottom]);
   const originalMargins = await inlineMargins();
-  const handle = anchor.locator(":scope > .rivto-block-row .block-handle");
-  await handle.hover();
-  await handle.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Add comment", exact: true }).click();
+  await addCommentFromMenu(anchor);
   const side = today.locator("[data-side-block-id]").filter({
     has: page.locator("[data-comment-thread-id]"),
   });
@@ -264,11 +333,11 @@ test("keeps a growing right-side comment aligned to the top of its anchor", asyn
 test("selecting a canvas element does not expose a comment action", async ({ page }) => {
   await page.goto("/?sideBlocks=1");
   await page.locator('[data-editor-mode="edgeless"]').click();
-  const document = page.locator('[data-journal-document="today"]');
-  const visual = document.locator('[data-edgeless-visual-kind="rectangle"]').first();
+  const journal = page.locator('[data-journal-document="today"]');
+  const visual = journal.locator('[data-edgeless-visual-kind="rectangle"]').first();
   await visual.click();
   await expect(visual).toHaveAttribute("data-selected", "true");
-  await expect(document.getByRole("complementary", { name: "Comments" })).toHaveCount(0);
-  await expect(document.getByRole("button", { name: "Comment on selection" })).toHaveCount(0);
-  await expect(document.locator("[data-comment-thread-id]")).toHaveCount(0);
+  await expect(journal.getByRole("complementary", { name: "Comments" })).toHaveCount(0);
+  await expect(journal.getByRole("button", { name: "Comment on selection" })).toHaveCount(0);
+  await expect(journal.locator("[data-comment-thread-id]")).toHaveCount(0);
 });

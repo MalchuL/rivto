@@ -50,11 +50,11 @@ export function getEditorSideTops(
       anchors.set(item.blockAnchorId, { anchor: item, items: [item], height: item.height });
     }
   }
-  const groups = [...anchors.values()].sort(({ anchor: a }, { anchor: b }) => {
+  const groups = [...anchors.values()].sort(({ anchor: first }, { anchor: second }) => {
     if (alignment === "after") {
-      return a.blockBottom - b.blockBottom || b.top - a.top;
+      return first.blockBottom - second.blockBottom || second.top - first.top;
     }
-    return alignment === "before" ? a.blockTop - b.blockTop : a.top - b.top;
+    return alignment === "before" ? first.blockTop - second.blockTop : first.top - second.top;
   });
   const offsets = groups.map((group) => getIdealTop(group, alignment));
   if (overlap === "uniform") {

@@ -1,3 +1,4 @@
+/** Preserve authored CSS while applying temporary Page reservations. */
 import type { TrackedInlineStyle } from "./types";
 
 type InlineStyle = Pick<

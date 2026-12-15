@@ -95,6 +95,13 @@ export function PageSurfaceContent(props: PageSurfaceContentProps) {
     virtualization = { estimateSize: ESTIMATED_ROOT_HEIGHT, overscan: settings.overscan };
   }
 
+  // A scoped Page can append siblings only when its boundary exists but is hidden.
+  const showEndSlot =
+    pageEndSlot &&
+    (rootBlockId === undefined ||
+      (!reactPanel.blocks.hasBlock(rootBlockId) &&
+        reactPanel.document.blocks.hasBlock(rootBlockId)));
+
   /*
    * `ref` registers the same element as the EditorPanel DOM/event root.
    * Root attributes preserve the owning presentation's styling and landmark.
@@ -119,12 +126,7 @@ export function PageSurfaceContent(props: PageSurfaceContentProps) {
       {/* PAGE_END_SLOT_ATTRIBUTE in constants.ts marks the TrailingBlock portal target.
        * Used to add "Add block" buttons at the end of the page.
        */}
-      {pageEndSlot &&
-        (rootBlockId === undefined ||
-          (!reactPanel.blocks.hasBlock(rootBlockId) &&
-            reactPanel.document.blocks.hasBlock(rootBlockId))) && (
-          <PageEndSlot blockId={rootIds.at(-1)} />
-        )}
+      {showEndSlot && <PageEndSlot blockId={rootIds.at(-1)} />}
     </BlockEditor>
   );
 }

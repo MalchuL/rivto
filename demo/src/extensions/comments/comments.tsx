@@ -1,5 +1,6 @@
 /** Installs the thread renderer and comment actions for Page. */
-import { useLayoutEffect, type ComponentType } from "react";
+import { useLayoutEffect } from "react";
+import type { SideNodeRegistration } from "@chulane/rivto-page";
 import {
   useReactPanel,
   type ReactEditorExtension,
@@ -18,7 +19,7 @@ type CommentsOptions = {
   /** Optional author for messages created by this editor. */
   readonly author?: CommentAuthor;
   /** Optional Page thread renderer; defaults to the built-in editable thread. */
-  readonly component?: ComponentType<{ readonly id: string }>;
+  readonly component?: SideNodeRegistration["render"];
 };
 
 /**
@@ -52,13 +53,10 @@ function createCommentRenderer(options: Pick<CommentsOptions, "author" | "compon
  *
  * @param props - Content options for this extension.
  * @param props.component - Current host's comment editor or replacement renderer.
- * @returns No direct markup. The column mounts matching nodes for this registration.
+ * @returns No direct markup. The column mounts matching nodes until the effect releases the registration.
+ * @throws Outside a panel or if the layout rejects the thread renderer.
  */
-function ThreadRenderer({
-  component,
-}: {
-  readonly component: ComponentType<{ readonly id: string }>;
-}) {
+function ThreadRenderer({ component }: { readonly component: SideNodeRegistration["render"] }) {
   const panel = useReactPanel();
   useLayoutEffect(() => {
     const { sideLayout } = panel;
@@ -73,40 +71,35 @@ function ThreadRenderer({
 }
 
 /**
- * Shares the Page anchor check and creation operation between the slash command and block menu.
+ * Limits comment creation to blocks in the Page occurrence displaying editor sides.
  *
- * @returns Actions that inspect the invoking panel and persist a new thread in its document.
+ * @param context - Invoking panel and captured document-local anchor.
+ * @returns Whether this panel can show a comment on the anchor.
  */
-function commentPageAction() {
-  /**
-   * Limits comment creation to blocks in the Page occurrence displaying editor sides.
-   *
-   * @param context - Invoking panel and captured document-local anchor.
-   * @returns Whether this panel can show a comment on the anchor.
-   */
-  const isAvailable = ({ reactPanel, blockId }: SlashCommandContext) => {
-    const document = reactPanel.editor.getDocument();
-    return (
-      reactPanel.getSurfaceType() === "block" &&
-      !!reactPanel.sideLayout &&
-      document.blocks.hasBlock(blockId)
-    );
-  };
-  /**
-   * Creates a right-side comment that reserves space for its thread.
-   *
-   * @param context - Clicked block and its owning panel.
-   * @returns Creates the persisted comment thread.
-   * @throws If the anchor or comment data cannot be stored.
-   */
-  const execute = (context: SlashCommandContext) => {
-    const { reactPanel, blockId } = context;
-    const layout = reactPanel.sideLayout;
-    if (layout && isAvailable(context)) {
-      createCommentThread(layout, blockId);
-    }
-  };
-  return { isAvailable, execute };
+function canAnchorComment({ reactPanel, blockId }: SlashCommandContext): boolean {
+  const model = reactPanel.editor.getDocument();
+  return (
+    reactPanel.getSurfaceType() === "block" &&
+    !!reactPanel.sideLayout &&
+    model.blocks.hasBlock(blockId)
+  );
+}
+
+/**
+ * Creates a right-side comment that reserves space for its thread.
+ *
+ * The slash command and block menu share this operation. Recheck the invoking
+ * panel and anchor because the Page may have been detached since the menu opened.
+ *
+ * @param context - Clicked block and its owning panel.
+ * @returns Creates the persisted comment thread if the Page still displays the anchor.
+ * @throws If the anchor or comment data cannot be stored.
+ */
+function addComment(context: SlashCommandContext): void {
+  const layout = context.reactPanel.sideLayout;
+  if (layout && canAnchorComment(context)) {
+    createCommentThread(layout, context.blockId);
+  }
 }
 
 /**
@@ -128,13 +121,14 @@ export function commentsExtension(options: CommentsOptions): ReactEditorExtensio
      *
      * @param editor - Editor whose extension lifecycle owns these registrations.
      * @returns Installs each contribution for this extension’s lifetime.
+     * @throws If mounting the renderer or registering an action fails.
      */
     setup: (editor) => {
       editor.extensions.mount(
         () => <ThreadRenderer component={CommentComponent} />,
         "afterSurface",
       );
-      const pageAction = commentPageAction();
+      const pageAction = { isAvailable: canAnchorComment, execute: addComment };
       editor.blockContextMenu.register({
         id: "demo.add-comment",
         title: "Add comment",

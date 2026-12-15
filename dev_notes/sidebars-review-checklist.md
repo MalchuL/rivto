@@ -1,8 +1,8 @@
 # Чеклист ревью `vs/sidebars`
 
 База сравнения — общий предок с `main` (`66fc2c3713453578ab20ce6ab2e181bed547c1c0`).
-Вершина ветки — `1450f445`.
-В списке 96 файлов с учётом рабочих изменений Side Layout.
+Вершина ветки — `02675c53`.
+В списке 103 файлов с учётом рабочих изменений Side Layout.
 Тесты, их фикстуры и документация исключены.
 
 Отмечаем файл после того, как полностью его просмотрим.
@@ -21,9 +21,10 @@ git ls-files --others --exclude-standard
   - `src/`
     - `editor-sides/`
       - [ ] [column-options.tsx](../demo/src/editor-sides/column-options.tsx)
+      - [ ] [side-block-extensions.ts](../demo/src/editor-sides/side-block-extensions.ts)
+      - [ ] [side-block-store.ts](../demo/src/editor-sides/side-block-store.ts)
       - [ ] [side-columns.ts](../demo/src/editor-sides/side-columns.ts)
       - [ ] [side-connector-mode.tsx](../demo/src/editor-sides/side-connector-mode.tsx)
-      - [ ] [side-note-and-comment-extensions.ts](../demo/src/editor-sides/side-note-and-comment-extensions.ts)
     - `extensions/`
       - `comments/`
         - `model/`
@@ -45,13 +46,13 @@ git ls-files --others --exclude-standard
         - [ ] [seed.ts](../demo/src/extensions/side-notes/seed.ts)
         - [ ] [side-note-model.ts](../demo/src/extensions/side-notes/side-note-model.ts)
         - [ ] [side-notes-extension.tsx](../demo/src/extensions/side-notes/side-notes-extension.tsx)
-        - [ ] [types.ts](../demo/src/extensions/side-notes/types.ts)
     - [ ] [App.tsx](../demo/src/App.tsx)
     - [ ] [DocumentsDemo.tsx](../demo/src/DocumentsDemo.tsx)
     - [ ] [editor-panels.tsx](../demo/src/editor-panels.tsx)
     - [ ] [editor-surface.tsx](../demo/src/editor-surface.tsx)
     - [ ] [styles.css](../demo/src/styles.css)
   - [ ] [package.json](../demo/package.json)
+  - [ ] [tsconfig.json](../demo/tsconfig.json)
 - `packages/`
   - `document-model/`
     - `src/`
@@ -70,7 +71,7 @@ git ls-files --others --exclude-standard
       - `components/`
         - `block-context-menu/`
           - [ ] [block-context-menu.css](../packages/react-rivto-editor/src/components/block-context-menu/block-context-menu.css)
-          - [ ] [block-context-menu.tsx](../packages/react-rivto-editor/src/components/block-context-menu/block-context-menu.tsx) (перенесён из `packages/react-rivto-editor/src/components/block-handle/menu.tsx`)
+          - [ ] [block-context-menu.tsx](../packages/react-rivto-editor/src/components/block-context-menu/block-context-menu.tsx)
         - `block-handle/`
           - [ ] [block-handle.css](../packages/react-rivto-editor/src/components/block-handle/block-handle.css)
           - [ ] [block-handle.tsx](../packages/react-rivto-editor/src/components/block-handle/block-handle.tsx)
@@ -95,17 +96,21 @@ git ls-files --others --exclude-standard
           - `editing/`
             - [ ] [use-draft-preview.tsx](../packages/react-rivto-editor/src/extensions/html-surface/editing/use-draft-preview.tsx)
         - `side-blocks/`
+          - `document/`
+            - [ ] [constants.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/constants.ts)
+            - [ ] [create-editable-side-block.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/create-editable-side-block.ts)
+            - [ ] [document-side-node-store.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/document-side-node-store.ts)
+            - [ ] [side-block-page.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/side-block-page.ts)
+            - [ ] [side-node-cache.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document/side-node-cache.ts)
+          - `hooks/`
+            - [ ] [use-side-column-props.ts](../packages/react-rivto-editor/src/extensions/side-blocks/hooks/use-side-column-props.ts)
+            - [ ] [use-side-columns.ts](../packages/react-rivto-editor/src/extensions/side-blocks/hooks/use-side-columns.ts)
           - `view/`
             - [ ] [side-block-card.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-card.tsx)
             - [ ] [side-block-content.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-content.tsx)
             - [ ] [side-block-editor.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-editor.tsx)
             - [ ] [side-blocks.css](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-blocks.css)
-          - [ ] [create-editable-side-block.ts](../packages/react-rivto-editor/src/extensions/side-blocks/create-editable-side-block.ts)
-          - [ ] [document-side-node-store.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document-side-node-store.ts)
-          - [ ] [side-block-page.ts](../packages/react-rivto-editor/src/extensions/side-blocks/side-block-page.ts)
           - [ ] [side-blocks-extension.ts](../packages/react-rivto-editor/src/extensions/side-blocks/side-blocks-extension.ts)
-          - [ ] [use-side-column-props.ts](../packages/react-rivto-editor/src/extensions/side-blocks/use-side-column-props.ts)
-          - [ ] [use-side-columns.ts](../packages/react-rivto-editor/src/extensions/side-blocks/use-side-columns.ts)
         - `todo-item/`
           - [ ] [todo-item.css](../packages/react-rivto-editor/src/extensions/todo-item/todo-item.css)
       - `hooks/`
@@ -139,6 +144,9 @@ git ls-files --others --exclude-standard
           - [ ] [block-drag-extension.ts](../packages/rivto-page/src/editor/drag-and-drop/block-drag-extension.ts)
           - [ ] [block-drop-feedback.ts](../packages/rivto-page/src/editor/drag-and-drop/block-drop-feedback.ts)
       - `editor-sides/`
+        - `columns/`
+          - [ ] [side-column-order.ts](../packages/rivto-page/src/editor-sides/columns/side-column-order.ts)
+          - [ ] [side-column.ts](../packages/rivto-page/src/editor-sides/columns/side-column.ts)
         - `layout/`
           - `dom/`
             - [ ] [block-boundary.ts](../packages/rivto-page/src/editor-sides/layout/dom/block-boundary.ts)
@@ -153,20 +161,26 @@ git ls-files --others --exclude-standard
           - [ ] [observe-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/observe-editor-side-layout.ts)
           - [ ] [types.ts](../packages/rivto-page/src/editor-sides/layout/types.ts)
           - [ ] [use-editor-side-layout.ts](../packages/rivto-page/src/editor-sides/layout/use-editor-side-layout.ts)
+        - `nodes/`
+          - [ ] [side-node-store.ts](../packages/rivto-page/src/editor-sides/nodes/side-node-store.ts)
+          - [ ] [use-side-node.tsx](../packages/rivto-page/src/editor-sides/nodes/use-side-node.tsx)
+        - `view/`
+          - [ ] [side-column-style.ts](../packages/rivto-page/src/editor-sides/view/side-column-style.ts)
+          - [ ] [side-column.tsx](../packages/rivto-page/src/editor-sides/view/side-column.tsx)
         - [ ] [editor-sides.css](../packages/rivto-page/src/editor-sides/editor-sides.css)
         - [ ] [editor-sides.tsx](../packages/rivto-page/src/editor-sides/editor-sides.tsx)
-        - [ ] [side-column-order.ts](../packages/rivto-page/src/editor-sides/side-column-order.ts)
-        - [ ] [side-column-style.ts](../packages/rivto-page/src/editor-sides/side-column-style.ts)
-        - [ ] [side-column.ts](../packages/rivto-page/src/editor-sides/side-column.ts)
         - [ ] [side-layout-controller.ts](../packages/rivto-page/src/editor-sides/side-layout-controller.ts)
-        - [ ] [side-node-store.ts](../packages/rivto-page/src/editor-sides/side-node-store.ts)
         - [ ] [types.ts](../packages/rivto-page/src/editor-sides/types.ts)
-        - [ ] [use-side-node.tsx](../packages/rivto-page/src/editor-sides/use-side-node.tsx)
       - `presentation/`
+        - `components/`
+          - `block-editor/`
+            - [ ] [block-editor-end.tsx](../packages/rivto-page/src/presentation/components/block-editor/block-editor-end.tsx)
         - `drag-and-drop/`
           - [ ] [block-drag.css](../packages/rivto-page/src/presentation/drag-and-drop/block-drag.css)
           - [ ] [block-root-node.tsx](../packages/rivto-page/src/presentation/drag-and-drop/block-root-node.tsx)
           - [ ] [block-root-placements.tsx](../packages/rivto-page/src/presentation/drag-and-drop/block-root-placements.tsx)
         - [ ] [styles.css](../packages/rivto-page/src/presentation/styles.css)
       - [ ] [index.ts](../packages/rivto-page/src/index.ts)
+    - [ ] [jest-setup.cjs](../packages/rivto-page/jest-setup.cjs)
+    - [ ] [jest.config.cjs](../packages/rivto-page/jest.config.cjs)
 - [ ] [pnpm-lock.yaml](../pnpm-lock.yaml)

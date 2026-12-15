@@ -1,14 +1,8 @@
 /** Page-local ownership of side columns and React layout snapshots. */
 import { Listeners } from "@chulane/rivto-utils";
-import {
-  MountedSideColumn,
-  type SideColumn,
-  type SideColumnOptions,
-  type SideColumnItem,
-  type SideContent,
-  type SideNodeRegistration,
-} from "./side-column";
-import type { SideNodeStore } from "./side-node-store";
+import { MountedSideColumn, type SideColumn, type SideColumnSnapshot } from "./columns/side-column";
+import type { SideNodeStore } from "./nodes/side-node-store";
+import type { SideColumnOptions, SideContent, SideNodeRegistration } from "./types";
 
 /** Optional host capabilities for one Page occurrence. */
 export interface SideLayoutControllerOptions {
@@ -22,23 +16,13 @@ export interface SideLayoutControllerOptions {
   readonly generateId?: () => string;
 }
 
-/** Content and rules captured together for one render and layout pass. */
-export interface SideColumnSnapshot {
-  /** Stable ID and optional host renderer for this column. */
-  readonly options: SideColumn["options"];
-  /** List operations scoped to this column for use by its renderer. */
-  readonly operations: Omit<SideColumn, "options">;
-  /** Items grouped by original anchor in list order, retaining the supplied React nodes. */
-  readonly items: readonly SideColumnItem[];
-}
-
 /** Owns the ordered side columns for a single occurrence of a Page. */
 export class SideLayoutController {
   private readonly registrations = new Map<string, SideNodeRegistration>();
   private readonly columns = new Map<string, MountedSideColumn>();
   private readonly listeners = new Listeners<{ changed: void }>();
   private destroyed = false;
-  private current?: readonly SideColumnSnapshot[];
+  private cachedSnapshot?: readonly SideColumnSnapshot[];
   private readonly generateId: () => string;
   private readonly store?: SideNodeStore;
 
@@ -55,10 +39,10 @@ export class SideLayoutController {
   /**
    * Reads all columns in creation order, including empty columns.
    *
-   * @returns A referentially stable snapshot until membership, ordering or a renderer registration changes.
+   * @returns A cached snapshot reused until the next column, membership, order or renderer notification.
    */
   get snapshot(): readonly SideColumnSnapshot[] {
-    return (this.current ??= Array.from(this.columns.values(), (column) =>
+    return (this.cachedSnapshot ??= Array.from(this.columns.values(), (column) =>
       column.getSnapshot(this.registrations),
     ));
   }
@@ -174,7 +158,7 @@ export class SideLayoutController {
    *
    * @param options - Host renderer and optional stable ID. Unnamed columns are always temporary.
    * @returns The mounted column to receive arbitrary React nodes and persisted content.
-   * @throws If destroyed, the ID is blank or taken, or notification fails.
+   * @throws If destroyed, the ID is blank or taken, or host allocation, membership reads, subscription or notification fails.
    */
   addColumn(options: SideColumnOptions): SideColumn {
     this.assertActive();
@@ -208,6 +192,7 @@ export class SideLayoutController {
    *
    * @param column - Column originally returned by this controller.
    * @returns False for foreign or previously removed columns. Stored nodes remain intact.
+   * @throws If the membership disposer or a layout listener fails.
    */
   removeColumn(column: SideColumn): boolean {
     const mounted = this.columns.get(column.options.id);
@@ -224,6 +209,7 @@ export class SideLayoutController {
    * Permanently detaches all columns and releases subscriptions for this Page.
    *
    * @returns The snapshot is empty and no column can publish into the old layout.
+   * @throws If a column disposer interrupts teardown or a final snapshot listener fails.
    */
   destroy(): void {
     if (this.destroyed) {
@@ -296,7 +282,7 @@ export class SideLayoutController {
    * @throws Propagates listener errors.
    */
   private publish(): void {
-    this.current = undefined;
+    this.cachedSnapshot = undefined;
     this.listeners.emit("changed");
   }
 }

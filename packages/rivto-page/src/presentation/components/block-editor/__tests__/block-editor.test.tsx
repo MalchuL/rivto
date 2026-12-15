@@ -1,31 +1,8 @@
-import { BlockRootPlacementContext } from "../../../drag-and-drop/block-root-placements";
-import { useBlockRootPlacement } from "../../../drag-and-drop/block-root-node";
+import {
+  BlockRootPlacementContext,
+  useBlockRootPlacement,
+} from "../../../drag-and-drop/block-root-placements";
 import { BlockDropDepthContext } from "../../../drag-and-drop/block-drop-item";
-// jsdom has no layout observer; browser suites exercise real root measurements.
-beforeAll(() => {
-  globalThis.ResizeObserver = class {
-    /**
-     * Accepts targets without simulating browser layout.
-     *
-     * @returns No measurement callbacks are scheduled in jsdom.
-     */
-    observe() {}
-    /**
-     * Leaves the layout-free observer unchanged.
-     *
-     * @returns No tracked target requires release.
-     */
-    unobserve() {}
-    /**
-     * Completes observer cleanup without scheduling callbacks.
-     *
-     * @returns The mock retains no browser resources.
-     */
-    disconnect() {}
-  };
-  window.scrollTo = jest.fn();
-});
-
 import type { BlockWrapperComponent, BlockWrapperProps } from "../../block-wrapper/types";
 import type { BlockEditorApi } from "../../../../editor/block-editor-api";
 import { BlockRow } from "../../block-layout/block-row";
@@ -70,6 +47,31 @@ import { BlockEditorContext } from "../block-editor-context";
 import { BlockList } from "../../block-layout/block-list";
 import { BlockListSlot, BlockCollapseSlot } from "../../../slots/block-controls";
 import type { BlockSlotProps } from "../../../slots/types";
+
+// jsdom has no layout observer; browser suites exercise real root measurements.
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    /**
+     * Accepts targets without simulating browser layout.
+     *
+     * @returns No measurement callbacks are scheduled in jsdom.
+     */
+    observe() {}
+    /**
+     * Leaves the layout-free observer unchanged.
+     *
+     * @returns No tracked target requires release.
+     */
+    unobserve() {}
+    /**
+     * Completes observer cleanup without scheduling callbacks.
+     *
+     * @returns The mock retains no browser resources.
+     */
+    disconnect() {}
+  };
+  window.scrollTo = jest.fn();
+});
 
 interface RendererMetrics {
   readonly renders: Map<string, number>;
