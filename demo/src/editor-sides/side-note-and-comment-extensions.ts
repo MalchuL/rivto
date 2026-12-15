@@ -1,7 +1,6 @@
 /** Installs the Page side layout, editable side notes and comments for one demo editor. */
 import { demoColumnsExtension, type DemoLayoutRef } from "./side-columns";
-import { sideBlocksExtension } from "./side-blocks-extension";
-import type { ReactEditorExtension } from "@chulane/rivto-react";
+import { sideBlocksExtension, type ReactEditorExtension } from "@chulane/rivto-react";
 import { commentsExtension } from "../extensions/comments/comments";
 import { demoSideNotesExtension } from "../extensions/side-notes/side-notes-extension";
 

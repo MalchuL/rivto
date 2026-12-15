@@ -1,4 +1,6 @@
 /** @jest-environment ./jest-browser-environment.mjs */
+import { SideColumn } from "@chulane/rivto-page";
+import { useSideColumns } from "../../../extensions/side-blocks/use-side-columns";
 import { useReactPanel } from "../../../hooks";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { act, useEffect, StrictMode, useLayoutEffect } from "react";
@@ -207,13 +209,15 @@ test("gives concurrent Pages independent column lifetimes and skips an embedding
 
 test("surface effects see only the live Page layout after a presentation change", async () => {
   const seen: boolean[] = [];
+  const columns = { discussion: () => <SideColumn /> };
   editor.extensions.mount(() => {
     const panel = useReactPanel();
+    useSideColumns(columns);
     useLayoutEffect(() => {
       const { sideLayout } = panel;
       seen.push(!!sideLayout);
       if (sideLayout) {
-        const column = sideLayout.addColumn({ id: "discussion" });
+        const column = sideLayout.getColumn("discussion")!;
         column.append(anchor.id, "Discussion");
       }
     }, [panel]);

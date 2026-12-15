@@ -7,11 +7,11 @@ import {
   SideBlockEditor,
   SideBlockContent,
   useReactPanel,
+  Button,
 } from "@chulane/rivto-react";
 import { Trash2 } from "lucide-react";
 import { z } from "zod";
 
-import { Button } from "../../../../../packages/react-rivto-editor/src/components/ui/button";
 import { appearanceSchema, getStoredSideNoteContainer } from "../side-note-model";
 import type { SideNoteAppearance } from "../types";
 import { SideNoteSettings } from "./side-note-settings";

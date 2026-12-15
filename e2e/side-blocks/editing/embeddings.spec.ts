@@ -1,8 +1,10 @@
 /** Editing and resolving references to side blocks across editor occurrences and documents. */
 import { expect, test } from "@playwright/test";
-import type { EditorStorage } from "@chulane/rivto-react";
-import type { getSideBlockPage } from "../../../demo/src/editor-sides/side-block-page";
-import type { createEditableSideBlock } from "../../../demo/src/editor-sides/create-editable-side-block";
+import type {
+  EditorStorage,
+  getSideBlockPage,
+  createEditableSideBlock,
+} from "@chulane/rivto-react";
 import type { SideBlockDemoWindow } from "../../fixtures/side-blocks/types";
 
 /** Inspection handle exposed by the multi-document browser fixture. */

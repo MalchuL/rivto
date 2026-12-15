@@ -1,22 +1,22 @@
 import type { BlockInput } from "@chulane/document-model";
-import type { ReactEditorApi } from "@chulane/rivto-react";
+import type { DocumentEditorAPI } from "@chulane/rivto";
+import { isDangerousKey } from "@chulane/rivto-utils";
 import { SideLayoutController, type SideNode } from "@chulane/rivto-page";
-import { demoColumns, type NoteColumnId } from "./column-options.ts";
-import { SideNodeStore } from "./side-node-store.ts";
-import { getSideBlockPage } from "./side-block-page.ts";
+import { DocumentSideNodeStore } from "./document-side-node-store";
+import { getSideBlockPage } from "./side-block-page";
 
 /** Narrow editor operations used only by editable side-block creation. */
 interface EditableSideBlockEditor {
   /** Parent reads and ordinary insertion through the configured creation pipeline. */
-  readonly blocks: Pick<ReactEditorApi["blocks"], "getParentId" | "insertBlock" | "removeBlock">;
+  readonly blocks: Pick<DocumentEditorAPI["blocks"], "getParentId" | "insertBlock" | "removeBlock">;
   /** Existing document history used to group the container and side record. */
-  readonly history: Pick<ReactEditorApi["history"], "batchUpdates">;
+  readonly history: Pick<DocumentEditorAPI["history"], "batchUpdates">;
   /**
    * Reads the fixed document model borrowed by this editor.
    *
    * @returns The document that owns the prepared topology and new side block.
    */
-  getDocument(): ReturnType<ReactEditorApi["getDocument"]>;
+  getDocument(): ReturnType<DocumentEditorAPI["getDocument"]>;
 }
 
 /** Input for a document-owned editable side block. */
@@ -25,8 +25,8 @@ export interface CreateEditableSideBlockInput {
   readonly blockAnchorId: string;
   /** Extension-defined kind of editable content. */
   readonly type: string;
-  /** Host column for the new note. Defaults to the right reservation column. */
-  readonly columnId?: NoteColumnId;
+  /** Stable column ID chosen by the host, also required for headless creation. */
+  readonly columnId: string;
   /** Ordinary block subtree inserted as one child of the storage root. */
   readonly container: BlockInput;
 }
@@ -42,7 +42,7 @@ type EditableSideBlock = SideNode<{ readonly rootBlockId: string }>;
  * pipeline inside the history batch and retains supplied block IDs.
  *
  * @param editor - Borrowed editor for the prepared document.
- * @param input - Anchor, content kind, optional location, and ordinary container subtree.
+ * @param input - Anchor, content kind, target column, and ordinary container subtree.
  * @param layout - Active Page columns for commands. A short-lived controller handles initial seeding.
  * @returns The new side-block record with its created container root ID.
  * @throws If the page is unprepared, the anchor is outside the authored page,
@@ -63,10 +63,11 @@ export function createEditableSideBlock(
   }
   assertSideBlockLayout(input);
 
-  const store = new SideNodeStore(document);
-  const seed = layout ? undefined : new SideLayoutController({ store });
+  const seed = layout
+    ? undefined
+    : new SideLayoutController({ store: new DocumentSideNodeStore(document) });
   try {
-    const columnId = input.columnId ?? "right";
+    const { columnId } = input;
     seed?.addColumn({ id: columnId });
     const controller = layout ?? seed!;
     return editor.history.batchUpdates(() => {
@@ -115,15 +116,17 @@ function isAuthoredPageDescendant(
 /**
  * Validates the host location and record fields before inserting the editable container.
  *
- * @param input - Candidate content kind, optional location.
+ * @param input - Candidate content kind, target column.
  * @returns The input is safe to combine with a newly inserted container.
  * @throws If a runtime caller supplies an empty type or invalid location.
  */
 function assertSideBlockLayout(input: CreateEditableSideBlockInput): void {
   if (
+    typeof input.type !== "string" ||
     !input.type.trim() ||
-    (input.columnId !== undefined &&
-      (typeof input.columnId !== "string" || !Object.hasOwn(demoColumns, input.columnId)))
+    typeof input.columnId !== "string" ||
+    !input.columnId.trim() ||
+    isDangerousKey(input.columnId)
   ) {
     throw new Error("Invalid editable side-block layout");
   }

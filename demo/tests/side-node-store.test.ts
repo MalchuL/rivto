@@ -1,9 +1,9 @@
-/** Shared side-node order, addressed reads and history through the public demo adapter. */
+/** Shared side-node order, addressed reads and history through the public document adapter. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { YjsDoc } from "@chulane/crdt-doc";
 import { DocumentModelImpl } from "@chulane/document-model";
-import { SideNodeStore } from "../src/editor-sides/side-node-store.ts";
+import { DocumentSideNodeStore } from "@chulane/rivto-react";
 
 /**
  * Exchanges updates captured before either peer receives the other's pending edits.
@@ -29,11 +29,11 @@ async function peers(restore: boolean) {
   const b = new YjsDoc("b");
   const leftDoc = new DocumentModelImpl(a);
   const rightDoc = new DocumentModelImpl(b);
-  const left = new SideNodeStore(leftDoc);
-  const right = new SideNodeStore(rightDoc);
+  const left = new DocumentSideNodeStore(leftDoc);
+  const right = new DocumentSideNodeStore(rightDoc);
   if (restore) {
     const original = new DocumentModelImpl(new YjsDoc("fixture"));
-    new SideNodeStore(original).prepare();
+    new DocumentSideNodeStore(original).prepare();
     leftDoc.loadSnapshot(original.getSnapshot());
     await original.destroy();
   } else {
@@ -84,7 +84,7 @@ for (const restore of [false, true]) {
 
 test("shares a stable snapshot until addressed changes and ignores unrelated document writes", async () => {
   const document = new DocumentModelImpl(new YjsDoc("store"));
-  const store = new SideNodeStore(document);
+  const store = new DocumentSideNodeStore(document);
   try {
     assert.equal(document.pluginData.get("editor_sides"), undefined);
     store.prepare();
@@ -130,7 +130,7 @@ test("shares a stable snapshot until addressed changes and ignores unrelated doc
 test("clears one anchor and restores membership and owned content together with undo", async () => {
   const document = new DocumentModelImpl(new YjsDoc("clear"));
   try {
-    const store = new SideNodeStore(document, ({ id }) => document.pluginData.delete(id));
+    const store = new DocumentSideNodeStore(document, ({ id }) => document.pluginData.delete(id));
     for (const [id, anchor] of [
       ["one", "a"],
       ["two", "a"],
@@ -165,7 +165,7 @@ test("clears one anchor and restores membership and owned content together with 
 test("rejects malformed restored membership before editing or releasing extension content", async () => {
   const document = new DocumentModelImpl(new YjsDoc("invalid-order"));
   const removed: string[] = [];
-  const store = new SideNodeStore(document, ({ id }) => removed.push(id));
+  const store = new DocumentSideNodeStore(document, ({ id }) => removed.push(id));
   try {
     const item = { columnId: "col", blockAnchorId: "a", id: "one" };
     const nodes = { one: { type: "note", data: {} } };
@@ -198,7 +198,7 @@ test("rejects malformed restored membership before editing or releasing extensio
 
 test("supports nested extension fields only on portable records", async () => {
   const document = new DocumentModelImpl(new YjsDoc("field-validation"));
-  const store = new SideNodeStore(document);
+  const store = new DocumentSideNodeStore(document);
   try {
     for (const data of [false, null, [], "value", { invalid: NaN }]) {
       assert.throws(

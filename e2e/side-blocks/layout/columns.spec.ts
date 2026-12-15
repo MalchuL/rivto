@@ -60,15 +60,24 @@ test("shares one 108px reservation across adjacent subtrees and splits it on ins
 }) => {
   const { today, first, second, ids, base } = await createOutline(page);
   const fixture = await page.evaluateHandle(({ parent, following }) => {
-    const { sideLayout, renderSideColumn } = (window as SideBlockDemoWindow).__rivtoDemo;
+    const { sideLayout, createElement, SideColumn, sideColumnStyle } = (
+      window as SideBlockDemoWindow
+    ).__rivtoDemo;
     const left = sideLayout.addColumn({
-      render: () => renderSideColumn("left", 280, 0, { alignment: "after" }),
+      render: () =>
+        createElement(SideColumn, { style: sideColumnStyle("left", 280, 0), alignment: "after" }),
     });
     const right = sideLayout.addColumn({
-      render: () => renderSideColumn("right", 280, 0, { alignment: "before" }),
+      render: () =>
+        createElement(SideColumn, { style: sideColumnStyle("right", 280, 0), alignment: "before" }),
     });
     const flow = sideLayout.addColumn({
-      render: () => renderSideColumn("right", 280, 0, { alignment: "before", spacing: "flow" }),
+      render: () =>
+        createElement(SideColumn, {
+          style: sideColumnStyle("right", 280, 0),
+          alignment: "before",
+          spacing: "flow",
+        }),
     });
     left.append(parent, "Left bottom");
     left.prepend(parent, "Left top");
@@ -116,9 +125,15 @@ test("stacks a final nested child before its parent at one centered subtree edge
 }) => {
   const { today, first, second, ids, base } = await createOutline(page);
   await page.evaluate(({ parent, leaf }) => {
-    const { sideLayout, renderSideColumn } = (window as SideBlockDemoWindow).__rivtoDemo;
+    const { sideLayout, createElement, SideColumn, sideColumnStyle } = (
+      window as SideBlockDemoWindow
+    ).__rivtoDemo;
     const center = sideLayout.addColumn({
-      render: () => renderSideColumn("center", "50%", -24, { alignment: "after" }),
+      render: () =>
+        createElement(SideColumn, {
+          style: sideColumnStyle("center", "50%", -24),
+          alignment: "after",
+        }),
     });
     center.append(parent, "After parent");
     center.append(leaf, "After leaf");
@@ -153,12 +168,13 @@ test("uses a plain item's full width above 960px and clips only to the actual vi
   const today = page.locator('[data-journal-document="today"]');
   await expect(today.locator(".page-surface [data-block-content]").first()).toBeVisible();
   await page.evaluate(() => {
-    const { editor, getSideBlockPage, sideLayout, renderSideColumn } = (
+    const { editor, getSideBlockPage, sideLayout, createElement, SideColumn, sideColumnStyle } = (
       window as SideBlockDemoWindow
     ).__rivtoDemo;
     const { pageRootId } = getSideBlockPage(editor.getDocument())!;
     const column = sideLayout.addColumn({
-      render: () => renderSideColumn("right", 1030, 0, { spacing: "flow" }),
+      render: () =>
+        createElement(SideColumn, { style: sideColumnStyle("right", 1030, 0), spacing: "flow" }),
     });
     column.append(editor.blocks.getChildIds(pageRootId)[0]!, "Plain wide content");
   });

@@ -302,6 +302,7 @@ test("renders existing nodes after Page registration and hides them on extension
     const { editor, getSideBlockPage, createEditableSideBlock } = demo;
     const pageRoot = getSideBlockPage(editor.getDocument())!.pageRootId;
     return createEditableSideBlock(editor, {
+      columnId: "right",
       blockAnchorId: editor.blocks.getChildIds(pageRoot)[0]!,
       type: "test.runtime-note",
       container: { type: "demo.side-note-container", children: [] },

@@ -3,12 +3,12 @@ import test from "node:test";
 import { YjsDoc } from "@chulane/crdt-doc";
 import { DocumentModelImpl } from "@chulane/document-model";
 import { createDocumentEditor } from "@chulane/rivto";
-import { createReactEditor } from "@chulane/rivto-react";
-import { sideBlocksExtension } from "../src/editor-sides/side-blocks-extension.ts";
 import {
+  createReactEditor,
+  sideBlocksExtension,
   SIDE_BLOCK_PAGE_TYPE,
   SIDE_BLOCK_STORAGE_TYPE,
-} from "../src/editor-sides/side-block-page.ts";
+} from "@chulane/rivto-react";
 
 test("rolls back both structural registrations on a conflict and supports disposal and reinstall", async () => {
   const document = new DocumentModelImpl(new YjsDoc(crypto.randomUUID()));

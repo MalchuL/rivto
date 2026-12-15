@@ -1,7 +1,7 @@
 /** Renders a Page comment thread, binding its controls to the invoking document. */
 import { useSideNode } from "@chulane/rivto-page";
-import { getDemoSideStore } from "../../../editor-sides/side-columns";
-import { useReactPanel } from "@chulane/rivto-react";
+import { useMemo } from "react";
+import { DocumentSideNodeStore, useReactPanel } from "@chulane/rivto-react";
 import { Check, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
 import { type CommentThreadData, readThreadData } from "../model/comment-thread";
 import {
@@ -31,11 +31,11 @@ type CommentThreadProps = {
  */
 function useCommentThread(id: string, author?: CommentAuthor) {
   const { editor } = useReactPanel();
+  const store = useMemo(() => new DocumentSideNodeStore(editor.getDocument()), [editor]);
   const { node, operations } = useSideNode<CommentThreadData>(id);
   if (!node) {
     return null;
   }
-  const store = getDemoSideStore(editor);
   const thread = readThreadData(node.data);
   const messages = readMessages(thread.messages, id);
   const ordered = orderCommentMessages(messages, thread.rootMessageId);

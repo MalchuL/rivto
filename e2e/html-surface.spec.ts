@@ -1,6 +1,6 @@
 import { expect, test, type Frame, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { getSideBlockPage } from "../demo/src/editor-sides/side-block-page";
+import type { getSideBlockPage } from "@chulane/rivto-react";
 import { blockIdSelector } from "./dom-markers";
 import { showCanvasCard } from "./fixtures/canvas-card";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";

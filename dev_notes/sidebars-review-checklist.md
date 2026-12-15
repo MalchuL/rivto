@@ -1,8 +1,8 @@
 # Чеклист ревью `vs/sidebars`
 
 База сравнения — общий предок с `main` (`66fc2c3713453578ab20ce6ab2e181bed547c1c0`).
-Вершина ветки — `55f4824c`.
-В списке 94 файлов с учётом рабочих изменений Side Layout.
+Вершина ветки — `1450f445`.
+В списке 96 файлов с учётом рабочих изменений Side Layout.
 Тесты, их фикстуры и документация исключены.
 
 Отмечаем файл после того, как полностью его просмотрим.
@@ -20,15 +20,10 @@ git ls-files --others --exclude-standard
 - `demo/`
   - `src/`
     - `editor-sides/`
-      - [ ] [column-options.ts](../demo/src/editor-sides/column-options.ts)
-      - [ ] [create-editable-side-block.ts](../demo/src/editor-sides/create-editable-side-block.ts)
-      - [ ] [side-block-page.ts](../demo/src/editor-sides/side-block-page.ts)
-      - [ ] [side-blocks-extension.ts](../demo/src/editor-sides/side-blocks-extension.ts)
+      - [ ] [column-options.tsx](../demo/src/editor-sides/column-options.tsx)
       - [ ] [side-columns.ts](../demo/src/editor-sides/side-columns.ts)
       - [ ] [side-connector-mode.tsx](../demo/src/editor-sides/side-connector-mode.tsx)
-      - [ ] [side-node-store.ts](../demo/src/editor-sides/side-node-store.ts)
       - [ ] [side-note-and-comment-extensions.ts](../demo/src/editor-sides/side-note-and-comment-extensions.ts)
-      - [ ] [use-side-column-props.ts](../demo/src/editor-sides/use-side-column-props.ts)
     - `extensions/`
       - `comments/`
         - `model/`
@@ -105,6 +100,12 @@ git ls-files --others --exclude-standard
             - [ ] [side-block-content.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-content.tsx)
             - [ ] [side-block-editor.tsx](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-block-editor.tsx)
             - [ ] [side-blocks.css](../packages/react-rivto-editor/src/extensions/side-blocks/view/side-blocks.css)
+          - [ ] [create-editable-side-block.ts](../packages/react-rivto-editor/src/extensions/side-blocks/create-editable-side-block.ts)
+          - [ ] [document-side-node-store.ts](../packages/react-rivto-editor/src/extensions/side-blocks/document-side-node-store.ts)
+          - [ ] [side-block-page.ts](../packages/react-rivto-editor/src/extensions/side-blocks/side-block-page.ts)
+          - [ ] [side-blocks-extension.ts](../packages/react-rivto-editor/src/extensions/side-blocks/side-blocks-extension.ts)
+          - [ ] [use-side-column-props.ts](../packages/react-rivto-editor/src/extensions/side-blocks/use-side-column-props.ts)
+          - [ ] [use-side-columns.ts](../packages/react-rivto-editor/src/extensions/side-blocks/use-side-columns.ts)
         - `todo-item/`
           - [ ] [todo-item.css](../packages/react-rivto-editor/src/extensions/todo-item/todo-item.css)
       - `hooks/`
@@ -125,6 +126,7 @@ git ls-files --others --exclude-standard
           - [ ] [page-surface.css](../packages/react-rivto-editor/src/surfaces/page/page-surface.css)
           - [ ] [page-surface.tsx](../packages/react-rivto-editor/src/surfaces/page/page-surface.tsx)
         - [ ] [surface.tsx](../packages/react-rivto-editor/src/surfaces/surface.tsx)
+      - [ ] [extensions.ts](../packages/react-rivto-editor/src/extensions.ts)
       - [ ] [index.ts](../packages/react-rivto-editor/src/index.ts)
   - `rivto-editor-core/`
     - `src/`

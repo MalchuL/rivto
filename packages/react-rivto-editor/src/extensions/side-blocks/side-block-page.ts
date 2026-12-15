@@ -1,6 +1,31 @@
-import type { DocumentModel } from "@chulane/document-model";
-import type { ReactEditorApi } from "@chulane/rivto-react";
-import { readSidePage, SideNodeStore, type SideBlockPage } from "./side-node-store.ts";
+import { isPortableRecord } from "@chulane/rivto-utils";
+import type { BlockNode, DocumentModel } from "@chulane/document-model";
+import type { DocumentEditorAPI } from "@chulane/rivto";
+import { DocumentSideNodeStore, SIDE_LAYOUT_PLUGIN_ID } from "./document-side-node-store";
+
+/** Root identities shared by every mounted occurrence of the prepared document. */
+export interface SideBlockPage {
+  /** Hidden root containing the visible page's blocks. */
+  readonly pageRootId: string;
+  /** Separate hidden root containing editable side subtrees. */
+  readonly storageRootId: string;
+}
+
+/**
+ * Reads only the optional Page topology, independently of column and node data.
+ *
+ * @param document - Document exposing addressed plugin fields.
+ * @returns Stored root identities, or undefined for missing or malformed metadata.
+ */
+function readSidePage(document: {
+  readonly pluginData: Pick<DocumentModel["pluginData"], "getField">;
+}): SideBlockPage | undefined {
+  const page = document.pluginData.getField<SideBlockPage>(SIDE_LAYOUT_PLUGIN_ID, "page");
+  if (typeof page?.pageRootId !== "string" || typeof page.storageRootId !== "string") {
+    return undefined;
+  }
+  return page;
+}
 
 /** Native container whose children are the authored page roots. */
 export const SIDE_BLOCK_PAGE_TYPE = "rivto.side-block-page";
@@ -15,9 +40,9 @@ type PageRootReader = Parameters<typeof readSidePage>[0] & {
 /** Narrow editor operations used only by one-time page preparation. */
 interface SideBlockPagePreparer {
   /** Root reads and atomic forest import used by schema initialization. */
-  readonly blocks: Pick<ReactEditorApi["blocks"], "getRootIds" | "importForest">;
+  readonly blocks: Pick<DocumentEditorAPI["blocks"], "getRootIds" | "importForest">;
   /** Existing history used to group imported roots, hierarchy, and metadata outside local undo. */
-  readonly history: Pick<ReactEditorApi["history"], "batchUpdatesWithoutHistory">;
+  readonly history: Pick<DocumentEditorAPI["history"], "batchUpdatesWithoutHistory">;
   /**
    * Reads the fixed document model borrowed by this editor.
    *
@@ -75,13 +100,13 @@ export function prepareSideBlockPage(editor: SideBlockPagePreparer): SideBlockPa
   if (existing) {
     return existing;
   }
-  if (document.pluginData.getField("editor_sides", "page") !== undefined) {
+  if (document.pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, "page") !== undefined) {
     throw new Error("Side-block page metadata is invalid");
   }
 
   const authoredRootIds = editor.blocks.getRootIds();
   return editor.history.batchUpdatesWithoutHistory(() => {
-    const store = new SideNodeStore(document);
+    const store = new DocumentSideNodeStore(document);
     store.prepare();
     const { roots } = editor.blocks.importForest([
       { type: SIDE_BLOCK_PAGE_TYPE },
@@ -104,7 +129,9 @@ export function prepareSideBlockPage(editor: SideBlockPagePreparer): SideBlockPa
       }
     }
     const topology = { pageRootId: page.id, storageRootId: storage.id };
-    store.setPage(topology);
+    // Associate the authored page and its storage root with the initial shared
+    // collections in the same history-excluded initialization transaction.
+    document.pluginData.setField(SIDE_LAYOUT_PLUGIN_ID, "page", topology);
     return topology;
   });
 }
@@ -113,7 +140,7 @@ export function prepareSideBlockPage(editor: SideBlockPagePreparer): SideBlockPa
  * Waits for the synchronized initializer to publish a valid side-block page.
  *
  * The follower never creates competing roots and removes both listeners when
- * the topology arrives or the owning sync demo is cancelled.
+ * the topology arrives or the owning synchronization session is cancelled.
  *
  * @param document - Follower model receiving updates from the synchronized initializer.
  * @param signal - Host lifetime that cancels an incomplete synchronization.
@@ -147,12 +174,71 @@ export function waitForSideBlockPage(
       finish();
       reject(signal.reason);
     };
-    unsubscribe = document.pluginData.subscribe("editor_sides", refresh);
+    unsubscribe = document.pluginData.subscribe(SIDE_LAYOUT_PLUGIN_ID, refresh);
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) {
       abort();
     } else {
       refresh();
+    }
+  });
+}
+
+/**
+ * Resolves a renderer reference only while side storage still owns its container.
+ *
+ * @param document - Document containing topology and the referenced block.
+ * @param rootBlockId - Candidate container identity from side-block data.
+ * @param containerType - Block type owned by the extension.
+ * @returns The stable block node, or undefined outside storage or for a different type.
+ */
+export function getStoredSideBlockContainer(
+  document: PageRootReader,
+  rootBlockId: string,
+  containerType: string,
+): BlockNode | undefined {
+  const topology = getSideBlockPage(document);
+  const block = document.blocks.getBlockNode(rootBlockId);
+  return topology &&
+    document.blocks.getParentId(rootBlockId) === topology.storageRootId &&
+    block?.type === containerType
+    ? block
+    : undefined;
+}
+
+/** Document and block deletion borrowed for the store's lifetime. */
+type SideBlockStoreEditor = Pick<DocumentEditorAPI, "getDocument"> & {
+  readonly blocks: Pick<DocumentEditorAPI["blocks"], "removeBlock">;
+};
+
+/**
+ * Creates a document store that removes owned editable subtrees with their side nodes.
+ *
+ * Explicit removal and clear run the cleanup inside the adapter's history batch.
+ * A stale reference must never delete a block moved outside side storage.
+ * Column subscriptions end on unmount. The adapter shares the document’s node cache.
+ *
+ * @param editor - Fixed document editor shared by this view and other occurrences.
+ * @param containers - Mapping from editable side node types to their exclusive container block types.
+ * Other node types, including comments without subtrees, only lose their side data.
+ * @returns A store to share between Page layouts borrowing the same editor.
+ */
+export function createSideBlockStore(
+  editor: SideBlockStoreEditor,
+  containers: Readonly<Record<string, string>>,
+): DocumentSideNodeStore {
+  const document = editor.getDocument();
+  return new DocumentSideNodeStore(document, ({ type, data }) => {
+    if (
+      !Object.hasOwn(containers, type) ||
+      !isPortableRecord(data) ||
+      typeof data.rootBlockId !== "string"
+    ) {
+      return;
+    }
+    const root = data.rootBlockId;
+    if (getStoredSideBlockContainer(document, root, containers[type]!)) {
+      editor.blocks.removeBlock(root);
     }
   });
 }

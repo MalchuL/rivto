@@ -16,24 +16,23 @@ import {
   DemoEditorSideConnectorModeProvider,
 } from "./editor-sides/side-connector-mode";
 import { demoSideBlockExtensions } from "./editor-sides/side-note-and-comment-extensions";
-import { renderSideColumn } from "./editor-sides/column-options";
-import { createEditableSideBlock } from "./editor-sides/create-editable-side-block";
-import type { SideBlockPage } from "./editor-sides/side-node-store";
 import {
+  createElement,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+} from "react";
+import { SideColumn, sideColumnStyle } from "@chulane/rivto-page";
+import {
+  createEditableSideBlock,
+  type SideBlockPage,
   getSideBlockPage,
   prepareSideBlockPage,
   waitForSideBlockPage,
-} from "./editor-sides/side-block-page";
-import { seedDemoSideBlocks } from "./extensions/side-notes/seed";
-import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
-import { DocumentStorage } from "@chulane/document-model";
-import {
-  createDocumentEditor,
-  type DocumentEditorAPI,
-  type EditorElementNode,
-  type EditorMode,
-} from "@chulane/rivto";
-import {
   DEFAULT_WRITING_BLOCK_TYPE,
   BENTO_BLOCK_TYPE,
   BlockHandleContext,
@@ -69,15 +68,15 @@ import {
   type ReactEditorApi,
   type MarkdownLinkClick,
 } from "@chulane/rivto-react";
+import { seedDemoSideBlocks } from "./extensions/side-notes/seed";
+import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
+import { DocumentStorage } from "@chulane/document-model";
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ChangeEvent,
-} from "react";
+  createDocumentEditor,
+  type DocumentEditorAPI,
+  type EditorElementNode,
+  type EditorMode,
+} from "@chulane/rivto";
 import { Trash2Icon, Undo2Icon } from "lucide-react";
 import {
   COUNTER_BLOCK_TYPE,
@@ -536,7 +535,9 @@ async function createDemoEditor() {
       ...(demoParams.has("test_features") ? { commentsExtension } : {}),
       sideNodeStore: getDemoSideStore(editor),
       getSideBlockPage,
-      renderSideColumn,
+      createElement,
+      SideColumn,
+      sideColumnStyle,
       createEditableSideBlock,
     },
   });

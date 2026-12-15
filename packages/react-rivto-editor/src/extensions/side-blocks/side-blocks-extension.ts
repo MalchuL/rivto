@@ -1,6 +1,6 @@
 /** Registers the document containers used by editable side blocks. */
-import type { ReactEditorExtension } from "@chulane/rivto-react";
-import { SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE } from "./side-block-page.ts";
+import type { ReactEditorExtension } from "../../managers";
+import { SIDE_BLOCK_PAGE_TYPE, SIDE_BLOCK_STORAGE_TYPE } from "./side-block-page";
 
 /**
  * Leaves extension-owned topology containers contentless when rendered directly.
@@ -25,6 +25,13 @@ function SideBlockTopologyContainer() {
 export function sideBlocksExtension(): ReactEditorExtension {
   return {
     id: "editor.side-blocks",
+    /**
+     * Registers both hidden containers for the lifetime of this extension.
+     *
+     * @param editor - Editor providing the setup-scoped block type registry.
+     * @returns Installs the authored and storage root renderers.
+     * @throws If either reserved block type is already registered.
+     */
     setup: ({ blockTypes }) => {
       blockTypes.register({
         definition: { type: SIDE_BLOCK_PAGE_TYPE, title: "Side-block page" },

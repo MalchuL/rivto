@@ -2,24 +2,24 @@
 import { useLayoutEffect } from "react";
 import {
   useReactPanel,
-  type ReactEditorApi,
   type ReactEditorExtension,
   type ReactPanelApi,
+  useSideColumns,
+  createSideBlockStore,
+  type DocumentSideNodeStore,
 } from "@chulane/rivto-react";
-import { getStoredSideNoteContainer } from "../extensions/side-notes/side-note-model";
+import { SIDE_NOTE_CONTAINER_TYPE } from "../extensions/side-notes/side-note-model";
 import { demoColumns } from "./column-options";
-import { SideNodeStore } from "./side-node-store";
 
+const commentColumns = { right: demoColumns.right };
 type Layout = NonNullable<ReactPanelApi["sideLayout"]>;
 
 /** Optional live reference to the columns of the inspected journal Page. */
 export type DemoLayoutRef = { current?: Layout };
 
 /** All panels borrowing the same editor share its adapter and removal policy. */
-type SideBlockEditor = Pick<ReactEditorApi, "getDocument"> & {
-  readonly blocks: Pick<ReactEditorApi["blocks"], "removeBlock">;
-};
-const stores = new WeakMap<SideBlockEditor, SideNodeStore>();
+type SideBlockEditor = Parameters<typeof createSideBlockStore>[0];
+const stores = new WeakMap<SideBlockEditor, DocumentSideNodeStore>();
 
 /**
  * Binds the demo's side-node adapter to its owning document editor.
@@ -31,21 +31,12 @@ const stores = new WeakMap<SideBlockEditor, SideNodeStore>();
  * @param editor - Fixed document editor shared by this view and other occurrences.
  * @returns The same adapter for all operations on this editor.
  */
-export function getDemoSideStore(editor: SideBlockEditor): SideNodeStore {
+export function getDemoSideStore(editor: SideBlockEditor): DocumentSideNodeStore {
   const existing = stores.get(editor);
   if (existing) {
     return existing;
   }
-  const document = editor.getDocument();
-  const store = new SideNodeStore(document, ({ type, data }) => {
-    if (type !== "note" || !data || typeof data !== "object" || !("rootBlockId" in data)) {
-      return;
-    }
-    const root = data.rootBlockId;
-    if (typeof root === "string" && getStoredSideNoteContainer(document, root)) {
-      editor.blocks.removeBlock(root);
-    }
-  });
+  const store = createSideBlockStore(editor, { note: SIDE_NOTE_CONTAINER_TYPE });
   stores.set(editor, store);
   return store;
 }
@@ -68,23 +59,15 @@ export function demoColumnsExtension(inspection?: DemoLayoutRef): ReactEditorExt
    */
   function DemoColumns() {
     const panel = useReactPanel();
+    useSideColumns(panel.rootBlockId ? demoColumns : commentColumns);
     useLayoutEffect(() => {
       const { sideLayout } = panel;
-      if (!sideLayout) {
+      if (!inspection || !sideLayout) {
         return;
       }
-      const renderers = panel.rootBlockId ? demoColumns : { right: demoColumns.right };
-      const columns = Object.entries(renderers).map(([id, render]) =>
-        sideLayout.addColumn({ id, render }),
-      );
-      if (inspection) {
-        inspection.current = sideLayout;
-      }
+      inspection.current = sideLayout;
       return () => {
-        for (const column of columns) {
-          sideLayout.removeColumn(column);
-        }
-        if (inspection?.current === sideLayout) {
+        if (inspection.current === sideLayout) {
           inspection.current = undefined;
         }
       };

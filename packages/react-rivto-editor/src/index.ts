@@ -60,6 +60,27 @@ export {
 export { bulletThreadingExtension } from "./extensions/bullet-threading/bullet-threading";
 export { nestingLinesExtension } from "./extensions/nesting-lines/nesting-lines";
 export { useEdgelessSelection } from "./extensions/built-ins/selection/edgeless-runtime";
+export { DocumentSideNodeStore } from "./extensions/side-blocks/document-side-node-store";
+export { Button } from "./components/ui/button";
+export { Popover, PopoverTrigger, PopoverContent } from "./components/ui/popover";
+export { DEFAULT_BLOCK_BACKGROUND_COLORS } from "./blocks/style/background-color-constants";
+export { useSideColumns } from "./extensions/side-blocks/use-side-columns";
+export {
+  createSideBlockStore,
+  getStoredSideBlockContainer,
+  getSideBlockPage,
+  prepareSideBlockPage,
+  waitForSideBlockPage,
+  SIDE_BLOCK_PAGE_TYPE,
+  SIDE_BLOCK_STORAGE_TYPE,
+  type SideBlockPage,
+} from "./extensions/side-blocks/side-block-page";
+export {
+  createEditableSideBlock,
+  type CreateEditableSideBlockInput,
+} from "./extensions/side-blocks/create-editable-side-block";
+export { sideBlocksExtension } from "./extensions/side-blocks/side-blocks-extension";
+export { useSideColumnProps } from "./extensions/side-blocks/use-side-column-props";
 export { SideBlockCard } from "./extensions/side-blocks/view/side-block-card";
 export { SideBlockContent } from "./extensions/side-blocks/view/side-block-content";
 export { SideBlockEditor } from "./extensions/side-blocks/view/side-block-editor";

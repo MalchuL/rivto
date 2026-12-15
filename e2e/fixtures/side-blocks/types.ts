@@ -1,10 +1,12 @@
 /** Browser contracts used to inspect the demo from side-block scenarios. */
 import type { SideLayoutController } from "@chulane/rivto-page";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { ReactEditorApi } from "@chulane/rivto-react";
-import type { getSideBlockPage } from "../../../demo/src/editor-sides/side-block-page";
-import type { createEditableSideBlock } from "../../../demo/src/editor-sides/create-editable-side-block";
-import type { SideNodeStore } from "../../../demo/src/editor-sides/side-node-store";
+import type {
+  ReactEditorApi,
+  getSideBlockPage,
+  createEditableSideBlock,
+  DocumentSideNodeStore,
+} from "@chulane/rivto-react";
 
 /**
  * Browser handle exposed by the mounted side-block demo.
@@ -14,7 +16,9 @@ import type { SideNodeStore } from "../../../demo/src/editor-sides/side-node-sto
  */
 interface SideBlockDemo {
   /** Renders the same column component used by the demo at the requested edge. */
-  readonly renderSideColumn: typeof import("../../../demo/src/editor-sides/column-options").renderSideColumn;
+  readonly createElement: typeof import("react").createElement;
+  readonly SideColumn: typeof import("@chulane/rivto-page").SideColumn;
+  readonly sideColumnStyle: typeof import("@chulane/rivto-page").sideColumnStyle;
   /** Document editor owning the anchor and cards, including their editable content subtrees. */
   readonly editor: DocumentEditorAPI;
   /** React behavior registries used by browser interaction checks. */
@@ -22,7 +26,7 @@ interface SideBlockDemo {
   /** Columns attached to the mounted Page, owned by its view. */
   readonly sideLayout: Pick<SideLayoutController, "addColumn" | "removeColumn" | "register">;
   /** Reads the persisted association and its ordered column membership. */
-  readonly sideNodeStore: Pick<SideNodeStore, "getColumn" | "getNode" | "insert">;
+  readonly sideNodeStore: Pick<DocumentSideNodeStore, "getColumn" | "getNode" | "insert">;
   /**
    * Reads the scoped roots prepared for one document.
    *

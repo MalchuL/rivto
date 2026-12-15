@@ -8,14 +8,15 @@ import {
   type BlockStructuralBehavior,
   type BlockStructuralMoveContext,
 } from "@chulane/rivto";
-import { createEditableSideBlock } from "../src/editor-sides/create-editable-side-block.ts";
 import {
+  createEditableSideBlock,
+  createSideBlockStore,
   getSideBlockPage,
   prepareSideBlockPage,
   SIDE_BLOCK_PAGE_TYPE,
   SIDE_BLOCK_STORAGE_TYPE,
-} from "../src/editor-sides/side-block-page.ts";
-import { SideNodeStore } from "../src/editor-sides/side-node-store.ts";
+  DocumentSideNodeStore,
+} from "@chulane/rivto-react";
 
 /** Movement policy proving page initialization does not use interactive drag permission. */
 class RejectParagraphMove implements BlockStructuralBehavior {
@@ -108,6 +109,7 @@ test("runs creation processors once and bypasses interactive move rejection duri
   assert.deepEqual(editor.blocks.getBlockNode(topology.storageRootId)?.content, "!");
 
   const sideBlock = createEditableSideBlock(editor, {
+    columnId: "right",
     blockAnchorId: authored.id,
     type: "note",
     container: {
@@ -133,6 +135,7 @@ test("rejects editable creation before every write when page, anchor, or contain
   assert.throws(
     () =>
       createEditableSideBlock(editor, {
+        columnId: "right",
         blockAnchorId: authored.id,
         type: "note",
         container: { id: "note-root", type: "paragraph" },
@@ -145,6 +148,7 @@ test("rejects editable creation before every write when page, anchor, or contain
   assert.throws(
     () =>
       createEditableSideBlock(editor, {
+        columnId: "right",
         blockAnchorId: topology.storageRootId,
         type: "note",
         container: { id: "note-root", type: "paragraph" },
@@ -154,6 +158,7 @@ test("rejects editable creation before every write when page, anchor, or contain
   assert.throws(
     () =>
       createEditableSideBlock(editor, {
+        columnId: "right",
         blockAnchorId: authored.id,
         type: "note",
         container: { id: "note-root", type: "missing.type" },
@@ -163,6 +168,7 @@ test("rejects editable creation before every write when page, anchor, or contain
   assert.throws(
     () =>
       createEditableSideBlock(editor, {
+        columnId: "right",
         blockAnchorId: authored.id,
         type: " ",
         container: { id: "invalid-type-note", type: "paragraph" },
@@ -180,7 +186,7 @@ test("creates exact note identities with one-step undo and ordinary nested editi
   const authored = editor.blocks.insertBlock({ id: "authored", type: "paragraph" });
   const topology = prepareSideBlockPage(editor);
   editor.history.clear();
-  const store = new SideNodeStore(document);
+  const store = new DocumentSideNodeStore(document);
 
   const sideBlock = createEditableSideBlock(editor, {
     blockAnchorId: authored.id,
@@ -229,7 +235,7 @@ test("uses the supplied Page generator and leaves no orphan when the adapter rej
   const { editor, document } = createSideBlockEditor();
   const anchor = editor.blocks.insertBlock({ type: "paragraph" });
   const topology = prepareSideBlockPage(editor);
-  const store = new SideNodeStore(document);
+  const store = new DocumentSideNodeStore(document);
   const layout = new SideLayoutController({ store, generateId: () => "chosen-id" });
   try {
     const input = {
@@ -248,6 +254,36 @@ test("uses the supplied Page generator and leaves no orphan when the adapter rej
     ]);
   } finally {
     layout.destroy();
+    await editor.destroy();
+    await document.destroy();
+  }
+});
+
+test("custom columns remove owned subtrees in one undo step and preserve moved blocks", async () => {
+  const { editor, document } = createSideBlockEditor();
+  try {
+    const anchor = editor.blocks.insertBlock({ type: "paragraph" });
+    const { pageRootId } = prepareSideBlockPage(editor);
+    const store = createSideBlockStore(editor, { review: "paragraph" });
+    const note = createEditableSideBlock(editor, {
+      type: "review",
+      columnId: "custom-review",
+      blockAnchorId: anchor.id,
+      container: { type: "paragraph" },
+    });
+    const id = note.data.rootBlockId;
+    editor.history.clear();
+    assert.ok(store.remove(note.id));
+    assert.equal(document.blocks.getBlockNode(id), undefined);
+    editor.history.undo();
+    assert.ok(document.blocks.getBlockNode(id));
+    assert.deepEqual(store.getColumn("custom-review").blocks.get(anchor.id), [
+      { id: note.id, type: "review" },
+    ]);
+    document.blocks.moveBlocks([{ id, targetId: pageRootId, position: "inside" }]);
+    assert.ok(store.remove(note.id));
+    assert.equal(document.blocks.getParentId(id), pageRootId);
+  } finally {
     await editor.destroy();
     await document.destroy();
   }

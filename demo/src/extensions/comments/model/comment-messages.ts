@@ -1,10 +1,10 @@
 /** Reads and mutates independently collaborative message fields in document history. */
-import type { SideNodeStore } from "../../../editor-sides/side-node-store.ts";
+import type { DocumentSideNodeStore } from "@chulane/rivto-react";
 import type { CommentAuthor, CommentMessage } from "./types";
 
 /** Writes one message through the owning document's history. */
-type CommentMessageWriter = Pick<SideNodeStore, "setData"> & {
-  readonly history: Pick<SideNodeStore["history"], "batchUpdates">;
+type CommentMessageWriter = Pick<DocumentSideNodeStore, "setData"> & {
+  readonly history: Pick<DocumentSideNodeStore["history"], "batchUpdates">;
 };
 
 /**
@@ -128,7 +128,7 @@ export function readMessages(records: unknown, threadId: string): CommentMessage
  * @returns Completes the edit as one history operation.
  */
 export function editCommentMessage(
-  store: Pick<SideNodeStore, "setData">,
+  store: Pick<DocumentSideNodeStore, "setData">,
   message: CommentMessage,
   text: string,
 ): void {

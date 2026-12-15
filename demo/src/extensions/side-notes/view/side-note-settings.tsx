@@ -4,9 +4,10 @@ import {
   Popover,
   PopoverTrigger,
   PopoverContent,
-} from "../../../../../packages/react-rivto-editor/src/components/ui/popover";
-import { Button } from "../../../../../packages/react-rivto-editor/src/components/ui/button";
-import { editorControlProps, useReactPanel } from "@chulane/rivto-react";
+  Button,
+  editorControlProps,
+  useReactPanel,
+} from "@chulane/rivto-react";
 import { BlockColorPalette } from "./block-color-palette";
 import { appearanceSchema, getStoredSideNoteContainer } from "../side-note-model";
 import type { SideNoteAppearance } from "../types";

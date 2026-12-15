@@ -174,27 +174,12 @@ body {
   overflow: visible;
 }
 
-/* On narrow screens the journal columns follow the page in their original list order. */
+/* Keep the discussion below the paper on narrow screens and inside split panes. */
 @media (max-width: 1000px) {
-  .journal-stack
-    .rivto-side-column:is([data-side-column="left-notes"], [data-side-column="right"]) {
+  .journal-stack .demo-discussion {
     display: contents;
-  }
-
-  .journal-stack .rivto-side-layout-layer {
-    display: grid;
-    gap: 8px;
-  }
-
-  .journal-stack
-    .rivto-side-block:is([data-side-column-id="left-notes"], [data-side-column-id="right"]) {
-    position: static;
-    width: 100%;
-    max-width: none;
-
-    .rivto-side-block-connector {
-      display: none;
-    }
+    --rivto-side-block-position: static;
+    --rivto-side-connector-display: none;
   }
 }
 
@@ -307,23 +292,10 @@ body {
   background: var(--rivto-card);
 }
 
-/* Split panes clip their gutters, so side cards follow the page at every viewport size. */
-.multi-editor-pane .rivto-side-layout-layer {
-  .rivto-side-column:is([data-side-column="left-notes"], [data-side-column="right"]) {
-    display: contents;
-  }
-  display: grid;
-  gap: 8px;
-
-  .rivto-side-block:is([data-side-column-id="left-notes"], [data-side-column-id="right"]) {
-    position: static;
-    width: 100%;
-    max-width: none;
-
-    .rivto-side-block-connector {
-      display: none;
-    }
-  }
+.multi-editor-pane .demo-discussion {
+  display: contents;
+  --rivto-side-block-position: static;
+  --rivto-side-connector-display: none;
 }
 
 .multi-editor-external-drop {

@@ -8,7 +8,9 @@ requested and releases the controller on unmount. The host chooses column IDs,
 geometry, renderer registrations and persistence.
 
 For temporary JSX use `<PageSurface sideLayout={{}} />`. To share content
-across occurrences, supply a stable `SideNodeStore` from the host. A stored
+across occurrences, supply a stable `SideNodeStore` from the host.
+For document storage, use `new DocumentSideNodeStore(editor.getDocument())`
+from `@chulane/rivto-react`. Call `store.prepare()` once before sharing the document. A stored
 node has a stable ID, a renderer type and a data object.
 The column and block anchor determine its position in the shared order.
 The layout keeps measured dimensions, React elements and event handlers in
@@ -94,11 +96,23 @@ Have the host create the shared column once per mounted Page.
 ```tsx
 import { SideColumn, sideColumnStyle } from "@chulane/rivto-page";
 
-layout.addColumn({
-  id: "right",
-  render: () => <SideColumn style={sideColumnStyle("right", 220)} alignment="top" />,
-});
+import { useSideColumns } from "@chulane/rivto-react";
+
+const columns = {
+  right: () => <SideColumn style={sideColumnStyle("right", 220)} alignment="top" />,
+};
+
+function ReviewColumns() {
+  useSideColumns(columns);
+  return null;
+}
 ```
+
+Mount `ReviewColumns` with `editor.extensions.mount(ReviewColumns, "beforeSurface")`
+during setup. Keep the mapping stable. Replacing it or unmounting removes those
+live columns and their temporary JSX. The stored entries survive.
+For imperative registration use `layout.addColumn({ id: "right", render: columns.right })`
+and release the returned column with `layout.removeColumn(column)`.
 
 Registering a component does not create columns. A command targeting a missing column throws.
 
@@ -120,14 +134,14 @@ columns, temporary content and subscriptions on teardown.
 
 ## Page setup for editable block content
 
-The [demo](../../../demo/src/editor-sides) shows a host adapter with two
+The [demo](../../../demo/src/editor-sides) uses the React package adapter with two
 reserved roots in one document. `pageRootId` owns the authored page blocks.
 `storageRootId` owns the container roots referenced by editable side nodes.
 Full-document root reads include both. The visible Page is scoped to the
 children of `pageRootId`, keeping note roots outside the Page's block list.
 
-The demo supplies its own [block types](../../../demo/src/editor-sides/side-blocks-extension.ts)
-and [preparation helpers](../../../demo/src/editor-sides/side-block-page.ts).
+The React package exports [`sideBlocksExtension()`](../src/extensions/side-blocks/side-blocks-extension.ts)
+and [preparation helpers](../src/extensions/side-blocks/side-block-page.ts).
 Register the block types before preparing the document. Run preparation
 once on the initializer before connecting replicas. Repeated calls on the
 same document reuse the existing topology and preserve authored block order.
@@ -136,9 +150,11 @@ with only lightweight comments, call `store.prepare()` before peers fork to
 initialize the shared order without allocating either block root.
 
 ```tsx
-// In the demo host, after installing demoSideBlockExtensions.
+import { createSideBlockStore, prepareSideBlockPage } from "@chulane/rivto-react";
+
+// Install sideBlocksExtension() and the host's container type before preparation.
 const { pageRootId } = prepareSideBlockPage(reactEditor);
-const store = getDemoSideStore(reactEditor);
+const store = createSideBlockStore(reactEditor, { note: "demo.side-note-container" });
 
 const journal = (
   <EditorPanel editor={reactEditor} rootBlockId={pageRootId}>
@@ -155,8 +171,9 @@ unique across the document.
 
 ## Creating and reading notes
 
-The demo's [creation helper](../../../demo/src/editor-sides/create-editable-side-block.ts)
-validates the prepared page, the anchor and the host column. It inserts an
+[`createEditableSideBlock`](../src/extensions/side-blocks/create-editable-side-block.ts)
+validates the prepared page, the anchor and the supplied column ID.
+A live layout requires a registered column. Seeding accepts any safe, nonblank ID. It inserts an
 ordinary `BlockInput` in the storage root and appends the side node inside one
 history batch. Registered processors and type validation apply just as they
 do to authored blocks. The note's `data.rootBlockId` points to the inserted
@@ -178,8 +195,8 @@ const note = createEditableSideBlock(reactEditor, {
 
 A host can inspect the stored order without mounting a Page or retaining the
 original object. Validate each reference and its storage parent before
-editing its subtree. The demo checks the container with
-`getStoredSideNoteContainer` before exposing editing controls.
+editing its subtree. Use `getStoredSideBlockContainer` from `@chulane/rivto-react` to check the
+expected container type and current parent before exposing editing controls.
 
 ```ts
 const discussion = store.getColumn("right");
@@ -191,7 +208,11 @@ for (const [blockAnchorId, entries] of discussion.blocks) {
     const data = store.getNode(id)?.data;
     if (data && typeof data === "object" && "rootBlockId" in data &&
         typeof data.rootBlockId === "string") {
-      const root = getStoredSideNoteContainer(reactEditor.getDocument(), data.rootBlockId);
+      const root = getStoredSideBlockContainer(
+        reactEditor.getDocument(),
+        data.rootBlockId,
+        "demo.side-note-container",
+      );
       if (root) {
         console.log(blockAnchorId, root.id);
       }
@@ -284,10 +305,23 @@ percentage of the Page. The third argument sets the offset in CSS pixels.
 For other layouts, `useSideLayout()` returns the editor and container viewport
 rectangles or null before mounting. Narrow gutters can shrink visible cards. The demo moves
 cards into the document flow on narrow screens. Width belongs to the layout.
+Apply a host class to `SideColumn` to choose when its cards follow the Page.
+The layer stacks in-flow cards in column order.
+
+```css
+@media (max-width: 1000px) {
+  .discussion {
+    display: contents;
+    --rivto-side-block-position: static;
+    --rivto-side-connector-display: none;
+  }
+}
+```
+
 To wrap a column, pass a component as `render` to `addColumn` and include
 [`SideColumnContent`](../../rivto-page/README.md#custom-column-markup) once.
 
-A custom renderer can call the demo's [`useSideColumnProps(id)`](../../../demo/src/editor-sides/use-side-column-props.ts).
+A custom renderer can call [`useSideColumnProps(id)`](../src/extensions/side-blocks/use-side-column-props.ts) from `@chulane/rivto-react`.
 It uses [`usePluginData`](developer-guide.md) to read the optional path
 `editor_sides.columns[id].props`. A missing or malformed record yields an
 empty object. The default columns declare no fields, create no records and
@@ -295,15 +329,15 @@ do not subscribe to that path.
 
 ## Document storage and history
 
-The [demo adapter](../../../demo/src/editor-sides/side-node-store.ts) uses
+[`DocumentSideNodeStore`](../src/extensions/side-blocks/document-side-node-store.ts) uses
 `pluginData.editor_sides`. The host supplies portable data records and
-chooses how to synchronize and validate them. The demo persists these fields.
+chooses how to synchronize and validate them. The adapter persists these fields.
 
 | Field                     | Stored value                                             |
 | ------------------------- | -------------------------------------------------------- |
 | `page`                    | Optional `pageRootId` and `storageRootId`                |
 | `order`                   | Shared list of `{ columnId, blockAnchorId, id }` entries |
-| `nodes[id]`               | Type and data fields                |
+| `nodes[id]`               | Type and data fields                                    |
 
 Filtering the order by column ID and anchor yields the list for one block.
 The shared sequence is initialized before replicas start editing so concurrent
@@ -340,12 +374,11 @@ const children = reactEditor.blocks
   .map((id) => reactEditor.blocks.getBlockNode(id));
 reactEditor.blocks.removeBlock(child.id);
 
-// The demo adapter removes a note's owned subtree with its node.
+// The configured store removes a note's owned subtree with its node.
 store.remove(note.id);
 ```
 
-The `onRemove` callback in
-[`getDemoSideStore`](../../../demo/src/editor-sides/side-columns.ts)
+[`createSideBlockStore`](../src/extensions/side-blocks/side-block-page.ts)
 checks the node type, container type and current parent. It deletes only
 a note-owned subtree still under the storage root. Clear and remove use
 the same cleanup policy. Undo restores the subtree and order together.
@@ -466,7 +499,7 @@ use the editor's normal keyboard and context-menu block actions.
 The Page layout is optional. Disconnecting a renderer, switching presentations,
 unmounting the Page or hiding an anchor leaves shared nodes intact. Explicit
 node removal is a document edit. To change grouping or spacing, update the
-[host's named columns](../../../demo/src/editor-sides/column-options.ts).
+[host's named columns](../../../demo/src/editor-sides/column-options.tsx).
 To share order across occurrences, reuse each column's ID with the same
 document store.
 

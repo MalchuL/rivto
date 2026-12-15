@@ -1,10 +1,6 @@
-/** Document-owned data and collaborative order behind the demo's Page columns. */
+/** Document-owned data and collaborative order shared by extensions across Page occurrences. */
 import type { DocumentModel, PluginDataChange } from "@chulane/document-model";
-import {
-  type SideColumnData,
-  type SideNode,
-  type SideNodeStore as PageSideNodeStore,
-} from "@chulane/rivto-page";
+import { type SideColumnData, type SideNode, type SideNodeStore } from "@chulane/rivto-page";
 import {
   assertPortableRecord,
   isDangerousKey,
@@ -12,15 +8,8 @@ import {
   Listeners,
 } from "@chulane/rivto-utils";
 
-const NAMESPACE = "editor_sides";
-
-/** Root identities shared by every mounted occurrence of the prepared document. */
-export interface SideBlockPage {
-  /** Hidden root containing the visible page's blocks. */
-  readonly pageRootId: string;
-  /** Separate hidden root containing editable side subtrees. */
-  readonly storageRootId: string;
-}
+/** Shared document namespace for ordered side nodes, optional roots and column properties. */
+export const SIDE_LAYOUT_PLUGIN_ID = "editor_sides";
 
 /** One position in the shared list. Filtering on column and anchor yields that group's order. */
 type SidePosition = {
@@ -72,22 +61,6 @@ function isSideOrder(value: unknown): value is SidePosition[] {
   return true;
 }
 
-/**
- * Reads only the optional Page topology, independently of column and node data.
- *
- * @param document - Document exposing addressed plugin fields.
- * @returns Stored root identities, or undefined for missing or malformed metadata.
- */
-export function readSidePage(document: {
-  readonly pluginData: Pick<PluginData, "getField">;
-}): SideBlockPage | undefined {
-  const page = document.pluginData.getField<SideBlockPage>(NAMESPACE, "page");
-  if (typeof page?.pageRootId !== "string" || typeof page.storageRootId !== "string") {
-    return undefined;
-  }
-  return page;
-}
-
 /** One document-lifetime cache shared by mounted views and nonmounted command adapters. */
 type NodeCache = {
   readonly nodes: Map<string, SideNode>;
@@ -112,7 +85,7 @@ function nodeCache(data: PluginData): NodeCache {
   const nodes = new Map<string, SideNode>();
   const listeners = new Listeners<Record<string, void>>();
   const cache = { nodes, listeners };
-  data.subscribe(NAMESPACE, ({ paths }) => {
+  data.subscribe(SIDE_LAYOUT_PLUGIN_ID, ({ paths }) => {
     const changed = new Set<string>();
     for (const [field, id] of paths) {
       if (field === undefined || (field === "nodes" && id === undefined)) {
@@ -175,7 +148,7 @@ function affectsColumn(change: PluginDataChange): boolean {
 }
 
 /** Adapter for a single document's side nodes, independent of mounted Page instances. */
-export class SideNodeStore implements PageSideNodeStore {
+export class DocumentSideNodeStore implements SideNodeStore {
   /** Groups extension-owned edits with node creation, placement and subtree deletion. */
   readonly history: SideDocument["history"];
   private readonly pluginData: PluginData;
@@ -211,22 +184,10 @@ export class SideNodeStore implements PageSideNodeStore {
   prepare(): void {
     const { pluginData, history } = this;
     if (this.order(true) === undefined) {
-      history.batchUpdatesWithoutHistory(() => pluginData.set(NAMESPACE, { nodes: {}, order: [] }));
+      history.batchUpdatesWithoutHistory(() =>
+        pluginData.set(SIDE_LAYOUT_PLUGIN_ID, { nodes: {}, order: [] }),
+      );
     }
-  }
-
-  /**
-   * Associates the page and storage roots with this document's side data.
-   *
-   * @param page - Root IDs validated by the owning topology setup.
-   * @returns Stores the mapping together with its initial shared collections.
-   * @throws If an existing namespace has no valid order, preserving its original contents.
-   */
-  setPage(page: SideBlockPage): void {
-    this.history.batchUpdatesWithoutHistory(() => {
-      this.prepare();
-      this.pluginData.setField(NAMESPACE, "page", page);
-    });
   }
 
   /**
@@ -276,7 +237,7 @@ export class SideNodeStore implements PageSideNodeStore {
         continue;
       }
       const { id, blockAnchorId } = item;
-      const type = data.getField<string>(NAMESPACE, ["nodes", id, "type"]);
+      const type = data.getField<string>(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id, "type"]);
       if (typeof type === "string" && type.trim()) {
         const group = blocks.get(blockAnchorId) ?? [];
         group.push({ id, type });
@@ -297,7 +258,7 @@ export class SideNodeStore implements PageSideNodeStore {
     // Invalidate node snapshots before a view can synchronously render its changed membership.
     nodeCache(this.pluginData);
     let previous = this.getColumn(columnId);
-    return this.pluginData.subscribe(NAMESPACE, (change) => {
+    return this.pluginData.subscribe(SIDE_LAYOUT_PLUGIN_ID, (change) => {
       if (!affectsColumn(change)) {
         return;
       }
@@ -333,7 +294,7 @@ export class SideNodeStore implements PageSideNodeStore {
     const order = this.order(true);
     if (
       order?.some((entry) => entry.id === id) ||
-      pluginData.getField(NAMESPACE, ["nodes", id]) !== undefined
+      pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id]) !== undefined
     ) {
       throw new Error("Duplicate side node ID");
     }
@@ -350,8 +311,12 @@ export class SideNodeStore implements PageSideNodeStore {
       this.prepare();
     }
     history.batchUpdates(() => {
-      pluginData.setField(NAMESPACE, ["nodes", id], { type, data });
-      pluginData.splice(NAMESPACE, "order", position, 0, { columnId, blockAnchorId, id });
+      pluginData.setField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id], { type, data });
+      pluginData.splice(SIDE_LAYOUT_PLUGIN_ID, "order", position, 0, {
+        columnId,
+        blockAnchorId,
+        id,
+      });
     });
   }
 
@@ -415,12 +380,12 @@ export class SideNodeStore implements PageSideNodeStore {
     const { pluginData, history } = this;
     const field = ["nodes", id, "data", ...path];
     if (
-      pluginData.getField(NAMESPACE, ["nodes", id, "type"]) === undefined ||
-      (value !== undefined && pluginData.getField(NAMESPACE, field) === value)
+      pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id, "type"]) === undefined ||
+      (value !== undefined && pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, field) === value)
     ) {
       return;
     }
-    history.batchUpdates(() => pluginData.setField(NAMESPACE, field, value));
+    history.batchUpdates(() => pluginData.setField(SIDE_LAYOUT_PLUGIN_ID, field, value));
   }
 
   /**
@@ -436,7 +401,7 @@ export class SideNodeStore implements PageSideNodeStore {
       throw new TypeError("Side node data field is required");
     }
     this.history.batchUpdates(() =>
-      this.pluginData.deleteField(NAMESPACE, ["nodes", id, "data", ...path]),
+      this.pluginData.deleteField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id, "data", ...path]),
     );
   }
 
@@ -447,7 +412,10 @@ export class SideNodeStore implements PageSideNodeStore {
    * @returns A detached node when present with a renderer type and data.
    */
   private readNode(id: string): SideNode | undefined {
-    const node = this.pluginData.getField<Omit<SideNode, "id">>(NAMESPACE, ["nodes", id]);
+    const node = this.pluginData.getField<Omit<SideNode, "id">>(SIDE_LAYOUT_PLUGIN_ID, [
+      "nodes",
+      id,
+    ]);
     if (typeof node?.type !== "string" || !node.type.trim() || !isPortableRecord(node.data)) {
       return undefined;
     }
@@ -463,11 +431,14 @@ export class SideNodeStore implements PageSideNodeStore {
    * @throws When a write targets a namespace with a missing or malformed order field.
    */
   private order(forWrite: boolean): SidePosition[] | undefined {
-    const order = this.pluginData.getField(NAMESPACE, "order");
+    const order = this.pluginData.getField(SIDE_LAYOUT_PLUGIN_ID, "order");
     if (isSideOrder(order)) {
       return order;
     }
-    if (forWrite && (order !== undefined || this.pluginData.get(NAMESPACE) !== undefined)) {
+    if (
+      forWrite &&
+      (order !== undefined || this.pluginData.get(SIDE_LAYOUT_PLUGIN_ID) !== undefined)
+    ) {
       throw new TypeError("Invalid side node order");
     }
     return undefined;
@@ -486,7 +457,7 @@ export class SideNodeStore implements PageSideNodeStore {
     if (node) {
       this.onRemove?.(node);
     }
-    this.pluginData.splice(NAMESPACE, "order", index, 1);
-    this.pluginData.deleteField(NAMESPACE, ["nodes", id]);
+    this.pluginData.splice(SIDE_LAYOUT_PLUGIN_ID, "order", index, 1);
+    this.pluginData.deleteField(SIDE_LAYOUT_PLUGIN_ID, ["nodes", id]);
   }
 }

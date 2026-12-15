@@ -1,6 +1,5 @@
 /** Seeds example notes in the default journal after its host has prepared the Page root. */
-import { getSideBlockPage } from "../../editor-sides/side-block-page";
-import type { ReactEditorApi } from "@chulane/rivto-react";
+import { getSideBlockPage, type ReactEditorApi } from "@chulane/rivto-react";
 import { createSideNote } from "./side-note-model";
 
 /** Operations used to create the note association and its document subtree. */

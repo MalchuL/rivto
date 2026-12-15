@@ -1,5 +1,5 @@
 import { SideLayoutController } from "@chulane/rivto-page";
-import { SideNodeStore } from "../src/editor-sides/side-node-store.ts";
+import { DocumentSideNodeStore } from "@chulane/rivto-react";
 import { YjsDoc } from "@chulane/crdt-doc";
 import { DocumentModelImpl } from "@chulane/document-model";
 import assert from "node:assert/strict";
@@ -21,8 +21,8 @@ test("creates a shared message map with the thread so concurrent first replies m
   const left = new DocumentModelImpl(leftCrdt);
   const right = new DocumentModelImpl(rightCrdt);
   const anchor = left.blocks.insertBlock({ type: "paragraph" });
-  const store = new SideNodeStore(left);
-  const peer = new SideNodeStore(right);
+  const store = new DocumentSideNodeStore(left);
+  const peer = new DocumentSideNodeStore(right);
   const layout = new SideLayoutController({ store });
   layout.addColumn({ id: "right" });
   const thread = createCommentThread(layout, anchor.id);
@@ -45,7 +45,7 @@ test("creates a shared message map with the thread so concurrent first replies m
 
 test("keeps the first comment and replies independent through edit and deletion", async () => {
   const document = new DocumentModelImpl(new YjsDoc("comment-history"));
-  const store = new SideNodeStore(document);
+  const store = new DocumentSideNodeStore(document);
   const layout = new SideLayoutController({ store });
   try {
     const anchor = document.blocks.insertBlock({ type: "paragraph" });

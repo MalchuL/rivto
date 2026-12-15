@@ -14,19 +14,17 @@ import {
   standardPreset,
   type ReactEditorApi,
   type EditorAcquisition,
+  createEditableSideBlock,
+  type SideBlockPage,
+  getSideBlockPage,
+  prepareSideBlockPage,
+  waitForSideBlockPage,
 } from "@chulane/rivto-react";
 import { useEffect, useState } from "react";
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DemoEditorSurface } from "./editor-surface";
 import { DemoEditorSideConnectorModeControl } from "./editor-sides/side-connector-mode";
 import { demoSideBlockExtensions } from "./editor-sides/side-note-and-comment-extensions";
-import { createEditableSideBlock } from "./editor-sides/create-editable-side-block";
-import type { SideBlockPage } from "./editor-sides/side-node-store";
-import {
-  getSideBlockPage,
-  prepareSideBlockPage,
-  waitForSideBlockPage,
-} from "./editor-sides/side-block-page";
 
 interface Pane {
   readonly mode: ModeManager;

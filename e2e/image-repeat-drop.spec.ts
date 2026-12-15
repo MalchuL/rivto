@@ -50,7 +50,7 @@ async function createInlineImage(page: Page): Promise<DropPoint> {
     const host = window as unknown as {
       __rivtoDemo: {
         editor: import("@chulane/rivto").DocumentEditorAPI;
-        getSideBlockPage: typeof import("../demo/src/editor-sides/side-block-page").getSideBlockPage;
+        getSideBlockPage: typeof import("@chulane/rivto-react").getSideBlockPage;
       };
     };
     const demo = host.__rivtoDemo;

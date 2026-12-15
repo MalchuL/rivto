@@ -2,10 +2,12 @@
 import { z } from "zod";
 import type { BlockNode } from "@chulane/document-model";
 import type { NoteColumnId } from "../../editor-sides/column-options";
-import { createEditableSideBlock } from "../../editor-sides/create-editable-side-block";
-import { getSideBlockPage } from "../../editor-sides/side-block-page";
-import type { ReactEditorApi } from "@chulane/rivto-react";
-import { DEFAULT_BLOCK_BACKGROUND_COLORS } from "../../../../packages/react-rivto-editor/src/blocks/style/background-color-constants";
+import {
+  createEditableSideBlock,
+  getStoredSideBlockContainer,
+  type ReactEditorApi,
+  DEFAULT_BLOCK_BACKGROUND_COLORS,
+} from "@chulane/rivto-react";
 
 /** Stable persisted block background tokens; empty means the theme default. */
 export const BLOCK_BACKGROUND_COLORS = DEFAULT_BLOCK_BACKGROUND_COLORS.filter(
@@ -33,16 +35,10 @@ export const appearanceSchema = z.object({
  * @returns The stable note node, or undefined outside the demo side storage.
  */
 export function getStoredSideNoteContainer(
-  document: Parameters<typeof getSideBlockPage>[0],
+  document: Parameters<typeof getStoredSideBlockContainer>[0],
   rootBlockId: string,
 ): BlockNode | undefined {
-  const topology = getSideBlockPage(document);
-  const block = document.blocks.getBlockNode(rootBlockId);
-  return topology &&
-    document.blocks.getParentId(rootBlockId) === topology.storageRootId &&
-    block?.type === SIDE_NOTE_CONTAINER_TYPE
-    ? block
-    : undefined;
+  return getStoredSideBlockContainer(document, rootBlockId, SIDE_NOTE_CONTAINER_TYPE);
 }
 
 /** Editor contract already required by general editable side-block creation. */

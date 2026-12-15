@@ -1,7 +1,7 @@
 import { expect, test, type Frame, type Locator, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
-import type { getSideBlockPage } from "../demo/src/editor-sides/side-block-page";
+import type { getSideBlockPage } from "@chulane/rivto-react";
 import { insertDemoPageBlock } from "./fixtures/demo-page";
 
 interface DemoWindow extends Window {

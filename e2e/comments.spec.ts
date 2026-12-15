@@ -1,7 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { ReactEditorApi } from "@chulane/rivto-react";
-import type { getSideBlockPage } from "../demo/src/editor-sides/side-block-page";
-import type { SideNodeStore } from "../demo/src/editor-sides/side-node-store";
+import type { ReactEditorApi, getSideBlockPage, DocumentSideNodeStore } from "@chulane/rivto-react";
 import type { commentsExtension } from "../demo/src/extensions/comments/comments";
 import { expectAligned } from "./fixtures/side-blocks/side-block";
 
@@ -9,7 +7,7 @@ import { expectAligned } from "./fixtures/side-blocks/side-block";
 type CommentsDemoWindow = typeof window & {
   readonly __rivtoDemo: {
     readonly reactEditor: ReactEditorApi;
-    readonly sideNodeStore: Pick<SideNodeStore, "remove" | "getNode">;
+    readonly sideNodeStore: Pick<DocumentSideNodeStore, "remove" | "getNode">;
     readonly commentsExtension: typeof commentsExtension;
     readonly getSideBlockPage: typeof getSideBlockPage;
   };

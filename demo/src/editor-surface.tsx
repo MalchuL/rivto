@@ -1,5 +1,10 @@
-import { RegisteredSurface, PageSurface, useEditorMode, useReactPanel } from "@chulane/rivto-react";
-import { getSideBlockPage } from "./editor-sides/side-block-page";
+import {
+  RegisteredSurface,
+  PageSurface,
+  useEditorMode,
+  useReactPanel,
+  getSideBlockPage,
+} from "@chulane/rivto-react";
 import { getDemoSideStore } from "./editor-sides/side-columns";
 import { DEFAULT_DEMO_SIDE_BLOCK_CONNECTOR_MODE } from "./editor-sides/side-connector-mode";
 

@@ -8,6 +8,7 @@
  *
  * @module
  */
+export { sideBlocksExtension } from "./extensions/side-blocks/side-blocks-extension";
 export * from "./extensions/block-drag";
 export * from "./extensions/built-ins/built-ins";
 export { DEFAULT_WRITING_BLOCK_TYPE } from "./extensions/built-ins/page/default-writing-block";

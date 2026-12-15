@@ -35,23 +35,26 @@ for (const repeat of [1, 200]) {
     const editor = page.locator('[data-journal-document="today"] [data-side-layout]');
     await expect(editor).toBeVisible();
     const fixture = await page.evaluateHandle(() => {
-      const { editor, sideLayout, renderSideColumn, getSideBlockPage } = (
+      const { editor, sideLayout, createElement, SideColumn, sideColumnStyle, getSideBlockPage } = (
         window as SideBlockDemoWindow
       ).__rivtoDemo;
       const pageRoot = getSideBlockPage(editor.getDocument())!.pageRootId;
       const blockAnchorId = editor.blocks.getChildIds(pageRoot)[0]!;
       const left = sideLayout.addColumn({
-        render: () => renderSideColumn("left", 280, 0, { spacing: "flow" }),
+        render: () =>
+          createElement(SideColumn, { style: sideColumnStyle("left", 280, 0), spacing: "flow" }),
       });
       const right = sideLayout.addColumn({
-        render: () => renderSideColumn("right", 280, 24, { spacing: "flow" }),
+        render: () =>
+          createElement(SideColumn, { style: sideColumnStyle("right", 280, 24), spacing: "flow" }),
       });
       left.append(blockAnchorId, "Left fixture");
       right.append(blockAnchorId, "Right fixture");
       return () => {
         sideLayout.removeColumn(left);
         const replacement = sideLayout.addColumn({
-          render: () => renderSideColumn("left", 280, 40, { spacing: "flow" }),
+          render: () =>
+            createElement(SideColumn, { style: sideColumnStyle("left", 280, 40), spacing: "flow" }),
         });
         replacement.append(blockAnchorId, "Left fixture");
       };

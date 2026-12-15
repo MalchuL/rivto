@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
-import type { ReactEditorApi } from "@chulane/rivto-react";
-import type { getSideBlockPage } from "../demo/src/editor-sides/side-block-page";
+import type { ReactEditorApi, getSideBlockPage } from "@chulane/rivto-react";
 
 test("opens a readable notebook with matching canvas cards", async ({ page }) => {
   await page.goto("/");
