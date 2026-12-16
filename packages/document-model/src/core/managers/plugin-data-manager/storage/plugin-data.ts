@@ -174,6 +174,10 @@ export class PluginDataImpl implements PluginData {
   /**
    * Removes a validated range and inserts a batch without replacing other list entries.
    *
+   * **Arrays only.** If the path points to a map, splice throws a TypeError
+   * and leaves the map unchanged. To edit a list inside a map, pass the path
+   * to the list itself. Use patch to update individual map fields.
+   *
    * Check the bounds and prepare inserted values before removing any entries. Both mutations
    * share a transaction so observers see the resulting list. A missing list field can be
    * initialized with a nonempty insertion at zero.

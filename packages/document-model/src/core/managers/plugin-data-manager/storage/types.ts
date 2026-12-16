@@ -160,6 +160,10 @@ export interface PluginData {
   /**
    * Removes consecutive entries and inserts portable values in one transaction.
    *
+   * **Arrays only.** If the path points to a map, splice throws a TypeError
+   * and leaves the map unchanged. To edit a list inside a map, pass the path
+   * to the list itself. Use patch to update individual map fields.
+   *
    * The range is checked against the list before deletion. Negative offsets and counts
    * beyond the end are rejected. Only insertion at zero with no deletions can initialize a
    * missing list field.
