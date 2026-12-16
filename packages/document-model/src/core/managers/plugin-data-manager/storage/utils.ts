@@ -1,9 +1,9 @@
 /** Conversion between portable plugin values and collaborative storage, path matching and index validation. */
-import type { CRDTDoc, CRDTObserveEvent, CRDTType } from "@chulane/crdt-doc";
+import type { CRDTDoc, CRDTType } from "@chulane/crdt-doc";
 import { isDangerousKey, type PortableValue } from "@chulane/rivto-utils";
 import { clone, isCRDTArray, isCRDTMap } from "../../../utils";
-import type { PluginPath } from "../types";
-import type { SharedMap } from "./types";
+import type { SharedMap } from "./internal-types";
+import type { PluginPath } from "./types";
 
 /**
  * Builds detached shared containers recursively before attaching a replacement.
@@ -79,33 +79,30 @@ export function readPluginValue<Value extends PortableValue>(value: CRDTType): V
 /**
  * Tests whether a transaction changed a descendant or replaced part of the address.
  *
- * Compare the common prefix first. For an ancestor map, only changes to the next key can
- * affect the selected branch. A list event carries no changed range, so any structural
- * edit can invalidate a subscribed index.
+ * The manager has already expanded changed map keys into individual paths.
+ * A prefix in either direction means the selected value may have changed.
+ * A list event carries no changed range, so any structural edit can invalidate
+ * a subscribed index. An empty path overlaps every path in the namespace.
  *
- * @param path - Absolute plugin address including the namespace.
- * @param event - Change relative to the document plugin root.
+ * @param path - Captured subscription address relative to one plugin.
+ * @param changed - Changed field, replaced ancestor or edited list in the same plugin.
  * @returns True for overlapping paths, excluding edits to unrelated map keys.
  *
  * @example
  * ```ts
- * const path = ["notes", "view", "zoom"];
- * isAffectsPluginPath(path, { path: ["notes"], keys: ["view"] }); // true
- * isAffectsPluginPath(path, { path: ["notes"], keys: ["order"] }); // false
+ * const path = ["view", "zoom"];
+ * isAffectsPluginPath(path, ["view"]); // true
+ * isAffectsPluginPath(path, ["view", "order"]); // false
  * ```
  */
-export function isAffectsPluginPath(path: PluginPath, event: CRDTObserveEvent): boolean {
-  const common = Math.min(path.length, event.path.length);
+export function isAffectsPluginPath(path: PluginPath, changed: PluginPath): boolean {
+  const common = Math.min(path.length, changed.length);
   for (let index = 0; index < common; index++) {
-    if (path[index] !== event.path[index]) {
+    if (path[index] !== changed[index]) {
       return false;
     }
   }
-  if (event.path.length >= path.length || !event.keys.length) {
-    return true;
-  }
-  const key = path[event.path.length];
-  return typeof key === "string" && event.keys.includes(key);
+  return true;
 }
 
 /**

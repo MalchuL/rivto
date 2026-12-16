@@ -6,8 +6,8 @@ import {
   type PortableValue,
 } from "@chulane/rivto-utils";
 import { isCRDTArray, isCRDTMap } from "../../../utils";
-import type { PluginData, PluginPatch, PluginPath } from "../types";
-import type { PluginDataChanges, PluginDataCRDT, SharedMap } from "./types";
+import type { PluginDataChanges, PluginDataCRDT, SharedMap } from "./internal-types";
+import type { PluginData, PluginPatch, PluginPath } from "./types";
 import {
   assertValidArrayIndex,
   convertPortableValueToCRDT,
@@ -42,7 +42,7 @@ export class PluginDataImpl implements PluginData {
    * @param id - Trimmed, safe plugin identifier.
    * @param root - Document map keyed by plugin ID, shared for the manager's lifetime.
    * @param crdt - Borrowed transaction and container factories for edits under this ID.
-   * @param changes - Shared event source. Each subscription filters events by absolute path.
+   * @param changes - Shared event source. Each subscription receives only this plugin’s paths.
    */
   constructor(
     private readonly id: string,
@@ -224,32 +224,51 @@ export class PluginDataImpl implements PluginData {
   /**
    * Observes a captured address from the document root across replacement and undo.
    *
-   * The manager emits a batch relative to the document plugin root. One matching event is
+   * The manager groups changes by plugin and emits paths relative to this ID. One match is
    * enough to notify this listener. Replacing an ancestor can invalidate the address even
    * when the previous child received no direct event.
    *
    * @param args - A listener, optionally preceded by a relative path. The listener runs
    * at most once per transaction affecting the selected address or its descendants.
+   * Without a path, the listener receives all changed paths in this plugin.
+   * A filter keeps matching addresses intact, including shorter ancestor paths.
    * @returns An idempotent disposer for this listener.
    * @throws If the supplied path contains an invalid key or index.
    *
    * @example
    * ```ts
-   * const stop = data.subscribe(["view", "zoom"], () => {
-   *   console.log(data.get(["view", "zoom"]));
+   * const stop = data.subscribe(["view", "zoom"], (paths) => {
+   *   console.log(paths, data.get(["view", "zoom"]));
    * });
    * data.set(["view"], { zoom: 2 });
    * stop();
    * ```
    */
   subscribe(
-    ...args: [listener: () => void] | [path: PluginPath, listener: () => void]
+    ...args:
+      | [listener: (paths: readonly PluginPath[]) => void]
+      | [path: PluginPath, listener: (paths: readonly PluginPath[]) => void]
   ): () => void {
-    const path = getPluginAddress(this.id, args.length === 2 ? args[0] : []);
-    const listener = args.length === 1 ? args[0] : args[1];
-    return this.changes.subscribe("change", (events) => {
-      if (events.some((event) => isAffectsPluginPath(path, event))) {
-        listener();
+    if (args.length === 1) {
+      const [listener] = args;
+      // Each registration needs its own disposer even when callbacks are identical.
+      return this.changes.subscribe(this.id, (paths) => listener(paths));
+    }
+    const [path, listener] = args;
+    const relative = getPluginAddress(this.id, path).slice(1);
+    return this.changes.subscribe(this.id, (paths) => {
+      // Most subscriptions miss a targeted edit. Allocate only on the first
+      // match and collect the remaining paths in the same pass.
+      let matching: PluginPath[] | undefined;
+      for (const changed of paths) {
+        if (isAffectsPluginPath(relative, changed)) {
+          matching ??= [];
+          matching.push(changed);
+        }
+      }
+      // Deliver one read-only batch per affected subscription and transaction.
+      if (matching) {
+        listener(Object.freeze(matching));
       }
     });
   }

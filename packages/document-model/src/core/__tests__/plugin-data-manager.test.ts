@@ -287,8 +287,11 @@ test("converges concurrent inserts in a shared list and notifies remote observer
   second.splice(["order"], 0, 0, "b");
   const notify = jest.fn();
   second.subscribe(["order"], notify);
+  const changes = jest.fn();
+  second.subscribe(changes);
   sync(left, right);
   expect(notify).toHaveBeenCalledTimes(1);
+  expect(changes).toHaveBeenCalledWith([["order"]]);
   expect(first.get<string[]>(["order"])).toEqual(second.get(["order"]));
   expect(first.get<string[]>(["order"])?.sort()).toEqual(["a", "b"]);
   await a.destroy();
@@ -399,5 +402,92 @@ test("rejects patches on missing targets and validates all fields before writing
   expect(() => data.patch(["x"], {})).toThrow(TypeError);
   expect(() => data.patch([], { x: 1, nested: { y: NaN } })).toThrow();
   expect(data.get()).toEqual({ x: 0 });
+  await model.destroy();
+});
+
+test("reports relative paths once per plugin across edits, history and removal", async () => {
+  const model = new DocumentModelImpl(new YjsDoc("changed-paths"));
+  const visual = model.pluginData.getPluginData("visual");
+  const other = model.pluginData.getPluginData("other");
+  const changed = jest.fn();
+  const stop = visual.subscribe(changed);
+  const neighbor = jest.fn();
+  other.subscribe(neighbor);
+  expect(changed).not.toHaveBeenCalled();
+  visual.set([], { nodes: [{ x: 0, y: 1 }], order: [] });
+  expect(changed).toHaveBeenCalledWith([[]]);
+  model.history.clear();
+  model.history.batchUpdates(() => {
+    visual.patch(["nodes", 0], { x: 2, y: 3 });
+    visual.splice(["order"], 0, 0, "a");
+    other.set([], true);
+  });
+  const paths = expect.arrayContaining([["nodes", 0, "x"], ["nodes", 0, "y"], ["order"]]);
+  expect(changed).toHaveBeenCalledTimes(2);
+  expect(changed).toHaveBeenLastCalledWith(paths);
+  expect(changed.mock.calls[1][0]).toHaveLength(3);
+  expect(neighbor).toHaveBeenCalledWith([[]]);
+  model.history.undo();
+  expect(changed).toHaveBeenCalledTimes(3);
+  expect(changed).toHaveBeenLastCalledWith(paths);
+  model.history.redo();
+  expect(changed).toHaveBeenCalledTimes(4);
+  expect(changed).toHaveBeenLastCalledWith(paths);
+  visual.delete();
+  expect(changed).toHaveBeenLastCalledWith([[]]);
+  stop();
+  visual.set([], {});
+  expect(changed).toHaveBeenCalledTimes(5);
+  await model.destroy();
+});
+
+test("keeps repeated namespace subscriptions independent and protects shared paths", async () => {
+  const model = new DocumentModelImpl(new YjsDoc("shared-paths"));
+  const data = model.pluginData.getPluginData("notes");
+  data.set([], { title: "First" });
+  const seen: string[] = [];
+  const listener = jest.fn();
+  const stop = data.subscribe(listener);
+  data.subscribe(listener);
+  data.subscribe((paths) => {
+    expect(Object.isFrozen(paths)).toBe(true);
+    expect(Object.isFrozen(paths[0])).toBe(true);
+    seen.push(paths[0].join("."));
+  });
+  data.set(["title"], "Second");
+  expect(listener).toHaveBeenCalledTimes(2);
+  stop();
+  data.delete(["title"]);
+  expect(listener).toHaveBeenCalledTimes(3);
+  expect(seen).toEqual(["title", "title"]);
+  await model.destroy();
+});
+
+test("filters a transaction to matching paths and preserves plugin-relative addresses", async () => {
+  const model = new DocumentModelImpl(new YjsDoc("filtered-paths"));
+  const data = model.pluginData.getPluginData("visual");
+  data.set([], { nodes: { a: { x: 0, y: 1 }, b: { x: 0 } }, order: ["a", "b"] });
+  const changed = jest.fn();
+  const shifted = jest.fn();
+  data.subscribe(["nodes", "a"], changed);
+  data.subscribe(["order", 1], shifted);
+  model.history.batchUpdates(() => {
+    data.patch(["nodes"], { a: { x: 2, y: 3 }, b: { x: 4 } });
+    data.splice(["order"], 0, 1);
+  });
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(changed).toHaveBeenCalledWith(
+    expect.arrayContaining([
+      ["nodes", "a", "x"],
+      ["nodes", "a", "y"],
+    ]),
+  );
+  expect(changed.mock.calls[0][0]).toHaveLength(2);
+  expect(Object.isFrozen(changed.mock.calls[0][0])).toBe(true);
+  expect(shifted).toHaveBeenCalledWith([["order"]]);
+  data.delete(["nodes"]);
+  expect(changed).toHaveBeenLastCalledWith([["nodes"]]);
+  data.delete();
+  expect(changed).toHaveBeenLastCalledWith([[]]);
   await model.destroy();
 });

@@ -1,6 +1,6 @@
 /** Typed access to a single value owned by a document plugin. */
 import type { PortableValue } from "@chulane/rivto-utils";
-import type { PluginData, PluginPatch, PluginPath } from "../types";
+import type { PluginData, PluginPatch, PluginPath } from "../storage/types";
 
 /**
  * Binds one plugin-defined structure to a fixed path without caching its contents.

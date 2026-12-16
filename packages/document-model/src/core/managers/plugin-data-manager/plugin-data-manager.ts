@@ -3,7 +3,7 @@
  * The manager preserves shared child-map identities during snapshot loads and
  * exposes only detached portable values.
  */
-import type { CRDTDoc, CRDTUndoScope } from "@chulane/crdt-doc";
+import type { CRDTDoc, CRDTObserveEvent, CRDTUndoScope } from "@chulane/crdt-doc";
 import type { DocumentPluginDataManagerApi } from "../../types";
 import {
   assertPortableRecord,
@@ -12,9 +12,9 @@ import {
   type PortableValue,
 } from "@chulane/rivto-utils";
 import { PluginDataImpl } from "./storage/plugin-data";
-import type { PluginDataCRDT, PluginDataEvents, SharedMap } from "./storage/types";
+import type { PluginDataCRDT, PluginDataEvents, SharedMap } from "./storage/internal-types";
 import { mergeMap, readPluginValue } from "./storage/utils";
-import type { PluginData } from "./types";
+import type { PluginData, PluginPath } from "./storage/types";
 
 const PLUGINS_KEY = "rivto.editor.plugins";
 /**
@@ -43,7 +43,7 @@ export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
   constructor(private readonly crdt: PluginDataCRDT & Pick<CRDTDoc, "getMap">) {
     this.root = crdt.getMap(PLUGINS_KEY);
     this.historyScopes = [this.root];
-    this.stopObserving = this.root.observe((events) => this.changes.emit("change", events));
+    this.stopObserving = this.root.observe((events) => this.publishChanges(events));
   }
 
   /**
@@ -89,6 +89,37 @@ export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
   destroy(): void {
     this.changes.clear();
     this.stopObserving();
+  }
+
+  /**
+   * Groups one root observation by plugin ID before notifying any subscribers.
+   *
+   * Map events report keys on their parent. A change to a root key therefore
+   * selects the whole namespace. A splice reports the list path without keys
+   * because the adapter does not provide the affected range.
+   *
+   * @param events - Changes relative to the document plugin root for one transaction.
+   * @returns Each affected plugin receives a single batch of relative paths.
+   */
+  private publishChanges(events: readonly CRDTObserveEvent[]): void {
+    if (!this.changes.size) {
+      return;
+    }
+    const batches = new Map<string, PluginPath[]>();
+    for (const { path, keys } of events) {
+      const addresses = keys.length ? keys.map((key) => [...path, key]) : [path];
+      for (const [id, ...relative] of addresses) {
+        if (typeof id !== "string") {
+          continue;
+        }
+        const paths = batches.get(id) ?? [];
+        paths.push(Object.freeze(relative));
+        batches.set(id, paths);
+      }
+    }
+    for (const [id, paths] of batches) {
+      this.changes.emit(id, Object.freeze(paths));
+    }
   }
 
   /**

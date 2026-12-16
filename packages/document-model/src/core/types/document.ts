@@ -7,9 +7,13 @@
  */
 
 import type { PortableValue } from "@chulane/rivto-utils";
-import type { PluginData } from "../managers/plugin-data-manager/types";
+import type { PluginData } from "../managers/plugin-data-manager/storage/types";
 
-export type { PluginData, PluginPatch, PluginPath } from "../managers/plugin-data-manager/types";
+export type {
+  PluginData,
+  PluginPatch,
+  PluginPath,
+} from "../managers/plugin-data-manager/storage/types";
 
 /**
  * Opaque properties interpreted by page/outline extensions.
