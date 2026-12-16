@@ -2,7 +2,8 @@
 import type { CRDTDoc, CRDTObserveEvent, CRDTType } from "@chulane/crdt-doc";
 import { isDangerousKey, type PortableValue } from "@chulane/rivto-utils";
 import { clone, isCRDTArray, isCRDTMap } from "../../../utils";
-import type { PluginPath, SharedMap } from "./types";
+import type { PluginPath } from "../types";
+import type { SharedMap } from "./types";
 
 /**
  * Builds detached shared containers recursively before attaching a replacement.

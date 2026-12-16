@@ -6,7 +6,8 @@ import {
   type PortableValue,
 } from "@chulane/rivto-utils";
 import { isCRDTArray, isCRDTMap } from "../../../utils";
-import type { PluginData, PluginPatch, PluginPath, PluginStorage, SharedMap } from "./types";
+import type { PluginData, PluginPatch, PluginPath } from "../types";
+import type { PluginDataChanges, PluginDataCRDT, SharedMap } from "./types";
 import {
   assertValidArrayIndex,
   convertPortableValueToCRDT,
@@ -39,11 +40,15 @@ export class PluginDataImpl implements PluginData {
    * ID, so even an empty path addresses only the selected namespace.
    *
    * @param id - Trimmed, safe plugin identifier.
-   * @param storage - Shared document capabilities borrowed for the manager's lifetime.
+   * @param root - Document map keyed by plugin ID, shared for the manager's lifetime.
+   * @param crdt - Borrowed transaction and container factories for edits under this ID.
+   * @param changes - Shared event source. Each subscription filters events by absolute path.
    */
   constructor(
     private readonly id: string,
-    private readonly storage: PluginStorage,
+    private readonly root: SharedMap,
+    private readonly crdt: PluginDataCRDT,
+    private readonly changes: PluginDataChanges,
   ) {}
 
   /**
@@ -94,9 +99,8 @@ export class PluginDataImpl implements PluginData {
       throw new TypeError("Use splice to replace plugin array entries");
     }
     assertPortableValue(value, "pluginData");
-    const { crdt } = this.storage;
-    const shared = convertPortableValueToCRDT(value, crdt);
-    crdt.transact(() => {
+    const shared = convertPortableValueToCRDT(value, this.crdt);
+    this.crdt.transact(() => {
       const parent = this.resolve(address, true);
       if (!isCRDTMap(parent)) {
         throw new TypeError("Expected a plugin map");
@@ -132,7 +136,7 @@ export class PluginDataImpl implements PluginData {
       throw new TypeError("Expected an existing plugin map");
     }
     assertPortableRecord(changes, "pluginData");
-    this.storage.crdt.transact(() => mergeMap(this.storage.crdt, target, changes, "patch"));
+    this.crdt.transact(() => mergeMap(this.crdt, target, changes, "patch"));
   }
 
   /**
@@ -163,7 +167,7 @@ export class PluginDataImpl implements PluginData {
     if (!isCRDTMap(parent) || !parent.has(key)) {
       return false;
     }
-    this.storage.crdt.transact(() => parent.delete(key));
+    this.crdt.transact(() => parent.delete(key));
     return true;
   }
 
@@ -206,9 +210,8 @@ export class PluginDataImpl implements PluginData {
       throw new RangeError("Plugin array range exceeds length");
     }
     assertPortableValue(items, "pluginData");
-    const { crdt } = this.storage;
-    const values = items.map((item) => convertPortableValueToCRDT(item, crdt));
-    crdt.transact(() => {
+    const values = items.map((item) => convertPortableValueToCRDT(item, this.crdt));
+    this.crdt.transact(() => {
       if (deleteCount) {
         list.delete(index, deleteCount);
       }
@@ -244,7 +247,7 @@ export class PluginDataImpl implements PluginData {
   ): () => void {
     const path = getPluginAddress(this.id, args.length === 2 ? args[0] : []);
     const listener = args.length === 1 ? args[0] : args[1];
-    return this.storage.changes.subscribe("change", (events) => {
+    return this.changes.subscribe("change", (events) => {
       if (events.some((event) => isAffectsPluginPath(path, event))) {
         listener();
       }
@@ -265,8 +268,7 @@ export class PluginDataImpl implements PluginData {
    * @throws On writes that would create a missing prefix before an array position.
    */
   private resolve(address: PluginPath, create = false): CRDTType | undefined {
-    const { root, crdt } = this.storage;
-    let current: CRDTType | undefined = root;
+    let current: CRDTType | undefined = this.root;
     for (const [index, key] of address.entries()) {
       if (typeof key === "number") {
         current = isCRDTArray(current) ? current.get(key) : undefined;
@@ -281,7 +283,7 @@ export class PluginDataImpl implements PluginData {
         if (address.slice(index + 1).some((part) => typeof part === "number")) {
           throw new RangeError("Missing plugin array position");
         }
-        current = crdt.createDetachedMap();
+        current = this.crdt.createDetachedMap();
         parent.set(key, current);
       }
     }

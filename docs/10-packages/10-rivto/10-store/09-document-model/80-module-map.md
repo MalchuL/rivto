@@ -18,7 +18,8 @@
 - `core/managers/link-manager/link-manager.ts` — block endpoint links и cascading cleanup.
 - `core/managers/plugin-data-manager/plugin-data-manager.ts` — данные плагинов по пространствам имён, загрузка снимков и управление подписками на уровне документа.
 - `core/managers/plugin-data-manager/adapters/plugin-data-adapter.ts` — типизированное чтение, запись и инициализация одной структуры по фиксированному пути.
-- `core/managers/plugin-data-manager/storage/types.ts` — контракты `PluginData` и `PluginPath`, внутренние типы хранилища.
+- `core/managers/plugin-data-manager/types.ts` — публичные контракты `PluginData`, `PluginPath` и `PluginPatch`.
+- `core/managers/plugin-data-manager/storage/types.ts` — внутренние типы карты, операций CRDT и подписок на изменения.
 - `core/managers/plugin-data-manager/storage/plugin-data.ts` — доступ к одному пространству имён, обход путей, изменение полей и диапазонов массива, подписки на поддеревья.
 - `core/managers/plugin-data-manager/storage/utils.ts` — преобразование данных между обычными значениями и совместно редактируемыми картами и массивами, проверка индексов и определение затронутых путей.
 

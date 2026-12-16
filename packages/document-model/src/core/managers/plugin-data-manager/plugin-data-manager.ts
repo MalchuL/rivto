@@ -3,7 +3,7 @@
  * The manager preserves shared child-map identities during snapshot loads and
  * exposes only detached portable values.
  */
-import type { CRDTDoc, CRDTUndoScope, CRDTObserveEvent } from "@chulane/crdt-doc";
+import type { CRDTDoc, CRDTUndoScope } from "@chulane/crdt-doc";
 import type { DocumentPluginDataManagerApi } from "../../types";
 import {
   assertPortableRecord,
@@ -12,8 +12,9 @@ import {
   type PortableValue,
 } from "@chulane/rivto-utils";
 import { PluginDataImpl } from "./storage/plugin-data";
-import type { PluginData, PluginStorage } from "./storage/types";
+import type { PluginDataCRDT, PluginDataEvents, SharedMap } from "./storage/types";
 import { mergeMap, readPluginValue } from "./storage/utils";
+import type { PluginData } from "./types";
 
 const PLUGINS_KEY = "rivto.editor.plugins";
 /**
@@ -24,7 +25,8 @@ const PLUGINS_KEY = "rivto.editor.plugins";
  * through the active CRDT adapter instead of replacing the whole document.
  */
 export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
-  private readonly storage: PluginStorage;
+  private readonly root: SharedMap;
+  private readonly changes = new Listeners<PluginDataEvents>();
   private readonly stopObserving: () => void;
   /** Adapter roots tracked by document-owned history. */
   readonly historyScopes: readonly CRDTUndoScope[];
@@ -32,18 +34,16 @@ export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
   /**
    * Creates a generic plugin-data owner for one document.
    *
-   * @param crdt - Collaborative storage adapter.
+   * All plugin views share one observer. The document owns the adapter and calls
+   * destroy on this manager before releasing collaborative storage.
+   *
+   * @param crdt - Collaborative storage adapter supplying the root, transactions and factories.
+   * @throws If the adapter cannot open or observe the plugin root.
    */
-  constructor(crdt: CRDTDoc) {
-    const root = crdt.getMap(PLUGINS_KEY);
-    const changes = new Listeners<{ change: readonly CRDTObserveEvent[] }>();
-    this.storage = { root, crdt, changes };
-    this.historyScopes = [root];
-    const unsubscribe = root.observe((events) => changes.emit("change", events));
-    this.stopObserving = () => {
-      changes.clear();
-      unsubscribe();
-    };
+  constructor(private readonly crdt: PluginDataCRDT & Pick<CRDTDoc, "getMap">) {
+    this.root = crdt.getMap(PLUGINS_KEY);
+    this.historyScopes = [this.root];
+    this.stopObserving = this.root.observe((events) => this.changes.emit("change", events));
   }
 
   /**
@@ -54,12 +54,16 @@ export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
    * @throws If the identifier is empty or unsafe in a snapshot.
    */
   getPluginData(pluginId: string): PluginData {
-    return new PluginDataImpl(this.requireId(pluginId), this.storage);
+    return new PluginDataImpl(this.requireId(pluginId), this.root, this.crdt, this.changes);
   }
 
-  /** @returns Detached data for every persisted plugin namespace. */
+  /**
+   * Copies the entire plugin root for document snapshots.
+   *
+   * @returns Detached data for every persisted plugin namespace, keyed by plugin ID.
+   */
   getAll(): Record<string, PortableValue> {
-    return readPluginValue<Record<string, PortableValue>>(this.storage.root);
+    return readPluginValue<Record<string, PortableValue>>(this.root);
   }
 
   /**
@@ -71,17 +75,19 @@ export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
    */
   load(values: Record<string, PortableValue>): void {
     assertPortableRecord(values, "pluginData");
-    this.storage.crdt.transact(() =>
-      mergeMap(this.storage.crdt, this.storage.root, values, "snapshot"),
-    );
+    this.crdt.transact(() => mergeMap(this.crdt, this.root, values, "snapshot"));
   }
 
   /**
    * Releases the shared root observer before document storage is destroyed.
    *
+   * Clear subscribers first so they stop receiving updates even if detaching fails.
+   *
    * @returns Plugin views no longer receive document updates.
+   * @throws If the adapter fails to detach the root observer.
    */
   destroy(): void {
+    this.changes.clear();
     this.stopObserving();
   }
 
