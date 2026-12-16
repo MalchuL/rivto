@@ -116,12 +116,13 @@ assignMap
 ├─ DocumentElementManager.insertElement
 │  └─ loadElements
 │     └─ DocumentModelImpl.loadSnapshot
-├─ DocumentElementManager.updateElements
-│  └─ updateElement
-└─ DocumentPluginDataManager.getMap (promotion plain namespace -> shared map)
+└─ DocumentElementManager.updateElements
+   └─ updateElement
 ```
 
 Во всех этих ветках plain records остаются plain ниже top-level key destination map. Рекурсивность `insertInto()` относится к обходу block children: она создаёт отдельный CRDT record для каждого child, но не превращает nested plain fields внутри `props`, `listProps` или `pluginData` в shared maps.
+
+Для данных плагина на уровне документа `DocumentPluginDataManager` использует `convertPortableValueToCRDT()`. Он рекурсивно создаёт совместно редактируемые карты и массивы, в том числе внутри других массивов.
 
 ### `assignText()`
 

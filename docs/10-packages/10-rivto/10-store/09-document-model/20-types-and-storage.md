@@ -118,7 +118,7 @@ Alias `Record<string, unknown>` для opaque outline/page presentation. Пер�
 - **`links: Link[]`:** полный link set.
 - **`elements: ElementSnapshot[]`:** полный набор элементов с `childIds`, без вычисляемого `canvasId`.
 - **`rootElementIds: string[]`:** упорядоченные корневые ID элементов документа.
-- **`pluginData?: Record<string, unknown>`:** document namespaces.
+- **`pluginData?: Record<string, PortableValue>`:** данные плагинов документа по ключу пространства имён.
 
 ### `SnapshotUpdate`
 

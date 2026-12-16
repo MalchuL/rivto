@@ -169,92 +169,113 @@ Missing ID безопасен.
 
 ```text
 rivto.editor.plugins: CRDTMap<pluginId, CRDTType>
-  pluginId -> BasicType | plain object/array | CRDTMap | CRDTArray | CRDTText
+  pluginId -> primitive | CRDTMap | CRDTArray
 ```
 
-В отличие от block-level `pluginData`, этот manager предоставляет portable field CRUD, не возвращая live shared objects:
+Данные плагина на уровне документа могут содержать вложенные объекты и массивы. Расширение получает `PluginData` от владельца документа через `document.pluginData.getPluginData(pluginId)`. Все пути внутри этого объекта относятся к одному плагину. Внутренние объекты адаптера остаются в модели документа.
 
-| Операция                         | Что хранится                                      | Гранулярность updates                                                                        |
-| -------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `set(pluginId, value)`           | cloned `BasicType`/plain value под одним root key | весь namespace `pluginId` заменяется атомарно; вложенные свойства plain object не независимы |
-| `setField(pluginId, key, value)` | отдельный internal shared key                     | property `key` меняется независимо от соседних keys                                          |
-| `deleteField(pluginId, key)`     | удаление одного internal shared key               | отдельная map operation для key                                                              |
-| `get()`/`getAll()`               | detached materialized value                       | mutation результата не создаёт update                                                        |
+| Операция                                              | Что хранится                 | Что меняется                                                      |
+| ----------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------- |
+| `data.set([], value)`                                 | Значение по ключу плагина    | Вся запись заменяется за одну транзакцию                          |
+| `data.set(["threads", id], value)`                    | Отдельное поле объекта       | Соседние поля сохраняются                                         |
+| `data.patch(["threads", id], changes)`                | Поля существующего объекта   | Изменяются только указанные поля                                  |
+| `data.delete(["threads", id])`                        | Удаляется одно поле          | Возвращает `true`, если поле существовало                         |
+| `data.splice(["order"], index, count, ...items)`      | Элементы списка              | Замена диапазона сохраняет остальные элементы совместного массива |
+| `data.get(path)`, `data.get()`, `pluginData.getAll()` | Возвращается отдельная копия | Изменение копии не записывает данные                              |
 
-### Как изменять отдельные свойства plugin namespace
+### Как изменять отдельные свойства плагина
 
 ```ts
+const comments = document.pluginData.getPluginData("comments");
+const thread = ["threads", threadId];
+const unsubscribe = comments.subscribe(thread, () => renderThread(comments.get(thread)));
+
 document.history.batchUpdates(() => {
-  document.pluginData.setField("comments", "enabled", true);
-  document.pluginData.setField("comments", "unresolvedCount", 4);
+  comments.set([...thread, "resolved"], false);
+  comments.splice([...thread, "replies"], 0, 0, { text: "Новый ответ" });
 });
+
+unsubscribe();
 ```
 
-`enabled` и `unresolvedCount` являются разными internal shared keys: peers могут менять их независимо. Public reads через `getField()` всегда detached. Вложенный object остаётся одним portable field value; raw nested CRDT objects не являются частью model API.
+Подписчик получит одно уведомление за транзакцию. Клиенты могут независимо изменять поля уже синхронизированного объекта и вставлять элементы в общий массив. Если два клиента одновременно создают один отсутствующий ключ, они записывают под ним два разных контейнера. Для совместной работы сначала создайте и синхронизируйте общий родительский контейнер.
 
-### Свойство `document`
+### Хранилище и жизненный цикл
 
-- **Тип:** `DocumentModel`, приватное `readonly`.
-- **Значение:** owning model для transactions и detached construction.
-- **Исключения при чтении:** отсутствуют.
+Конструктор `DocumentPluginDataManager(crdt)` получает адаптер `CRDTDoc` от `DocumentModelImpl`. Внутреннее поле `storage` хранит корневую карту `rivto.editor.plugins`, доступ к транзакциям и фабрикам контейнеров, а также источник уведомлений. Создание менеджера может завершиться ошибкой адаптера при получении корневой карты или установке наблюдателя.
 
-### Свойство `root`
+Корневая карта входит в историю документа. Менеджер наблюдает за ней вместе с потомками и при уничтожении документа освобождает наблюдателя и подписки. Расширение снимает собственную подписку возвращённой функцией, когда перестаёт использовать данные.
 
-- **Тип:** `CRDTMap<Record<string, CRDTType>>`, приватное `readonly`.
-- **Значение:** root `rivto.editor.plugins`.
-- **Исключения при чтении:** CRDT adapter errors.
+### `getPluginData(pluginId)`
 
-### `constructor(document)`
+Метод принимает строковый ID, удаляет пробелы по краям и отклоняет пустые и небезопасные имена. Получение объекта `PluginData`, чтение и подписки не создают записей в документе. Объект остаётся связанным с этим ID даже после удаления данных, замены родителя, загрузки снимка или отмены действия.
 
-- **Аргументы:** `document: DocumentModel`.
-- **Создаёт:** manager namespaced plugin data.
-- **Исключения:** ошибки `crdt.getMap("rivto.editor.plugins")`.
+`PluginPath` — массив строковых ключей и целочисленных позиций с нуля. Ключ `"0"` обращается к полю объекта, а число `0` к позиции массива. Для привязки к стабильному ID используйте поле карты. Пустой путь `[]` обозначает корень данных плагина.
 
-### `get<Value>(pluginId)`
+### `PluginDataAdapter<Value>`
 
-- **Аргументы:** `pluginId: string`; optional generic `Value = unknown` задаёт caller expectation.
-- **Возвращает:** detached cloned `Value | undefined`.
-- **Исключения:** `Error("Plugin data ID is required")` для whitespace-only ID; clone/CRDT conversion errors.
+Если расширение часто обращается к одной структуре, передайте адаптеру данные плагина и путь один раз. Адаптер копирует путь при создании. Каждый вызов `get()` читает актуальное значение, включая изменения других клиентов и отмену действий.
 
-Shared map namespace materializes через `toObject()`. Generic cast не выполняет runtime schema validation.
+```ts
+import { PluginDataAdapter } from "@chulane/document-model";
 
-### `set(pluginId, value)`
+type PageRoots = { pageRootId: string; storageRootId: string };
 
-- **Аргументы:** непустой `pluginId: string`; portable `value: unknown`.
-- **Возвращает:** `void`.
-- **Исключения:** required ID, clone, transaction или CRDT conversion errors.
+const notes = document.pluginData.getPluginData("notes");
+const page = new PluginDataAdapter<PageRoots>(notes, ["page"]);
+page.getOrCreate(() => ({ pageRootId, storageRootId }));
 
-Заменяет только namespace этого plugin атомарным cloned value и не затрагивает соседей.
+page.patch({ pageRootId: nextPageRootId });
+const current = page.get();
+```
 
-### `getField(pluginId, key)` / `setField(pluginId, key, value)` / `deleteField(pluginId, key)`
+Метод `getOrCreate` вызывает фабрику только при чтении `undefined`. Инициализацию общей структуры согласуйте до начала независимого редактирования на разных клиентах. Тип `Value` задаёт контракт TypeScript, проверка схемы при чтении остаётся у расширения.
 
-- **Аргументы:** непустой `pluginId: string`, field `key`, а для setter portable `value`.
-- **Возвращает:** detached field value, `void`, либо boolean удаления соответственно.
-- **Исключения:** required ID, portable-value validation и object-namespace errors.
+Вызов `page.set(value)` заменяет всю структуру по пути `["page"]`. Для независимого редактирования одного поля используйте `page.patch({ pageRootId: id })` или `notes.set(["page", "pageRootId"], id)`.
 
-`getField()` не мутирует storage. Первый field write к existing plain object internally promotes namespace, сохраняя siblings; public API при этом возвращает только detached values.
+### `data.get<Value>(path?)`
 
-### `delete(pluginId)`
+Возвращает копию значения по пути или всех данных плагина, если путь опущен. При отсутствии значения или несовместимом типе родителя возвращает `undefined`. Значение `null` сохраняется. Карты преобразуются в объекты через `toObject()`, массивы в списки через `toArray()`. По умолчанию `Value` равен `PortableValue` из `@chulane/rivto-utils`. Это строки, числа, логические значения, `null`, массивы и объекты со строковыми ключами, рекурсивно содержащие такие значения. Для конкретной структуры укажите тип, например `data.get<PageRoots>(["page"])`. Тип не проверяет схему при чтении.
 
-- **Аргументы:** непустой `pluginId: string`.
-- **Возвращает:** `boolean`, существовал ли namespace.
-- **Исключения:** required ID или CRDT errors.
+Тот же контракт действует для `PluginDataAdapter<Value>`, `set`, вставляемых через `splice` элементов и данных плагинов в снимках документа. Для записи объекта с фиксированными полями используйте `type`, как в примере с `PageRoots`. TypeScript требует от `interface` явной строковой индексной сигнатуры для совместимости с `PortableValue`. При записи сохраняется проверка значений во время исполнения, включая запрет циклических ссылок и нечисловых значений `NaN` и `Infinity`.
 
-Transaction создаётся только для существующего key.
+### `data.set(path, value)` и `data.delete(path?)`
+
+Запись заменяет одно поле или все данные плагина при пути `[]`. Вложенные объекты и массивы становятся совместно редактируемыми контейнерами. Запись создаёт недостающие объекты. Отложенная запись может восстановить удалённую ветку, поэтому перед ней проверяйте существование записи.
+
+Удаление возвращает `true`, если поле существовало. Без пути удаляются все данные этого плагина. Транзакция удаления создаётся только для существующего поля. Оба метода принимают пути, которые могут проходить через массивы, но заканчиваются строковым ключом либо пусты. Для изменения самой позиции используйте `splice`.
+
+### `data.patch(path, changes)`
+
+Метод проверяет все изменения перед записью и применяет их за одну транзакцию. По указанному пути уже должен существовать объект, иначе метод выбрасывает `TypeError`. Вложенные объекты объединяются рекурсивно. Пропущенные поля сохраняются, отсутствующие вложенные объекты создаются из переданных данных. Значение `null` записывается как есть. Для удаления используйте `delete`. Массив заменяется целиком, для редактирования отдельных элементов используйте `splice`.
+
+Если клиенты получили один и тот же объект `position` через синхронизацию, параллельные изменения `{ position: { x: 1 } }` и `{ position: { y: 2 } }` сохранят обе координаты. При записи одного поля победителя определяет CRDT.
+
+Два независимых вызова `getOrCreate` с одинаковыми данными создают разные карты. То же происходит, если оба клиента впервые добавляют через `patch` один и тот же вложенный объект. Создайте общие карты один раз при создании документа и передайте клиентам полученное состояние CRDT до начала правок. Загрузка одного JSON-снимка отдельно на каждом клиенте создаёт разные карты.
+
+### `data.splice(path, index, deleteCount, ...items)`
+
+Одна транзакция удаляет `deleteCount` элементов с позиции `index`, затем вставляет новые значения в указанном порядке. Чтобы только вставить элементы, передайте ноль в `deleteCount`. Вставка на позиции ноль может создать отсутствующий список. Для добавления в конец используйте текущую длину. При выходе за границы, несовместимом типе или недопустимом значении операция отклоняется до изменения списка.
+
+### `data.subscribe(listener)` и `data.subscribe(path, listener)`
+
+Первая форма наблюдает за всем пространством имён. Вторая запоминает копию пути и наблюдает за выбранным значением, включая его поддерево и замену предков. Например, `comments.subscribe([...thread, "resolved"], listener)` реагирует на изменение или удаление поля `resolved` и замену всей ветки, но пропускает изменения соседнего поля `replies`.
+
+Вставки и удаления в массиве уведомляют подписчиков всех его позиций. Обработчик вызывается максимум один раз за затронувшую его транзакцию, включая удалённые изменения и операции истории. Прочитайте актуальное значение через `data.get(path)`. Повторный вызов функции отписки безопасен.
 
 ### `getAll()`
 
 - **Аргументы:** отсутствуют.
-- **Возвращает:** detached `Record<string, unknown>`.
+- **Возвращает:** detached `Record<string, PortableValue>`.
 - **Исключения:** `toObject`, clone или CRDT conversion errors.
 
 ### `load(values)`
 
-- **Аргументы:** `values: Record<string, unknown>`.
+- **Аргументы:** `values: Record<string, PortableValue>`.
 - **Возвращает:** `void`.
 - **Исключения:** clone/conversion, malformed shared maps или transaction errors.
 
-Рекурсивно merge-ит snapshot, сохраняя identity existing child maps, и удаляет keys, отсутствующие в input.
+Загрузка снимка сохраняет существующие карты по совпадающим путям, удаляет отсутствующие ключи и заменяет массивы целиком. Валидация отклоняет разреженные массивы и значения `undefined` до начала записи.
 
 ### `requireId(pluginId)`
 
@@ -262,15 +283,15 @@ Transaction создаётся только для существующего ke
 - **Возвращает:** trimmed non-empty ID.
 - **Исключения:** `Error("Plugin data ID is required")`.
 
-Приватный normalization method.
+Приватный метод удаляет пробелы по краям ID и отклоняет ключи `__proto__`, `constructor` и `prototype` с ошибкой `TypeError`.
 
 ### `mergeMap(map, values)`
 
-- **Аргументы:** destination `CRDTMap<Record<string, CRDTType>>`; plain `values: Record<string, unknown>`.
+- **Аргументы:** destination `CRDTMap<Record<string, CRDTType>>`; plain `values: Record<string, PortableValue>`.
 - **Возвращает:** `void`.
 - **Исключения:** clone/conversion и CRDT iteration/write errors.
 
-Приватный recursive merge сохраняет existing shared child map, если новое значение является non-array object. Missing keys удаляются. Key, явно присутствующий со значением `undefined`, текущая реализация не записывает и не удаляет.
+Приватный recursive merge сохраняет existing shared child map, если новое значение является non-array object. Missing keys удаляются. Значения проходят проверку до вызова этого метода. Вложенные объекты и массивы в новых полях преобразуются в совместные контейнеры.
 
 ## Consumers в проекте
 

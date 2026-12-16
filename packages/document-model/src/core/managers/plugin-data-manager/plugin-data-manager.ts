@@ -3,10 +3,17 @@
  * The manager preserves shared child-map identities during snapshot loads and
  * exposes only detached portable values.
  */
-import type { CRDTType, CRDTDoc, CRDTMap, CRDTUndoScope } from "@chulane/crdt-doc";
+import type { CRDTDoc, CRDTUndoScope, CRDTObserveEvent } from "@chulane/crdt-doc";
 import type { DocumentPluginDataManagerApi } from "../../types";
-import { assertPortableRecord, assertPortableValue } from "@chulane/rivto-utils";
-import { assignMap, clone, isCRDTMap } from "../../utils";
+import {
+  assertPortableRecord,
+  isDangerousKey,
+  Listeners,
+  type PortableValue,
+} from "@chulane/rivto-utils";
+import { PluginDataImpl } from "./storage/plugin-data";
+import type { PluginData, PluginStorage } from "./storage/types";
+import { mergeMap, readPluginValue } from "./storage/utils";
 
 const PLUGINS_KEY = "rivto.editor.plugins";
 /**
@@ -17,7 +24,8 @@ const PLUGINS_KEY = "rivto.editor.plugins";
  * through the active CRDT adapter instead of replacing the whole document.
  */
 export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
-  private readonly root: CRDTMap<Record<string, CRDTType>>;
+  private readonly storage: PluginStorage;
+  private readonly stopObserving: () => void;
   /** Adapter roots tracked by document-owned history. */
   readonly historyScopes: readonly CRDTUndoScope[];
 
@@ -26,141 +34,55 @@ export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
    *
    * @param crdt - Collaborative storage adapter.
    */
-  constructor(private readonly crdt: CRDTDoc) {
-    this.root = crdt.getMap<Record<string, CRDTType>>(PLUGINS_KEY);
-    this.historyScopes = [this.root];
+  constructor(crdt: CRDTDoc) {
+    const root = crdt.getMap(PLUGINS_KEY);
+    const changes = new Listeners<{ change: readonly CRDTObserveEvent[] }>();
+    this.storage = { root, crdt, changes };
+    this.historyScopes = [root];
+    const unsubscribe = root.observe((events) => changes.emit("change", events));
+    this.stopObserving = () => {
+      changes.clear();
+      unsubscribe();
+    };
   }
 
   /**
-   * Reads a detached plugin namespace.
+   * Binds live reads, writes and subscriptions to one plugin without creating storage.
    *
-   * @param pluginId - Stable plugin namespace identifier.
-   * @returns Detached namespace data, or undefined when absent.
+   * @param pluginId - Stable plugin namespace identifier, trimmed before use.
+   * @returns A scoped view following the namespace across replacements, undo and snapshot loads.
+   * @throws If the identifier is empty or unsafe in a snapshot.
    */
-  get<Value = unknown>(pluginId: string): Value | undefined {
-    const value = this.root.get(this.requireId(pluginId));
-    if (value === undefined) {
-      return undefined;
-    }
-    return clone(isCRDTMap(value) ? value.toObject() : value) as Value;
-  }
-
-  /**
-   * Replaces one plugin namespace without touching unrelated plugins.
-   *
-   * @param pluginId - Stable plugin namespace identifier.
-   * @param value - Serializable namespace value.
-   * @returns No value.
-   */
-  set(pluginId: string, value: unknown): void {
-    assertPortableValue(value, "pluginData");
-    this.crdt.transact(() => this.root.set(this.requireId(pluginId), clone(value) as CRDTType));
-  }
-
-  /**
-   * Reads one detached field from an object-valued namespace.
-   * @param pluginId - Stable plugin namespace identifier.
-   * @param key - Field name inside the namespace.
-   * @returns Detached field value, or undefined when absent.
-   */
-  getField<Value = unknown>(pluginId: string, key: string): Value | undefined {
-    const id = this.requireId(pluginId);
-    const current = this.root.get(id);
-    let value: unknown;
-    if (isCRDTMap(current)) {
-      value = current.get(key);
-    } else if (current && typeof current === "object" && !Array.isArray(current)) {
-      value = (current as Record<string, unknown>)[key];
-    }
-    return value === undefined ? undefined : (clone(value) as Value);
-  }
-
-  /**
-   * Sets one portable field while preserving independently collaborative siblings.
-   * @param pluginId - Stable plugin namespace identifier.
-   * @param key - Field name inside the namespace.
-   * @param value - Portable field value.
-   * @returns No value.
-   */
-  setField(pluginId: string, key: string, value: unknown): void {
-    assertPortableValue(value, "pluginData");
-    const id = this.requireId(pluginId);
-    this.crdt.transact(() => this.requireMap(id).set(key, clone(value) as CRDTType));
-  }
-
-  /**
-   * Deletes one field without replacing sibling values.
-   * @param pluginId - Stable plugin namespace identifier.
-   * @param key - Field name inside the namespace.
-   * @returns Whether the field existed.
-   */
-  deleteField(pluginId: string, key: string): boolean {
-    const id = this.requireId(pluginId);
-    const current = this.root.get(id);
-    const existed = isCRDTMap(current)
-      ? current.has(key)
-      : Boolean(
-          current && typeof current === "object" && !Array.isArray(current) && key in current,
-        );
-    if (existed) {
-      this.crdt.transact(() => this.requireMap(id).delete(key));
-    }
-    return existed;
-  }
-
-  /**
-   * Removes one namespace.
-   *
-   * @param pluginId - Stable plugin namespace identifier.
-   * @returns Whether a namespace existed.
-   */
-  delete(pluginId: string): boolean {
-    const id = this.requireId(pluginId);
-    const existed = this.root.has(id);
-    if (existed) {
-      this.crdt.transact(() => this.root.delete(id));
-    }
-    return existed;
+  getPluginData(pluginId: string): PluginData {
+    return new PluginDataImpl(this.requireId(pluginId), this.storage);
   }
 
   /** @returns Detached data for every persisted plugin namespace. */
-  getAll(): Record<string, unknown> {
-    return clone(this.root.toObject() as Record<string, unknown>);
+  getAll(): Record<string, PortableValue> {
+    return readPluginValue<Record<string, PortableValue>>(this.storage.root);
   }
 
   /**
    * Replaces every plugin namespace from a document snapshot.
    *
    * @param values - Portable namespace data keyed by plugin ID.
-   * @returns No value.
+   * @returns Surviving object paths retain their shared maps, including nested fields.
+   * @throws If the snapshot contains non-portable data.
    */
-  load(values: Record<string, unknown>): void {
+  load(values: Record<string, PortableValue>): void {
     assertPortableRecord(values, "pluginData");
-    this.crdt.transact(() => this.mergeMap(this.root, values));
+    this.storage.crdt.transact(() =>
+      mergeMap(this.storage.crdt, this.storage.root, values, "snapshot"),
+    );
   }
 
   /**
-   * Materializes an object namespace as an internal collaborative map.
-   * @param id - Validated namespace identifier.
-   * @returns Attached collaborative namespace map.
+   * Releases the shared root observer before document storage is destroyed.
+   *
+   * @returns Plugin views no longer receive document updates.
    */
-  private requireMap(id: string): CRDTMap<Record<string, CRDTType>> {
-    const current = this.root.get(id);
-    if (isCRDTMap(current)) {
-      return current;
-    }
-    if (
-      current !== undefined &&
-      (!current || typeof current !== "object" || Array.isArray(current))
-    ) {
-      throw new Error(`Plugin data ${id} is not an object namespace`);
-    }
-    const map = this.crdt.createDetachedMap<Record<string, CRDTType>>();
-    if (current) {
-      assignMap(map, current as Record<string, unknown>);
-    }
-    this.root.set(id, map);
-    return map;
+  destroy(): void {
+    this.stopObserving();
   }
 
   /**
@@ -168,34 +90,16 @@ export class DocumentPluginDataManager implements DocumentPluginDataManagerApi {
    *
    * @param pluginId - Candidate plugin namespace identifier.
    * @returns Trimmed nonempty identifier.
+   * @throws If the identifier is empty or unsafe in a snapshot.
    */
   private requireId(pluginId: string): string {
     const id = pluginId.trim();
+    if (isDangerousKey(id)) {
+      throw new TypeError("Unsafe plugin data ID");
+    }
     if (!id) {
       throw new Error("Plugin data ID is required");
     }
     return id;
-  }
-
-  /**
-   * Preserves existing shared child maps while replacing portable fields.
-   *
-   * @param map - Collaborative map to reconcile in place.
-   * @param values - Complete portable fields that should remain after reconciliation.
-   * @returns No value.
-   */
-  private mergeMap(map: CRDTMap<Record<string, CRDTType>>, values: Record<string, unknown>): void {
-    [...map.keys()].filter((key) => !(key in values)).forEach((key) => map.delete(key));
-    Object.entries(values).forEach(([key, value]) => {
-      const current = map.get(key);
-      if (isCRDTMap(current) && value && typeof value === "object" && !Array.isArray(value)) {
-        this.mergeMap(
-          current as CRDTMap<Record<string, CRDTType>>,
-          value as Record<string, unknown>,
-        );
-      } else if (value !== undefined) {
-        map.set(key, clone(value) as CRDTType);
-      }
-    });
   }
 }
