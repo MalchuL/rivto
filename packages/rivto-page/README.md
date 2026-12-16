@@ -139,7 +139,7 @@ extension that contributes content. The host owns the layout and its lifetime.
 ```ts
 import { SideLayoutController } from "@chulane/rivto-page";
 
-const layout = new SideLayoutController();
+const layout = new SideLayoutController(adapter.blocks);
 const notes = layout.addColumn("notes");
 const stop = layout.subscribe(() => console.log(layout.snapshot));
 const id = notes.append("block-1", "Check this paragraph");
@@ -152,10 +152,15 @@ layout.removeColumn(notes);
 layout.destroy();
 ```
 
-Indices are local to a block in one column. The model accepts a nonblank block
-ID before the row mounts and retains it across virtual unmounts. The host decides
-when to clear items for a permanently deleted block. All columns share the controller's
-protected `generateId()` method for item IDs. It defaults to `crypto.randomUUID()`,
+Indices are local to a block in one column. Pass the same `BlockEditorBlocks`
+as the Page editor. Each insertion requires a nonblank ID accessible through
+that adapter. The row can be unmounted or collapsed. Columns share one removal
+subscription per block. Deletion clears its temporary items across all columns
+in one update. Restoring the block does not restore temporary content.
+Adapters without `subscribeBlockRemoval` rely on node notifications and clear
+items when the block becomes inaccessible in the adapter's scope.
+
+All columns share the controller's protected `generateId()` method for item IDs. It defaults to `crypto.randomUUID()`,
 which requires a secure context in browsers. Overrides must supply unique,
 nonblank item IDs across the layout.
 

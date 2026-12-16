@@ -1,5 +1,7 @@
 /** Owns the ordered side columns and membership subscriptions of one Page instance. */
 import { Listeners } from "@chulane/rivto-utils";
+import { hasBlock, subscribeBlockRemoval } from "../adapter/block-membership-utils";
+import type { BlockEditorBlocks } from "../adapter/types";
 import { MountedSideColumn } from "./columns/side-column";
 import type { SideColumn } from "./columns/types";
 import type { SideColumnSnapshot } from "./types";
@@ -12,7 +14,7 @@ import type { SideColumnSnapshot } from "./types";
  *
  * @example
  * ```ts
- * const layout = new SideLayoutController();
+ * const layout = new SideLayoutController(adapter.blocks);
  * const notes = layout.addColumn("notes");
  * const id = notes.append("block-1", "Check this paragraph");
  * notes.remove(id);
@@ -20,10 +22,25 @@ import type { SideColumnSnapshot } from "./types";
  * ```
  */
 export class SideLayoutController {
+  /** Maps each block ID to the removal observer disposer shared by all columns using that block. */
+  private readonly blockRemovalSubscriptions = new Map<string, () => void>();
   private readonly columns = new Map<string, MountedSideColumn>();
   private readonly listeners = new Listeners<{ changed: void }>();
+  /**
+   * Keeps the ordered array of column snapshots stable between notifications.
+   * Publishing clears it so the next read builds a new array while reusing
+   * the snapshots of unchanged columns.
+   */
   private cachedSnapshot?: readonly SideColumnSnapshot[];
   private destroyed = false;
+
+  /**
+   * Binds the layout to the block source for this Page without reading the full tree.
+   *
+   * @param blocks - Borrowed Page blocks. One removal observer is shared across all
+   * columns using a block and released when its last temporary item disappears.
+   */
+  constructor(private readonly blocks: BlockEditorBlocks) {}
 
   /**
    * Reads all columns in creation order, including empty columns.
@@ -62,11 +79,11 @@ export class SideLayoutController {
     }
     const column = new MountedSideColumn(
       id,
-      () => this.generateId(),
-      () => this.publish(),
+      (blockAnchorId) => this.prepareItemInsertion(blockAnchorId),
+      (removedBlockAnchorIds) => this.notifyLayoutChanged(removedBlockAnchorIds),
     );
     this.columns.set(id, column);
-    this.publish();
+    this.notifyLayoutChanged();
     return column;
   }
 
@@ -85,7 +102,7 @@ export class SideLayoutController {
    *
    * @param column - Handle returned by addColumn or getColumn.
    * @returns False for foreign or stale handles, even if a newer column has the same ID.
-   * @throws If a listener fails after the column is detached.
+   * @throws If a block disposer or a listener fails after the column is detached.
    */
   removeColumn(column: SideColumn): boolean {
     const mounted = this.columns.get(column.id);
@@ -93,8 +110,7 @@ export class SideLayoutController {
       return false;
     }
     this.columns.delete(column.id);
-    mounted.detach();
-    this.publish();
+    this.notifyLayoutChanged(mounted.detach());
     return true;
   }
 
@@ -102,7 +118,7 @@ export class SideLayoutController {
    * Permanently detaches all columns and releases subscriptions.
    *
    * @returns Publishes the empty layout once. Repeated calls have no effect.
-   * @throws Reports final listener failures after clearing all registrations.
+   * @throws Reports observer and final listener failures after clearing all registrations.
    */
   destroy(): void {
     if (this.destroyed) {
@@ -114,7 +130,7 @@ export class SideLayoutController {
     }
     this.columns.clear();
     try {
-      this.publish();
+      this.notifyLayoutChanged([...this.blockRemovalSubscriptions.keys()]);
     } finally {
       this.listeners.clear();
     }
@@ -134,6 +150,62 @@ export class SideLayoutController {
   }
 
   /**
+   * Validates every insertion against the current Page scope before allocating an ID.
+   *
+   * @param blockAnchorId - Block ID shared by all columns displaying content for this block.
+   * @returns The generated identity once removal observation is active.
+   * @throws If the block is inaccessible or disappears during setup, or the host fails.
+   */
+  private prepareItemInsertion(blockAnchorId: string): string {
+    if (!hasBlock(this.blocks, blockAnchorId)) {
+      throw new Error(`Missing or inaccessible side anchor "${blockAnchorId}"`);
+    }
+    const id = this.generateId();
+    this.ensureBlockRemovalSubscription(blockAnchorId);
+    return id;
+  }
+
+  /**
+   * Shares one removal subscription across all columns attached to this block.
+   *
+   * If the host reports deletion during setup, release the new subscription
+   * and abort the insertion before the column stores any content.
+   *
+   * @param blockAnchorId - Existing block whose removal clears its temporary items.
+   * @returns The layout is observing this block through a new or existing subscription.
+   * @throws If registration fails or the block disappears during setup.
+   */
+  private ensureBlockRemovalSubscription(blockAnchorId: string): void {
+    if (this.blockRemovalSubscriptions.has(blockAnchorId)) {
+      return;
+    }
+    // A host can report deletion during registration, before returning its disposer.
+    let removed = false;
+    const stop = subscribeBlockRemoval(this.blocks, blockAnchorId, () => {
+      if (removed) {
+        return;
+      }
+      removed = true;
+      if (this.blockRemovalSubscriptions.has(blockAnchorId)) {
+        // Calling clear() here would let subscribers see the deleted block in
+        // columns we haven't reached yet. Publish once after all columns are clean.
+        for (const column of this.columns.values()) {
+          column.clearAnchorSilently(blockAnchorId);
+        }
+        this.notifyLayoutChanged([blockAnchorId]);
+      }
+    });
+    if (removed) {
+      stop();
+      throw new Error(`Side anchor "${blockAnchorId}" disappeared during registration`);
+    }
+    this.blockRemovalSubscriptions.set(blockAnchorId, () => {
+      removed = true;
+      stop();
+    });
+  }
+
+  /**
    * Guards operations that would attach resources to a disposed Page.
    *
    * @returns The layout still accepts subscriptions and columns.
@@ -148,11 +220,49 @@ export class SideLayoutController {
   /**
    * Invalidates the layout snapshot before notifying views synchronously.
    *
-   * @returns Every captured listener has been called.
-   * @throws AggregateError after all listeners have run if any failed.
+   * @param removedBlockAnchorIds - Blocks dropped by a column, possibly still used by another column.
+   * @returns Unused observers have been released and every captured listener has been called.
+   * @throws AggregateError after all listeners have run if cleanup or notification failed.
    */
-  private publish(): void {
+  private notifyLayoutChanged(removedBlockAnchorIds: readonly string[] = []): void {
     this.cachedSnapshot = undefined;
-    this.listeners.emitAndCollectErrors("changed", "Side layout notification failed");
+    const errors = removedBlockAnchorIds.length
+      ? this.releaseUnusedBlockSubscriptions(removedBlockAnchorIds)
+      : [];
+    for (const listener of this.listeners.snapshot("changed")) {
+      try {
+        listener();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) {
+      throw new AggregateError(errors, "Side layout update failed");
+    }
+  }
+
+  /**
+   * Stops observing blocks once their last item has been removed from every column.
+   *
+   * @param removedBlockAnchorIds - IDs dropped by the edited column or by the entire layout.
+   * @returns Disposal errors collected so all remaining observers and layout listeners
+   * can still be processed before the caller reports failures.
+   */
+  private releaseUnusedBlockSubscriptions(removedBlockAnchorIds: readonly string[]): unknown[] {
+    const errors: unknown[] = [];
+    const columns = [...this.columns.values()];
+    for (const blockAnchorId of removedBlockAnchorIds) {
+      if (columns.some((column) => column.hasAnchor(blockAnchorId))) {
+        continue;
+      }
+      const stop = this.blockRemovalSubscriptions.get(blockAnchorId);
+      this.blockRemovalSubscriptions.delete(blockAnchorId);
+      try {
+        stop?.();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    return errors;
   }
 }
