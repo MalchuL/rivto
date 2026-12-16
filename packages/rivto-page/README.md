@@ -131,6 +131,40 @@ container also works. Supply CSS lengths with units or CSS expressions. CSS cust
 properties are presentation details, not persisted block data. The provider does not
 bridge variables into detached portals.
 
+## Side columns and block anchors
+
+Create one `SideLayoutController` per Page instance. Pass a `SideColumn` to an
+extension that contributes content. The host owns the layout and its lifetime.
+
+```ts
+import { SideLayoutController } from "@chulane/rivto-page";
+
+const layout = new SideLayoutController();
+const notes = layout.addColumn("notes");
+const stop = layout.subscribe(() => console.log(layout.snapshot));
+const id = notes.append("block-1", "Check this paragraph");
+notes.prepend("block-1", "Read first");
+notes.insert("block-1", 1, "Read second");
+notes.remove(id);
+notes.clear("block-1");
+stop();
+layout.removeColumn(notes);
+layout.destroy();
+```
+
+Indices are local to a block in one column. The model accepts a nonblank block
+ID before the row mounts and retains it across virtual unmounts. The host decides
+when to clear items for a permanently deleted block. All columns share the controller's
+protected `generateId()` method for item IDs. It defaults to `crypto.randomUUID()`,
+which requires a secure context in browsers. Overrides must supply unique,
+nonblank item IDs across the layout.
+
+Read `layout.snapshot` once for initial state. Each change invalidates the layout
+and reuses snapshots of unaffected columns. Within a column, groups follow the
+order in which their first items were added. This order does not describe the
+vertical positions of blocks on screen. Content is local to this Page and is
+never rendered or persisted by the controller.
+
 ## Tailwind CSS and shadcn/ui
 
 Structural classes use Tailwind CSS v4 through `@apply`, preserving the public names
