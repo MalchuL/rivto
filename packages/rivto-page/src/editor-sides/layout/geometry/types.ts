@@ -1,8 +1,15 @@
 /**
- * Pure vertical geometry for components anchored to a block in one side column.
+ * Describes the document block that a side item belongs to, called its anchor.
+ * It contains the block ID and two pairs of vertical coordinates. One pair
+ * describes the block's own row. The other describes the whole visible block.
  *
- * The four anchor offsets share the positioning container's top as their origin.
- * The side item's height is a length. Its vertical position is calculated later.
+ * To center a note beside a paragraph, use the paragraph's own row. To place
+ * the note below the paragraph and all its visible children, use the whole block.
+ * These edges can differ when a block has padding or contains nested blocks.
+ *
+ * All four edges are distances in CSS pixels from the top of the layout
+ * container. The side item's height is measured separately. Its position
+ * is calculated after the column's alignment and spacing rules are known.
  *
  * ```text
  * 0 px ───────────────── top of positioning container ───────────────
@@ -19,101 +26,95 @@
  * ```
  */
 export interface BlockAnchorMeasurement {
-  /** Original block ID used to collect one ordered group of components. */
+  /** Document block ID. Side items with this ID in the same column form one ordered list. */
   readonly id: string;
-  /** Top of the anchor's own row relative to the positioning container in CSS pixels. */
+  /** Where the block's own row starts, in CSS pixels from the top of the layout container. */
   readonly rowTop: number;
-  /** Bottom of the same row, excluding descendants, in the same coordinate system. */
+  /** Where that row ends, measured from the same origin and excluding child blocks. */
   readonly rowBottom: number;
-  /** Top of the owning block shell including its visible descendants. */
+  /** Top edge of the outer element containing the row and its visible children. */
   readonly blockTop: number;
-  /** End of the owning block shell including its visible descendants. */
+  /** Bottom edge of the outer element, below the last visible child if there is one. */
   readonly blockBottom: number;
 }
 
-/** One measured side item and the block it follows during this layout pass. */
+/**
+ * Describes a single side item before its vertical position is calculated.
+ *
+ * The column needs the item's ID, its rendered height in CSS pixels and the
+ * ID and vertical bounds of its document block (`anchor`). For example, a
+ * 50px note beside a paragraph has `height: 50` even if the paragraph's
+ * own row is only 30px tall.
+ *
+ * Two notes beside the same paragraph have separate IDs and may have different
+ * heights. They share the paragraph's measurements through `anchor`. The layout
+ * uses their order in the column to decide which note goes first.
+ */
 export interface SideColumnItemMeasurement {
-  /** Stable item ID used in the resulting position map. */
+  /** Stable ID of the side item. Use it to look up this item's calculated position. */
   readonly id: string;
-  /** Item height in CSS pixels. */
+  /** Height of the rendered side item in CSS pixels, excluding the gap to the next item. */
   readonly height: number;
-  /** All items attached to this block can share the same measurement. */
+  /** Block ID and edges of its own row and entire visible subtree, shared by items beside that block. */
   readonly anchor: BlockAnchorMeasurement;
 }
 
-/** Vertical placement rules for a single column, supplied for each calculation. */
-export interface SideColumnLayout {
+/**
+ * Describes where the top edge of one side item would fall beside its
+ * block (`idealTop`) and where the column will actually display it (`top`).
+ *
+ * Both values are in CSS pixels from the top of the layout container. They
+ * are equal when the item stays aligned with its block. If a note would cover
+ * another note, the column may move it up or down. Only `top` reflects that move.
+ */
+export interface SideItemPosition {
   /**
-   * Nonnegative gap in CSS pixels within a stack and between non-overlapping stacks.
-   * Items attached to the same block always keep this gap, even with overlap set to "allow".
+   * Vertical position relative to the layout container before resolving
+   * collisions with items attached to other blocks.
    *
-   * ```text
-   * Block B     ┌──────────┐
-   *             │ Item B1  │
-   *             └──────────┘
-   *                          ↕ gap
-   *             ┌──────────┐
-   *             │ Item B2  │
-   *             └──────────┘
-   * ```
+   * Alignment determines where the first item starts. Each subsequent item
+   * attached to the same block starts one gap below the previous item's bottom.
+   * For example, if the first item starts at 100px and is 50px tall, a 10px
+   * gap puts the second item at 100 + 50 + 10 = 160px.
    */
-  readonly gap: number;
+  readonly idealTop: number;
   /**
-   * Top, center and bottom use the anchor row. Before and after use the visible subtree.
-   * Each label shows an alternative alignment for the entire stack attached to block B,
-   * before resolving collisions with stacks attached to blocks A and C.
-   *
-   * ```text
-   * ┌──────────────────────┐
-   * │ Block A              │
-   * └──────────────────────┘
-   *
-   * ┌──────────────────────┐ ── before  (stack ends here)
-   * │ ┌──────────────────┐ │ ── top     (stack starts here)
-   * │ │ Block B row      │ │ ── center  (stack midpoint)
-   * │ └──────────────────┘ │ ── bottom  (stack ends here)
-   * │     ┌──────────────┐ │
-   * │     │ Child of B   │ │
-   * │     └──────────────┘ │
-   * └──────────────────────┘ ── after   (stack starts here)
-   *
-   * ┌──────────────────────┐
-   * │ Block C              │
-   * └──────────────────────┘
-   * ```
+   * Where to draw the item after accounting for items attached to other blocks.
+   * For example, if the previous note ends at 50px and the gap is 10px, the
+   * "down" rule moves a note with an idealTop of 30px to a top of 60px.
    */
-  readonly alignment: "before" | "top" | "center" | "bottom" | "after";
-  /**
-   * Push later stacks down, share displacement across collisions, or allow stacks to overlap.
-   * For example, two 50px stacks starting at 100px and 130px need 30px more separation
-   * to leave a 10px gap. Each range below shows the resulting top and bottom in CSS pixels.
-   *
-   * With "top" alignment, stack A starts at block A and stack B at block B before
-   * collision resolution. The document stays fixed. Read each column from top to
-   * bottom on the same vertical axis. A + B means both stacks occupy that interval.
-   *
-   * ```text
-   * CSS px     Document       allow          down           uniform
-   *                          (overlap)      (B ↓ 30px)     (A up, B down)
-   *  70–85   │ Previous │
-   *  85–100  │          │                                  │   A   │ ↑ 15px
-   *          ├──────────┤
-   * 100–130  │ Block A  │    │   A   │      │   A   │      │   A   │
-   *          ├──────────┤
-   * 130–135  │ Block B  │    │ A + B │      │   A   │      │   A   │
-   * 135–145  │          │    │ A + B │      │   A   │       ↕ 10px
-   * 145–150  │          │    │ A + B │      │   A   │      │   B   │ ↓ 15px
-   * 150–160  │          │    │   B   │       ↕ 10px        │   B   │
-   *          ├──────────┤
-   * 160–180  │ Next     │    │   B   │      │   B   │      │   B   │
-   * 180–195  │          │                   │   B   │      │   B   │
-   * 195–210  │          │                   │   B   │
-   *
-   *             Stack A       Stack B       Space between stacks
-   * allow       100–150       130–180       20px overlap
-   * down        100–150       160–210       10px gap
-   * uniform      85–135       145–195       10px gap
-   * ```
-   */
-  readonly overlap: "down" | "uniform" | "allow";
+  readonly top: number;
 }
+
+/**
+ * Represents all side items attached to one document block in one column.
+ * The column moves them together as a stack, keeping their order and gaps.
+ *
+ * ```text
+ * Document             Side column
+ *
+ * ┌──────────────┐     ┌──────────────┐ ─┐
+ * │ Block A      │     │ Comment      │  │
+ * └──────────────┘     └──────────────┘  │
+ *                             ↕ gap      │ SideItemStack A
+ *                      ┌──────────────┐  │
+ *                      │ Button       │  │
+ *                      └──────────────┘ ─┘
+ *
+ * ┌──────────────┐     ┌──────────────┐ ─┐
+ * │ Block B      │     │ Note         │  │ SideItemStack B
+ * └──────────────┘     └──────────────┘ ─┘
+ * ```
+ *
+ * For example, a 30px comment and a 50px button with an 8px gap occupy 88px.
+ * To center them beside the block, align the middle of those 88px with the
+ * middle of the block's row.
+ */
+export type SideItemStack = {
+  /** ID and vertical bounds of the document block that all items in this stack follow. */
+  readonly anchor: BlockAnchorMeasurement;
+  /** Measurements in the order chosen for this block, even when other stacks may overlap it. */
+  readonly items: SideColumnItemMeasurement[];
+  /** Total height in CSS pixels, including gaps between items and excluding space outside the stack. */
+  height: number;
+};
