@@ -1,5 +1,5 @@
 /** Adjacent block gaps in a partially rendered document. */
-import { getBlockGapAfter } from "../block-gap";
+import { getBlockGapAfter } from "..";
 
 test("shares a final leaf boundary only across consecutive mounted root indices", () => {
   const tree = document.createElement("div");

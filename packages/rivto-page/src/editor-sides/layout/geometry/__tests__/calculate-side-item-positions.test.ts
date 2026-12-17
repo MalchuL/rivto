@@ -1,7 +1,6 @@
 /** Anchored stacks, visual order and collision policies for a single column. */
-import { calculateSideItemPositions } from "../calculate-side-item-positions";
-import type { SideColumnItemMeasurement } from "../types";
-import type { SideColumnLayout } from "../../types";
+import { calculateSideItemPositions, type SideColumnItemMeasurement } from "..";
+import type { SideColumnLayout } from "../..";
 
 const defaultLayout: SideColumnLayout = {
   alignment: "center",

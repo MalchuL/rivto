@@ -2,8 +2,7 @@
 import { Listeners } from "@chulane/rivto-utils";
 import { hasBlock, subscribeBlockRemoval } from "../adapter/block-membership-utils";
 import type { BlockEditorBlocks } from "../adapter/types";
-import { MountedSideColumn } from "./columns/side-column";
-import type { SideColumn } from "./columns/types";
+import { MountedSideColumn, type SideColumn } from "./columns";
 import type { SideColumnSnapshot } from "./types";
 
 /**

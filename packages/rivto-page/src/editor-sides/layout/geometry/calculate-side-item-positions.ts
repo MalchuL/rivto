@@ -1,6 +1,7 @@
 /** Vertical group alignment and collision resolution within an independent column. */
-import type { SideColumnItemMeasurement, SideItemPosition, SideItemStack } from "./types";
-import { resolveUniformStackCollisions } from "./utils/resolve-uniform-stack-collisions";
+import type { SideColumnItemMeasurement, SideItemPosition } from "./types";
+import type { SideItemStack } from "./internal-types";
+import { resolveUniformStackCollisions } from "./utils";
 import type { SideColumnLayout } from "../types";
 
 /**

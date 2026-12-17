@@ -108,6 +108,38 @@ Sources include the [established writing terminology and discouraged synonyms](C
 
 Sources include the [Page adapter](packages/rivto-page/src/adapter/types.ts), [block editor and registrations](packages/rivto-page/README.md), [layout primitives](packages/rivto-page/src/presentation/components/block-layout/README.md), [drop contracts](packages/rivto-page/src/editor/drag-and-drop/types.ts), [block handle](packages/react-rivto-editor/src/extensions/built-ins/block-handle/extension.ts) and [trailing block](packages/react-rivto-editor/src/extensions/built-ins/page/trailing-block/types.ts).
 
+### Browser viewport and side column coordinates
+
+| Term                                     | Meaning in Rivto                                                                                                                                                            |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Browser viewport**                     | The area where the browser displays the page, excluding the tabs and address bar. Its top edge is Y = 0.                                                                    |
+| **Layout container**                     | The DOM element shared by the editor and its side columns. Its top edge is Y = 0 for positioning side items.                                                                |
+| **Editor surface**                       | The root DOM element where Page looks up the rendered blocks. It can start below the top of the layout container.                                                           |
+| **Layout container top in the viewport** | `layoutContainerViewportTop` is the Y coordinate of the layout container’s top edge in the browser viewport. It becomes negative when that edge scrolls above the viewport. |
+
+`getBoundingClientRect().top` measures an element’s top edge in CSS pixels from the top of the browser viewport. Y increases downward.
+
+```text
+Viewport Y                                      Container Y
+           Browser tabs and address bar
+    0 px   ┌─ Browser viewport ───────────────┐
+           │  Page header                     │
+  100 px   │ ┌─ layoutContainer ────────────┐ │    0 px
+           │ │                              │ │
+  120 px   │ │ ┌─ editorSurface ─┐          │ │   20 px
+           │ │ │                 │          │ │
+  150 px   │ │ │ [Block A row]   │ [Note A] │ │   50 px
+           │ │ └─────────────────┘          │ │
+           │ └──────────────────────────────┘ │
+           └──────────────────────────────────┘
+```
+
+To align Note A with the top of Block A’s row, measure from the edge the two columns share. The row starts 30 px below the editor surface, but the surface itself starts 20 px below the container. The note therefore needs `rowTop = rowBounds.top - layoutContainerViewportTop = 150 - 100 = 50` px.
+
+When the page scrolls down by 120 px, the row and container move up together. The row now starts at 30 px and the container at −20 px in the viewport. The note stays at `30 - (-20) = 50` px inside the container.
+
+See the [layout elements](packages/rivto-page/src/editor-sides/layout/dom/types.ts) and [block measurements](packages/rivto-page/src/editor-sides/layout/dom/measure-side-column-layout.ts).
+
 ### Block drop geometry and CSS
 
 A pointer near a block edge can choose an insertion boundary. Moving into the block’s own content can choose an inside destination. The layout declares which regions exist, the block behavior determines which moves are allowed, and the feedback stylesheet paints the accepted target. Page outlines and block cards inside the Edgeless viewport share the React host’s geometry values. [Drop contracts](packages/rivto-page/src/editor/drag-and-drop/types.ts) · [Host surface CSS](packages/react-rivto-editor/src/surfaces/page/page-surface.css)

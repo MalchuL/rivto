@@ -2,8 +2,7 @@
 import { BlockLayoutRegions } from "../../../../presentation/components/block-layout/block-layout-regions";
 import { SideColumnSpacing } from "../side-column-spacing";
 import { measureSideColumnLayout } from "../measure-side-column-layout";
-import { observeSideColumnLayout } from "../observe-side-column-layout";
-import type { SideColumnLayout } from "../../types";
+import { observeSideColumnLayout, type SideColumnLayout } from "../..";
 
 /**
  * Supplies viewport bounds in the Jest environment without a DOMRect constructor.

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { TestBlockEditorAdapter } from "../../test-utils/test-block-editor-adapter";
-import { SideLayoutController } from "../side-layout-controller";
+import { SideLayoutController } from "..";
 
 /**
  * Provides existing anchors independently of mounted rows or the display list.

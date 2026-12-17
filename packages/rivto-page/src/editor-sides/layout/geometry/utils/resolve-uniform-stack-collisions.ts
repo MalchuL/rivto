@@ -1,5 +1,5 @@
 /** Shares vertical displacement between stacks when a column uses "uniform" placement. */
-import type { SideItemStack } from "../types";
+import type { SideItemStack } from "../internal-types";
 
 /**
  * Represents consecutive stacks that the "uniform" rule places together.

@@ -1,11 +1,11 @@
-/** Share overflow space between adjacent blocks and restore authored styles on teardown. */
-import { getBlockGapAfter } from "./utils/block-gap";
+/** Temporary CSS margins for neighboring blocks and minimum height for the Page container. */
 import {
+  getBlockGapAfter,
   captureInlineProperty,
   restoreInlineProperty,
   setInlinePixelValue,
-} from "./utils/inline-style-property";
-import type { PositionedSideItem, TrackedInlineProperty } from "./types";
+} from "./utils";
+import type { PositionedSideItem, TrackedInlineProperty } from "./internal-types";
 
 /**
  * Describes a block's margin before a side item needed extra space.
@@ -29,54 +29,92 @@ type SavedBlockMargin = TrackedInlineProperty & {
 type SavedBlockMargins = Record<"margin-top" | "margin-bottom", Map<HTMLElement, SavedBlockMargin>>;
 
 /**
- * Makes room for side items by temporarily adjusting block margins and the
- * minimum height of the Page container. One instance belongs to one mounted
- * layout. Call `restore()` when that layout stops observing the Page.
+ * Moves document blocks apart when a note beside a block is taller than the block itself.
+ *
+ * A note positioned outside normal document flow can extend past its paragraph
+ * without pushing the next paragraph down. This class adds the missing distance
+ * to the block's CSS margins. It also sets the Page container's minimum height
+ * so the last note can extend below the last paragraph.
+ *
+ * The layout observer creates one instance per mounted Page, calls `apply()`
+ * after each measurement and calls `restore()` when observation stops.
  */
 export class SideColumnSpacing {
+  /** Original margins for each block whose top or bottom spacing this layout has changed. */
   private readonly savedMargins: SavedBlockMargins = {
     "margin-top": new Map(),
     "margin-bottom": new Map(),
   };
+  /** Inline min-height and priority to restore when the last note stops needing space. */
   private readonly savedMinHeight: TrackedInlineProperty;
 
   /**
-   * Captures the boundary's authored minimum height before applying any layout reservations.
+   * Saves the container's original inline `min-height` and its CSS priority.
    *
-   * @param layoutContainer - Positioning boundary whose overflow height is owned until this layout is disposed.
+   * Block margins are saved later, when an item first needs extra space at
+   * that edge. Creating this object leaves all styles unchanged.
+   *
+   * @param layoutContainer - Element whose top is the origin of the item coordinates.
+   * Its minimum height can change until the Page stops observing the layout.
    */
   constructor(private readonly layoutContainer: HTMLElement) {
     this.savedMinHeight = captureInlineProperty(layoutContainer.style, "min-height");
   }
 
   /**
-   * Reserves block space for positioned components and retains room for overflow.
+   * Updates the CSS margins around document blocks and the minimum height of
+   * the Page container using the latest positions of all side items.
    *
-   * If a left note extends 20px below a block and a right note extends 30px,
-   * that block needs 30px of extra space. The same rule applies above it.
-   * For blocks that remain mounted, the original margins stay available even
-   * when a measurement temporarily requires no extra space. The container
-   * returns to its original minimum height when no item needs extra room.
+   * Suppose a 30px paragraph has an 80px note aligned with its top. The note
+   * extends 50px below the paragraph. Adding 50px to the paragraph's existing
+   * `margin-bottom` moves the next block down while the paragraph stays 30px tall.
    *
-   * @param positionedItems - Mounted items in their column and anchor list order,
-   * each with its ideal and final offsets relative to the positioning container.
-   * @returns Whether a block margin changed and another measurement is needed.
+   * ```text
+   *      Before apply()                 After apply()
+   *  0   ┌─────────┐  ┌─────────┐       ┌─────────┐  ┌─────────┐
+   *      │ Block A │  │         │       │ Block A │  │         │
+   * 30   └─────────┘  │ Note A  │       └─────────┘  │ Note A  │
+   *      ┌─────────┐  │         │            ↕       │         │
+   *      │ Block B │  │         │        50px extra  │         │
+   *      └─────────┘  │         │            ↕       │         │
+   * 80                └─────────┘       ┌─────────┐  └─────────┘
+   *                                     │ Block B │
+   *                                     └─────────┘
+   * ```
+   *
+   * For each item with `reserveSpace`, compare its preferred position with the
+   * outer edges of its block, including visible children. A note from 80px to
+   * 160px beside a block from 100px to 130px needs 20px above and 30px below.
+   * If several columns use the same edge, the largest request wins. Adjacent
+   * blocks can also share a single gap.
+   *
+   * Block margins use `idealTop` so a shift to avoid another note does not move
+   * the document again. The container's `min-height` uses the largest final
+   * `top + height` among items that request space, so it reaches the lowest note.
+   *
+   * @param positionedItems - All mounted items from one measurement of this Page,
+   * in column and item order. Passing an empty list restores the original margins
+   * and minimum height. Items with `reserveSpace` set to false add no extra space.
+   * @returns True if a block margin changed or was restored. The observer then
+   * measures again because later rows may have moved. A change to the container's
+   * minimum height alone does not set this flag.
    */
   apply(positionedItems: readonly PositionedSideItem[]): boolean {
     const extraSpaceAbove = new Map<HTMLElement, number>();
     const extraSpaceBelow = new Map<HTMLElement, number>();
     const mountedBlocks = new Set<HTMLElement>();
     let containerMinHeight = 0;
-
     for (const item of positionedItems) {
       const { anchor, height, idealTop, top } = item;
       const { blockShell, blockTop, blockBottom } = anchor;
+      // Keep the original margins while the block is mounted, even if it switches to "flow".
       mountedBlocks.add(blockShell);
       if (item.reserveSpace) {
         // Reserving a collision shift would move the next anchor and feed that shift
         // back into the next pass. The ideal top retains the stack's internal gaps.
         const idealBottom = idealTop + height;
-        // Cards on the same block share the space beyond each edge.
+        // Start at zero so an item inside the block cannot shrink an existing margin.
+        // Left and right notes share each edge, so take the largest excess on each side.
         extraSpaceAbove.set(
           blockShell,
           Math.max(extraSpaceAbove.get(blockShell) ?? 0, blockTop - idealTop),
@@ -89,7 +127,8 @@ export class SideColumnSpacing {
         containerMinHeight = Math.max(containerMinHeight, top + height);
       }
     }
-    mergeSharedBlockGaps(extraSpaceAbove, extraSpaceBelow, mountedBlocks);
+    this.mergeSharedBlockGaps(extraSpaceAbove, extraSpaceBelow, mountedBlocks);
+    // Read both original margins before the first CSS write can change the layout.
     this.saveOriginalMargins("margin-top", extraSpaceAbove);
     this.saveOriginalMargins("margin-bottom", extraSpaceBelow);
     const topMarginsChanged = this.updateBlockMargins("margin-top", extraSpaceAbove, mountedBlocks);
@@ -112,9 +151,15 @@ export class SideColumnSpacing {
   }
 
   /**
-   * Restores the inline block margins and boundary minimum height saved by this Page occurrence.
+   * Removes the temporary spacing when the Page stops observing its side columns.
    *
-   * @returns Restores each touched block and the boundary to their previous inline values and priorities.
+   * Restores each saved `margin-top`, `margin-bottom` and the container's
+   * `min-height`, including original units and `!important` priorities. If a
+   * property originally came from a stylesheet, removing the temporary inline
+   * value lets the stylesheet take effect again.
+   *
+   * @returns Restores the original inline styles and releases the saved references
+   * to block elements, including blocks that have already left the DOM.
    */
   restore(): void {
     for (const property of ["margin-top", "margin-bottom"] as const) {
@@ -127,11 +172,18 @@ export class SideColumnSpacing {
   }
 
   /**
-   * Reads authored margins before either edge writes a generated style.
+   * Saves a block's starting margin the first time a note needs room on this edge.
    *
-   * @param property - CSS property for the requested block edge.
-   * @param extraSpaceByBlock - Needed overflow by mounted margin owner.
-   * @returns Saves each original inline value, priority and computed margin once.
+   * The computed pixel value includes stylesheet rules. The original inline value
+   * and priority let us undo the change exactly. Read both edges before changing
+   * either one, and keep the saved values across repeated measurements.
+   *
+   * For example, adding 50px to an 8px margin produces 58px. Reading that 58px
+   * as the starting margin on the next pass would incorrectly increase it to 108px.
+   *
+   * @param property - Which edge to read, `margin-top` or `margin-bottom`.
+   * @param extraSpaceByBlock - Additional CSS pixels needed at that edge of each block.
+   * @returns Saves the original values once per block and edge with a positive request.
    */
   private saveOriginalMargins(
     property: keyof SavedBlockMargins,
@@ -149,14 +201,18 @@ export class SideColumnSpacing {
   }
 
   /**
-   * Applies reserved space while retaining and restoring each block's original margin.
+   * Writes the original margin plus the extra pixels required at one edge of each block.
    *
-   * The active layout retains each original inline margin for restoration.
+   * If a note shrinks or disappears, restore the original inline value when no
+   * extra space is needed. A block still in use keeps its saved starting margin
+   * in case the note expands again. Once the block leaves the layout, release
+   * its saved entry after restoring its style.
    *
-   * @param property - CSS margin property for the edge being reserved.
-   * @param extraSpaceByBlock - Extra margin needed for each reserved side item.
-   * @param mountedBlocks - Blocks whose side items remain mounted.
-   * @returns Whether any inline block margin changed.
+   * @param property - Which edge to update, `margin-top` or `margin-bottom`.
+   * @param extraSpaceByBlock - Extra CSS pixels per block after combining requests
+   * from all columns. A missing entry means this edge needs no extra space.
+   * @param mountedBlocks - Blocks with mounted items and parents that supply a shared margin.
+   * @returns True if writing or restoring a margin changed the inline CSS value or priority.
    */
   private updateBlockMargins(
     property: keyof SavedBlockMargins,
@@ -181,41 +237,56 @@ export class SideColumnSpacing {
     }
     return changed;
   }
-}
 
-/**
- * Reserves a gap between adjacent blocks once. If the upper block needs 20px
- * below it and the lower block needs 30px above it, the shared gap needs 30px.
- *
- * An inserted sibling changes adjacency on the next pass. The original items
- * stay attached to their own blocks even when a shared gap is reserved once.
- *
- * @param extraSpaceAbove - Upper overflow per anchor, consumed when the preceding shell owns the gap.
- * @param extraSpaceBelow - Lower overflow per anchor, merged onto the outermost boundary owner.
- * @param mountedBlocks - Active block shells, extended with ancestor margin owners.
- * @returns Updates both maps to charge only the largest reservation at each boundary.
- */
-function mergeSharedBlockGaps(
-  extraSpaceAbove: Map<HTMLElement, number>,
-  extraSpaceBelow: Map<HTMLElement, number>,
-  mountedBlocks: Set<HTMLElement>,
-): void {
-  for (const [block, spaceBelow] of extraSpaceBelow) {
-    if (spaceBelow <= 0) {
-      continue;
-    }
-    const { blockAbove, blockBelow } = getBlockGapAfter(block);
-    mountedBlocks.add(blockAbove);
-    if (blockAbove !== block) {
-      extraSpaceBelow.delete(block);
-    }
-    const spaceAboveNextBlock = blockBelow ? (extraSpaceAbove.get(blockBelow) ?? 0) : 0;
-    extraSpaceBelow.set(
-      blockAbove,
-      Math.max(extraSpaceBelow.get(blockAbove) ?? 0, spaceBelow, spaceAboveNextBlock),
-    );
-    if (blockBelow) {
-      extraSpaceAbove.delete(blockBelow);
+  /**
+   * Combines requests for the same gap between two neighboring document blocks.
+   *
+   * If a note beside A extends 20px below it and a note beside B extends 30px
+   * above it, both can use the same 30px. Adding both margins would create 50px.
+   *
+   * ```text
+   * ┌─ Block A ─┐   extraSpaceBelow[A] = 20px
+   * └───────────┘
+   *       ↕         30px added to A's bottom margin
+   * ┌───────────┐
+   * └─ Block B ─┘   extraSpaceAbove[B] = 30px
+   * ```
+   *
+   * Store the larger request below A and remove the matching request above B.
+   * If A is the last child in an outline, the outer parent can supply the bottom
+   * margin so adding space does not increase the measured height of that parent.
+   * Recheck neighbors on every pass because inserting a block changes which
+   * gap is shared. Each note stays attached to its original block.
+   *
+   * @param extraSpaceAbove - Extra pixels requested above each block. Entries
+   * covered by a preceding block's bottom margin are removed in place.
+   * @param extraSpaceBelow - Extra pixels requested below each block. Shared
+   * requests move to the block that will receive the bottom margin.
+   * @param mountedBlocks - Also keeps any parent that now supplies a bottom margin.
+   * @returns Updates both maps and the set of blocks without writing CSS.
+   */
+  private mergeSharedBlockGaps(
+    extraSpaceAbove: Map<HTMLElement, number>,
+    extraSpaceBelow: Map<HTMLElement, number>,
+    mountedBlocks: Set<HTMLElement>,
+  ): void {
+    for (const [block, spaceBelow] of extraSpaceBelow) {
+      if (spaceBelow <= 0) {
+        continue;
+      }
+      const { blockAbove, blockBelow } = getBlockGapAfter(block);
+      mountedBlocks.add(blockAbove);
+      if (blockAbove !== block) {
+        extraSpaceBelow.delete(block);
+      }
+      const spaceAboveNextBlock = blockBelow ? (extraSpaceAbove.get(blockBelow) ?? 0) : 0;
+      extraSpaceBelow.set(
+        blockAbove,
+        Math.max(extraSpaceBelow.get(blockAbove) ?? 0, spaceBelow, spaceAboveNextBlock),
+      );
+      if (blockBelow) {
+        extraSpaceAbove.delete(blockBelow);
+      }
     }
   }
 }

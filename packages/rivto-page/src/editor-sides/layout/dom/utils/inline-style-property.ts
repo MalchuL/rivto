@@ -1,5 +1,5 @@
 /** Preserve authored CSS while applying temporary Page reservations. */
-import type { TrackedInlineProperty } from "../types";
+import type { TrackedInlineProperty } from "../internal-types";
 
 /**
  * The part of an element's inline style needed to temporarily change one CSS property.

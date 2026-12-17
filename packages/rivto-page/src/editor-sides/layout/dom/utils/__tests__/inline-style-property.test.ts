@@ -1,9 +1,5 @@
 /** Temporary inline writes respect the browser serialization and authored priorities. */
-import {
-  captureInlineProperty,
-  restoreInlineProperty,
-  setInlinePixelValue,
-} from "../inline-style-property";
+import { captureInlineProperty, restoreInlineProperty, setInlinePixelValue } from "..";
 
 test("does not repeat normalized writes and restores the authored style exactly", () => {
   let value = "3em";
