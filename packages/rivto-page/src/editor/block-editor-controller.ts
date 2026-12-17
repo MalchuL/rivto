@@ -9,6 +9,7 @@ import { BlockEditorExtensions } from "./extensions/block-editor-extensions";
 import { BlockEditorEvents } from "./events/block-editor-events";
 import { BlockSlotRegistry } from "../presentation/slots/block-slot-registry";
 import { BlockRendererRegistry } from "../presentation/renderers/block-renderer-registry";
+import { hasBlock, subscribeBlockRemoval } from "../adapter/block-membership-utils";
 import type { BlockEditorAdapter } from "../adapter/types";
 import type { BlockEditorNodeApi } from "./blocks/block-editor-node-api";
 import { BlockEditorNode } from "./blocks/block-editor-node";
@@ -82,24 +83,10 @@ export class BlockEditorController implements BlockEditorApi {
   constructor({ adapter, fallbackRenderer }: BlockEditorOptions) {
     this.adapter = adapter;
     const { blocks } = adapter;
-    /**
-     * Reads adapter membership without projecting a node when supported.
-     *
-     * @param id - Candidate block identity in the adapter's readable scope.
-     * @returns Whether the block is available to this editor.
-     * @throws Propagates host read failures.
-     */
-    const hasBlock = (id: string) => blocks.hasBlock?.(id) ?? blocks.getBlockNode(id) !== undefined;
-    this.viewState = new ViewStateStore(hasBlock, (id, remove) => {
-      if (blocks.subscribeBlockRemoval) {
-        return blocks.subscribeBlockRemoval(id, remove);
-      }
-      return blocks.subscribeBlockNode(id, () => {
-        if (!hasBlock(id)) {
-          remove();
-        }
-      });
-    });
+    this.viewState = new ViewStateStore(
+      (id) => hasBlock(blocks, id),
+      (id, onRemove) => subscribeBlockRemoval(blocks, id, onRemove),
+    );
     this.extensions = new BlockEditorExtensions(this);
     this.slots = new BlockSlotRegistry(this.extensions);
     this.renderers = new BlockRendererRegistry(this.extensions, fallbackRenderer);

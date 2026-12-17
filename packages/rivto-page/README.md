@@ -131,6 +131,45 @@ container also works. Supply CSS lengths with units or CSS expressions. CSS cust
 properties are presentation details, not persisted block data. The provider does not
 bridge variables into detached portals.
 
+## Side columns and block anchors
+
+Create one `SideLayoutController` per Page instance. Pass a `SideColumn` to an
+extension that contributes content. The host owns the layout and its lifetime.
+
+```ts
+import { SideLayoutController } from "@chulane/rivto-page";
+
+const layout = new SideLayoutController(adapter.blocks);
+const notes = layout.addColumn("notes");
+const stop = layout.subscribe(() => console.log(layout.snapshot));
+const id = notes.append("block-1", "Check this paragraph");
+notes.prepend("block-1", "Read first");
+notes.insert("block-1", 1, "Read second");
+notes.remove(id);
+notes.clear("block-1");
+stop();
+layout.removeColumn(notes);
+layout.destroy();
+```
+
+Indices are local to a block in one column. Pass the same `BlockEditorBlocks`
+as the Page editor. Each insertion requires a nonblank ID accessible through
+that adapter. The row can be unmounted or collapsed. Columns share one removal
+subscription per block. Deletion clears its temporary items across all columns
+in one update. Restoring the block does not restore temporary content.
+Adapters without `subscribeBlockRemoval` rely on node notifications and clear
+items when the block becomes inaccessible in the adapter's scope.
+
+All columns share the controller's protected `generateId()` method for item IDs. It defaults to `crypto.randomUUID()`,
+which requires a secure context in browsers. Overrides must supply unique,
+nonblank item IDs across the layout.
+
+Read `layout.snapshot` once for initial state. Each change invalidates the layout
+and reuses snapshots of unaffected columns. Within a column, groups follow the
+order in which their first items were added. This order does not describe the
+vertical positions of blocks on screen. Content is local to this Page and is
+never rendered or persisted by the controller.
+
 ## Tailwind CSS and shadcn/ui
 
 Structural classes use Tailwind CSS v4 through `@apply`, preserving the public names

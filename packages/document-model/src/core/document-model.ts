@@ -46,8 +46,8 @@ export class DocumentModelImpl implements DocumentModel {
   readonly pluginData: DocumentPluginDataManagerApi;
   /** Local history and batching configured from every document manager's roots. */
   readonly history: DocumentHistoryManagerApi;
-  /** Removes the foreign-update normalization listener during destruction. */
-  private readonly unsubscribeFromUpdates: () => void;
+  /** Removes the foreign-update normalization listener and plugin observer during destruction. */
+  private readonly subscriptions: readonly (() => void)[];
   /**
    * Initializes document-level storage and focused managers.
    *
@@ -97,7 +97,7 @@ export class DocumentModelImpl implements DocumentModel {
     // still repair merged hierarchy references. Repair only foreign merges.
     // TODO: Verify foreign updates during an adapter transaction are not skipped;
     // if possible, defer their normalization until the transaction finishes.
-    this.unsubscribeFromUpdates = this.crdt.on(
+    const unsubscribeFromUpdates = this.crdt.on(
       "update",
       (update: unknown, updateOrigin?: unknown) => {
         if (this.crdt.isTransacting || this.crdt.isLocalOrigin(updateOrigin)) {
@@ -107,6 +107,9 @@ export class DocumentModelImpl implements DocumentModel {
         elements.normalize();
       },
     );
+    // The CRDT may outlive this model, so detach the plugin observer and clear
+    // its listeners when the document closes, even if CRDT cleanup fails.
+    this.subscriptions = [unsubscribeFromUpdates, () => pluginData.destroy()];
   }
 
   /**
@@ -224,13 +227,16 @@ export class DocumentModelImpl implements DocumentModel {
    * Cleanup continues after individual failures so CRDT providers are not leaked.
    *
    * @returns Promise resolved after asynchronous CRDT cleanup.
+   * @throws Rejects with a single cleanup error or an aggregate of all failures.
    */
   async destroy(): Promise<void> {
     const errors: unknown[] = [];
-    try {
-      this.unsubscribeFromUpdates();
-    } catch (error) {
-      errors.push(error);
+    for (const unsubscribe of this.subscriptions) {
+      try {
+        unsubscribe();
+      } catch (error) {
+        errors.push(error);
+      }
     }
     try {
       this.history.destroy();

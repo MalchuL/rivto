@@ -13,7 +13,51 @@ interface MountedRegion {
 
 const mounted = new WeakMap<HTMLElement, MountedRegion>();
 
-/** Owns addressed layout elements for one editor occurrence; refs own their registrations. */
+/**
+ * Keeps track of the DOM elements that make up each block in one mounted editor.
+ * A block ID tells you which block to look up. The role tells you which part
+ * of that block you need to measure or interact with.
+ *
+ * For example, `regions.get("A", "row")` returns the row containing A's own
+ * content. Use `regions.get("A", "shell")` for the outer element that also
+ * contains its visible children. Here A owns the list of children and B has
+ * its own row inside that list. Each component's ref owns its registration.
+ *
+ * ```text
+ * shell (A) ─────────────────────────── regions.get("A", "shell")
+ * ├─ row (A) ────────────────────────── regions.get("A", "row")
+ * │  ├─ slot (A)
+ * │  ├─ content (A)
+ * │  └─ slot (A)
+ * ├─ body (A)
+ * └─ children (A)
+ *    └─ item (B)  [optional wrapper]
+ *       └─ shell (B) ────────────────── regions.get("B", "shell")
+ *          └─ row (B) ───────────────── regions.get("B", "row")
+ *             └─ content (B)
+ * ```
+ *
+ * In this outline, A's shell encloses its visible child B. Measuring A's
+ * row alone excludes B. The arrows mark the edges of the two DOM elements
+ * returned by the registry for A.
+ *
+ * ```text
+ *               ┌─ surface ─────────────────────────┐
+ * blockTop    → │ ┌─ shell (A) ───────────────────┐ │
+ * rowTop      → │ │ ┌─ row (A) ─────────────────┐ │ │
+ *               │ │ │ Parent block content      │ │ │
+ * rowBottom   → │ │ └───────────────────────────┘ │ │
+ *               │ │   ┌─ shell (B) ─────────────┐ │ │
+ *               │ │   │ row (B) · child of A    │ │ │
+ *               │ │   └─────────────────────────┘ │ │
+ * blockBottom → │ └───────────────────────────────┘ │
+ *               └───────────────────────────────────┘
+ * ```
+ *
+ * Custom layouts can rearrange or omit regions. Each primitive registers its
+ * element through useBlockRegion and releases it on unmount. A virtualized
+ * block can therefore exist in the document while get returns undefined.
+ */
 export class BlockLayoutRegions {
   private readonly owners = new Map<string, Set<HTMLElement>>();
   private readonly shellListeners = new Listeners<Record<string, void>>();

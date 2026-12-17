@@ -6,6 +6,15 @@
  * inheriting adapter state or exposing persistence-only operations.
  */
 
+import type { PortableValue } from "@chulane/rivto-utils";
+import type { PluginData } from "../managers/plugin-data-manager/storage/types";
+
+export type {
+  PluginData,
+  PluginPatch,
+  PluginPath,
+} from "../managers/plugin-data-manager/storage/types";
+
 /**
  * Opaque properties interpreted by page/outline extensions.
  *
@@ -586,22 +595,24 @@ export interface DocumentElementManagerApi {
 
 /** Public namespaced plugin-data store. */
 export interface DocumentPluginDataManagerApi {
-  /** @param pluginId - Plugin namespace. @returns Detached namespace data when present. */
-  get<Value = unknown>(pluginId: string): Value | undefined;
-  /** @param pluginId - Plugin namespace. @param value - Portable namespace value. @returns No value. */
-  set(pluginId: string, value: unknown): void;
-  /** @param pluginId - Plugin namespace. @param key - Field name. @returns Detached field value when present. */
-  getField<Value = unknown>(pluginId: string, key: string): Value | undefined;
-  /** @param pluginId - Plugin namespace. @param key - Field name. @param value - Portable field value. @returns No value. */
-  setField(pluginId: string, key: string, value: unknown): void;
-  /** @param pluginId - Plugin namespace. @param key - Field name. @returns Whether the field existed. */
-  deleteField(pluginId: string, key: string): boolean;
-  /** @param pluginId - Plugin namespace. @returns Whether the namespace existed. */
-  delete(pluginId: string): boolean;
+  /**
+   * Binds live reads, writes and subscriptions to one plugin without creating storage.
+   *
+   * @param pluginId - Stable plugin namespace identifier, trimmed before use.
+   * @returns A scoped view following the namespace across replacements, undo and snapshot loads.
+   * @throws If the identifier is empty or unsafe in a snapshot.
+   */
+  getPluginData(pluginId: string): PluginData;
   /** @returns Detached data for every plugin namespace. */
-  getAll(): Record<string, unknown>;
-  /** @param values - Complete plugin-data value replacing stored namespaces. @returns No value. */
-  load(values: Record<string, unknown>): void;
+  getAll(): Record<string, PortableValue>;
+  /**
+   * Replaces all plugin data while retaining shared maps at surviving object paths.
+   *
+   * @param values - Complete plugin-data value replacing stored namespaces.
+   * @returns The stored namespaces reflect the snapshot.
+   * @throws If the snapshot contains non-portable data.
+   */
+  load(values: Record<string, PortableValue>): void;
 }
 
 /** Public local-history capabilities owned by a document model. */
@@ -629,7 +640,7 @@ export interface Snapshot {
   elements: ElementSnapshot[];
   /** Ordered document element roots; every other element is reachable through childIds. */
   rootElementIds: string[];
-  pluginData?: Record<string, unknown>;
+  pluginData?: Record<string, PortableValue>;
 }
 
 /** Sections received from persistence that should replace only supplied state. */
@@ -639,7 +650,7 @@ export interface SnapshotUpdate {
   elements?: ElementSnapshot[];
   /** Complete replacement root list; omitted preserves current roots, including their order. */
   rootElementIds?: string[];
-  pluginData?: Record<string, unknown>;
+  pluginData?: Record<string, PortableValue>;
 }
 
 /**

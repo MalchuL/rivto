@@ -3,3 +3,4 @@
  * collaborative map or merge implementation.
  */
 export { DocumentPluginDataManager } from "./plugin-data-manager";
+export { PluginDataAdapter } from "./adapters/plugin-data-adapter";
