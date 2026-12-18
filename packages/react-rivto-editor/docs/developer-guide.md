@@ -296,16 +296,17 @@ filters, and CSS layout overrides.
 
 ## Extensions and capabilities
 
-An extension is a setup function with a stable ID:
+An extension pairs a stable ID with synchronous setup and can declare required
+extension IDs and typed fields:
 
 ```ts
 const commentsExtension = (): ReactEditorExtension => ({
   id: "acme.comments",
   setup(reactEditor) {
     const disposeExternalResource = connectComments();
+    reactEditor.extensions.registerCleanup(disposeExternalResource);
     reactEditor.keyboard.register(definition, handler);
     reactEditor.surfaces.registerBlockWrapper("block", CommentWrapper);
-    return disposeExternalResource;
   },
 });
 ```
@@ -319,13 +320,103 @@ Extensions receive public capabilities:
 - `selection`: document model selection; DOM conversion belongs to the occurrence editor
 - `slashCommands`: shared typed slash registry
 - `renderers`: lower-level renderer lookup/registration
-- `extensions`: mounted visual components
+- `extensions`: installation, active extension lookup, mounted components and shared parameters
 
 Concrete manager classes and lifecycle bookkeeping are internal package
 implementation. Registrations are owned automatically during extension setup,
 return idempotent disposers, roll back on setup failure, and unwind in reverse
 order during `ReactEditor.destroy()`. Closing a view cancels its DOM work and
 local registrations while the shared runtime stays available to other views.
+
+`extensions.install(extension)` reserves the ID and returns its disposer. If
+the extension's `requires` are missing or waiting, setup waits until all are
+active. `getMissingRequirements(id)` reports inactive requirements in declaration
+order and returns `undefined` for an unregistered ID. Removing a provider first
+tears down its active dependents and leaves their registrations waiting; installing
+the provider again reruns their setup. Disposing a dependent's own registration
+releases its ID and ends this cycle. Install preset children through `install()`
+inside the preset's setup so removing the preset releases them with their registrations.
+
+Use `getExtension(id)` for an optional capability needed for a single operation.
+It returns the original extension object while the registration is active. For
+example, file views read `getExtension("file")?.fields?.provider` when an action
+starts so it can use a provider that was installed later. Use
+`withExtension(id, connect)` when an optional integration acquires resources each
+time a provider becomes available. The manager runs `connect` synchronously when
+the provider is already active or later activates. It releases resources created
+by `connect` and calls the returned cleanup before either endpoint tears down.
+The connection runs again if the provider returns and the watch is still active.
+
+For synchronous `setup` and `connect`, the manager captures registrations made
+through its APIs. Registrations made later, such as in an event or effect, return
+disposers for the caller to retain and invoke at the end of that work. A custom
+cleanup can release external resources such as an event listener on a host object.
+
+Declare the types of single-owner fields in `InstalledExtensions`. Declare keys
+in `SharedParameters` when independent extensions contribute values. Both
+interfaces support module augmentation from the public package. A direct
+`install()` call with a declared literal ID checks the matching field contract.
+Hosts passing widened `string` IDs, pretyped extension lists, or JavaScript
+objects are responsible for supplying the fields promised by those IDs.
+
+```ts
+import type { ReactEditorExtension } from "@chulane/rivto-react";
+
+interface StatusFields {
+  readonly label: string;
+}
+
+interface StatusExtension extends ReactEditorExtension<StatusFields> {
+  readonly id: "acme.status";
+  readonly fields: StatusFields;
+}
+
+declare module "@chulane/rivto-react" {
+  interface InstalledExtensions {
+    "acme.status": StatusExtension;
+  }
+
+  interface SharedParameters {
+    "acme.badge": string;
+  }
+}
+
+const status: StatusExtension = {
+  id: "acme.status",
+  fields: { label: "Ready" },
+  setup() {},
+};
+
+const statusBadge: ReactEditorExtension = {
+  id: "acme.status-badge",
+  setup({ extensions }) {
+    extensions.withExtension("acme.status", (provider) => {
+      extensions.shared.contribute("acme.badge", provider.fields.label);
+    });
+  },
+};
+
+function badges(render: (labels: readonly string[]) => void): ReactEditorExtension {
+  return {
+    id: "acme.badges",
+    setup({ extensions: { shared } }) {
+      const update = () => render(shared.values("acme.badge"));
+      update();
+      shared.subscribe("acme.badge", update);
+    },
+  };
+}
+```
+
+The badge contributor and reader can install in either order. The reader gets
+the initial snapshot and updates only when that key's visible items change.
+Equal values remain visible until the last contribution claim is released.
+Snapshots are readonly and retain their identity between visible changes. Each
+React editor has its own shared values, including `edgeless.controlClass`.
+Contribute one DOM class token, such as `acme-canvas-control`, to keep the canvas
+pointer-selection and transform handlers from capturing that element or its
+descendants. Canvas gestures can use those targets again after the last claim is
+released. Use `editorControlProps` for controls rendered by Rivto itself.
 
 Use `blockExtension()` for a normal custom block. It prevents half-installed
 types by registering the core definition, React renderer, and slash conversion

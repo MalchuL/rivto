@@ -7,8 +7,15 @@ export const SurfaceContext = createContext<EditorMode>("block");
 
 /**
  * Composes shared extensions around one explicitly selected surface.
+ *
+ * Each mounted occurrence keeps its identity within this panel when neighboring
+ * mounts are added or removed.
+ *
  * @param props - Immutable surface kind and its rendered children.
+ * @param props.type - Surface kind used to select registered editor wrappers.
+ * @param props.children - Content displayed between the two extension placements.
  * @returns Surface context, registered wrappers, and local extension UI.
+ * @throws If rendered outside a panel context.
  */
 export function SurfaceBoundary({
   type,
@@ -17,8 +24,8 @@ export function SurfaceBoundary({
   readonly type: EditorMode;
   readonly children: ReactNode;
 }) {
-  const editor = useReactPanel();
-  const extensions = editor.editor.extensions;
+  const panel = useReactPanel();
+  const extensions = panel.editor.extensions;
   const subscribe = useCallback(
     (listener: () => void) => extensions.subscribe(listener),
     [extensions],
@@ -30,16 +37,16 @@ export function SurfaceBoundary({
   );
   let content = (
     <>
-      {editor.editor.extensions.getComponents("beforeSurface").map((Component, index) => (
-        <Component key={`before-${index}`} />
+      {extensions.getMounts("beforeSurface").map(({ id, component: Component }) => (
+        <Component key={`${panel.id}-${id}`} />
       ))}
       {children}
-      {editor.editor.extensions.getComponents("afterSurface").map((Component, index) => (
-        <Component key={`after-${index}`} />
+      {extensions.getMounts("afterSurface").map(({ id, component: Component }) => (
+        <Component key={`${panel.id}-${id}`} />
       ))}
     </>
   );
-  const wrappers = editor.editor.surfaces.getEditorWrappers(type);
+  const wrappers = panel.editor.surfaces.getEditorWrappers(type);
   for (let index = wrappers.length - 1; index >= 0; index -= 1) {
     const Wrapper = wrappers[index]!;
     content = <Wrapper>{content}</Wrapper>;

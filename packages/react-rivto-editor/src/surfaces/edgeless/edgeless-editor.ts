@@ -1,7 +1,7 @@
 import { CanvasEditor } from "@chulane/rivto-edgeless";
 import type { ReactPanelApi } from "../../panels/types";
 import { EdgelessToolContext } from "../../managers/edgeless-tools/edgeless-tool-context";
-import { getEdgelessRuntime } from "../../extensions/built-ins/selection/edgeless-runtime";
+import { findEdgelessRuntime } from "../../extensions/built-ins/selection/edgeless-runtime";
 import { EdgelessCanvasAdapter } from "./canvas-adapter";
 
 /** Composes one Rivto occurrence's scene, document projection, tools and creation settings. */
@@ -20,12 +20,12 @@ export class EdgelessEditor extends CanvasEditor<EdgelessToolContext> {
         minZoom: 0.5,
         maxZoom: 2,
         /**
-         * Applies object selection to the receiving panel's selection runtime.
+         * Applies object selection when the receiving panel has a selection runtime.
          *
          * @param ids - Unique projected element identities selected by the scene.
-         * @returns Panel selection and its observers reflect the request.
+         * @returns An installed panel selection runtime and its observers reflect the request.
          */
-        onSelectionChange: (ids) => getEdgelessRuntime(panel).set(ids),
+        onSelectionChange: (ids) => findEdgelessRuntime(panel)?.set(ids),
       },
     });
   }

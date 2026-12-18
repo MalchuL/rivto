@@ -27,7 +27,7 @@ import type { SurfacesApi } from "../managers/surfaces/api";
 
 /** Creation options for the React presentation runtime. */
 export interface ReactEditorConfiguration {
-  /** Functional extensions installed synchronously in declaration order. */
+  /** Extensions registered in declaration order and activated synchronously when their requirements are active. */
   readonly extensions?: readonly ReactEditorExtension[];
   /** Stable binding-ID overrides; empty arrays disable matching bindings. */
   readonly keymap?: KeymapOverrides;

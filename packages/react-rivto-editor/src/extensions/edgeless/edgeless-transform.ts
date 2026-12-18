@@ -25,7 +25,8 @@ import type { ConnectorOverlayNode, ElementTransformPreview, TransformStart } fr
 import type { EditorElementFrame } from "@chulane/rivto";
 import { elementContainsBlock } from "../../elements/block-element-projection";
 import { BUILTIN_KEYMAP, isSelectionTogglePress, KEYBOARD_BINDING_IDS } from "../../managers";
-import { getEdgelessRuntime } from "../built-ins/selection/edgeless-runtime";
+import { findEdgelessRuntime } from "../built-ins/selection/edgeless-runtime";
+import { isEdgelessControlClass } from "./edgeless-control-class";
 import {
   attachedConnectorsForTransform,
   isConnectorEndpoint,
@@ -50,7 +51,7 @@ import {
  *
  * @returns Mounted transform controls, or null outside edgeless mode.
  */
-function TransformControls() {
+export function TransformControls() {
   const mode = useContext(SurfaceContext);
   const creationDefaults = useContext(EdgelessCreationDefaultsContext);
   const reactPanel = useReactPanel();
@@ -80,9 +81,20 @@ const CONNECTOR_LABEL_CLASS = "edgeless-connector-label";
 const CONNECTOR_LABEL_PREVIEW_CLASS = "edgeless-connector-label-preview";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** Adds one delegated move/resize path for cards, visuals, and nested groups. */
-export function registerEdgelessTransform(reactEditor: ReactEditorApi): () => void {
-  return reactEditor.extensions.mount(TransformControls);
+/** Document capabilities borrowed by a panel's transform controller. */
+interface EdgelessTransformHost {
+  readonly commands: Pick<ReactEditorApi["commands"], "has" | "execute">;
+  readonly history: Pick<ReactEditorApi["history"], "batchUpdates">;
+  readonly elementTypes: Pick<ReactEditorApi["elementTypes"], "get">;
+  readonly elements: Pick<
+    ReactEditorApi["elements"],
+    | "getElementNode"
+    | "getElementNodes"
+    | "getParentId"
+    | "hasElement"
+    | "updateElement"
+    | "updateElements"
+  >;
 }
 
 /** Owns transform gesture state, preview geometry, and commit for one mounted panel. */
@@ -96,15 +108,6 @@ export class EdgelessTransformController {
   private get elements() {
     return this.reactPanel?.elements ?? this.reactEditor.elements;
   }
-  /**
-   * Reads the edgeless selection runtime for the transform controller's scope.
-   *
-   * @returns The panel or editor edgeless runtime.
-   */
-  private get selection() {
-    return getEdgelessRuntime(this.reactPanel ?? this.reactEditor);
-  }
-
   private controls = new Map<
     ReactPanelApi,
     {
@@ -234,11 +237,11 @@ export class EdgelessTransformController {
   /**
    * Creates gesture controls with optional surface-owned creation settings.
    *
-   * @param reactEditor - Runtime receiving transform events and document commands.
+   * @param reactEditor - Borrowed document commands, transaction support, element operations, and type metadata.
    * @param creationDefaults - Settings updated after committed resizes; omitted controls do not remember dimensions.
    */
   constructor(
-    private readonly reactEditor: ReactEditorApi,
+    private readonly reactEditor: EdgelessTransformHost,
     private readonly creationDefaults?: EdgelessCreationDefaults | null,
   ) {}
 
@@ -1134,8 +1137,8 @@ export class EdgelessTransformController {
        * Skip when pointerup is part of a double-click (detail >= 2) so VisualElement can
        * still receive dblclick and enter text/sticky editing.
        */
-      if (active.returnToGroup && eventDetail < 2) {
-        this.selection.set([active.returnToGroup]);
+      if (active.returnToGroup && eventDetail < 2 && this.reactPanel) {
+        findEdgelessRuntime(this.reactPanel)?.set([active.returnToGroup]);
         return true;
       }
       return false;
@@ -1182,7 +1185,14 @@ export class EdgelessTransformController {
     if (root.dataset.panningReady === "true" || root.dataset.edgelessPanTool === "true") {
       return false;
     }
-    if (event.target.closest("[data-edgeless-ui]")) {
+    if (
+      event.target.closest("[data-edgeless-ui]") ||
+      isEdgelessControlClass(
+        root,
+        event.target,
+        reactPanel.editor.extensions.shared.values("edgeless.controlClass"),
+      )
+    ) {
       return false;
     }
     const card = event.target.closest<HTMLElement>(ROOT_SELECTOR);
@@ -1191,9 +1201,13 @@ export class EdgelessTransformController {
     if (!id) {
       return false;
     }
+    const selection = findEdgelessRuntime(reactPanel);
+    if (!selection) {
+      return false;
+    }
     this.reactPanel = reactPanel;
     const childId = id;
-    const current = this.selection.get().items;
+    const current = selection.get().items;
     const togglesSelection = isSelectionTogglePress(reactPanel.keyboard, event);
     /**
      * AFFiNE-style progressive group selection (single clicks only).
@@ -1253,11 +1267,11 @@ export class EdgelessTransformController {
       // Preserve canvas focus for clipboard shortcuts; this click does not start Moveable.
       event.preventDefault();
       root.focus({ preventScroll: true });
-      this.selection.set(pointerSelection.items);
+      selection.set(pointerSelection.items);
       return true;
     }
     if (pointerSelection.items !== current) {
-      this.selection.set(pointerSelection.items);
+      selection.set(pointerSelection.items);
     }
     const ids = [...pointerSelection.items];
     const frames = new Map<string, EditorElementFrame>();

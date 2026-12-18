@@ -242,6 +242,11 @@ export type { AttachmentApi } from "./attachments/api";
 export type { ClipboardApi } from "./managers/clipboard/api";
 export type { PanelDestination } from "@chulane/rivto";
 export type { EditorStorageOptions, EditorAcquisition, ReactEditorApi } from "./editor/types";
+export type { InstalledExtensions } from "./managers/extensions/types";
+export type {
+  SharedParameters,
+  SharedParametersApi,
+} from "./managers/extensions/shared-parameters";
 export { useReactEditor } from "./hooks/editor/use-react-editor";
 export type { ReactEditorState, UseReactEditorOptions } from "./hooks/editor/types";
 export type { ReactPanelApi } from "./types";

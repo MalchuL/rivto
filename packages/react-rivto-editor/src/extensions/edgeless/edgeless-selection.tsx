@@ -12,7 +12,7 @@ import { SurfaceContext } from "../../surfaces/surface";
 import { useEffect, useMemo } from "react";
 import { useEditorRoot, useKeyboardEvent, useReactPanel } from "../../hooks";
 import { BUILTIN_KEYMAP, KEYBOARD_BINDING_IDS } from "../../managers";
-import { getEdgelessRuntime } from "../built-ins/selection/edgeless-runtime";
+import { findEdgelessRuntime } from "../built-ins/selection/edgeless-runtime";
 /**
  * Owns whole-block selection on the edgeless canvas.
  *
@@ -25,15 +25,22 @@ import { getEdgelessRuntime } from "../built-ins/selection/edgeless-runtime";
  */
 export function EdgelessInteractionOverlay() {
   const reactPanel = useReactPanel();
-  const selection = getEdgelessRuntime(reactPanel);
+  const selection = findEdgelessRuntime(reactPanel);
   const mode = useContext(SurfaceContext);
   const { element: root } = useEditorRoot();
+  const { shared } = reactPanel.editor.extensions;
   const controller = useMemo(
     () =>
-      root
-        ? new EdgelessSelectionController(root, reactPanel.elements, reactPanel.keyboard, selection)
+      root && selection
+        ? new EdgelessSelectionController(
+            root,
+            reactPanel.elements,
+            reactPanel.keyboard,
+            selection,
+            shared,
+          )
         : undefined,
-    [root, reactPanel.elements, reactPanel.keyboard, selection],
+    [root, reactPanel.elements, reactPanel.keyboard, selection, shared],
   );
   useEffect(() => controller?.install(reactPanel.events), [controller, reactPanel.events]);
   useEffect(() => {
@@ -47,17 +54,17 @@ export function EdgelessInteractionOverlay() {
       id: KEYBOARD_BINDING_IDS.edgelessSelectionClear,
       keys: BUILTIN_KEYMAP[KEYBOARD_BINDING_IDS.edgelessSelectionClear],
       mode: "edgeless",
-      when: ({ root }) =>
-        !root.dataset.transforming && selection.get().active && selection.get().items.length > 0,
+      when: ({ root }) => {
+        const current = findEdgelessRuntime(reactPanel)?.snapshot();
+        return !root.dataset.transforming && !!current?.active && current.items.length > 0;
+      },
     },
     () => {
-      if (!root) {
+      const current = findEdgelessRuntime(reactPanel);
+      if (!root || !current?.snapshot().items.length) {
         return false;
       }
-      if (!selection.get().items.length) {
-        return false;
-      }
-      selection.clear();
+      current.clear();
       root.focus({ preventScroll: true });
       return true;
     },

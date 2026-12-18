@@ -2,11 +2,12 @@
 
 ## `ExtensionManager`
 
-`reactEditor.extensions` владеет setup order, rollback, cleanup и components, mounted рядом с active surface.
+`reactEditor.extensions` управляет регистрацией, активацией по зависимостям, rollback, очисткой ресурсов и компонентами рядом с активной поверхностью.
 
 ### Properties
 
 - readonly `revision: number`: меняется при mounted component registration.
+- readonly `shared`: вклады и подписки, общие для панелей одного React-редактора.
 - Extension IDs, disposers и destroyed state приватны.
 
 ### Public methods
@@ -14,12 +15,16 @@
 - `mount(Component)` принимает headless/visual React component, возвращает disposer, throws после destroy. Один Component можно mount несколько раз как разные registrations.
 - `getComponents()` возвращает defensive readonly list в declaration order.
 - `subscribe(listener)` возвращает unsubscribe.
+- `install(extension)` резервирует ID и возвращает идемпотентный disposer. `setup` выполняется синхронно, когда активны все `requires`. При удалении зависимости активные потребители освобождают ресурсы и ждут её повторной установки. Disposer прекращает ожидание и освобождает ID.
+- `getExtension(id)` возвращает исходный объект активного расширения с типизированным `fields` для ID из `InstalledExtensions`.
+- `getMissingRequirements(id)` возвращает список неактивных зависимостей зарегистрированного расширения или `undefined` для незарегистрированного ID.
+- `withExtension(id, connect)` подключает необязательную интеграцию к активному расширению. При исчезновении любого участника освобождаются ресурсы подключения. Пока подписка жива, повторная активация зависимости снова вызывает `connect`.
 
 `subscribe()` слушает один revision stream mounted components. Можно зарегистрировать несколько distinct listeners: `RevisionStore` добавляет их в `Set` и ничего не заменяет. Та же function reference имеет одну effective registration. Returned unsubscribe idempotent; initial callback отсутствует, поэтому current value читается через `revision`/`getComponents()`. `destroy()` очищает все оставшиеся listeners.
 
 ### Runtime methods класса
 
-`initialize(extensions)` вызывается `ReactEditor` один раз; repeated call или duplicate/empty extension ID throws. `registerCleanup(release)` создаёт idempotent owned disposer. `assertActive()` throws `React editor is destroyed` после teardown. `destroy()` повторно безопасен и очищает custom cleanup/registrations в reverse order.
+`ReactEditor` передаёт исходный список расширений в `initialize(extensions)`. Установка проверяет пустые и занятые ID и циклы зависимостей. `registerCleanup(release)` возвращает идемпотентный disposer. Синхронные регистрации внутри `setup`, включая вложенные `install`, принадлежат текущей активации и откатываются при сбое. После `setup` disposer хранит и вызывает его получатель. `assertActive()` после начала teardown выбрасывает `React editor is destroyed`. Повторный `destroy()` безопасен. При очистке сначала освобождаются зависимые подключения, затем вызывается custom cleanup, после него регистрации освобождаются в обратном порядке.
 
 ### Modes
 

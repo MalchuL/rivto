@@ -55,7 +55,7 @@ component registrations are valid.
 | `renderers`        | Renderer lookup, duplicate checks, and unknown fallback                                 |
 | `mode`             | Core editor presentation state: `get`, `set`, and `subscribe`; never persisted          |
 | `surfaces`         | One root per mode plus ordered block/editor wrappers                                    |
-| `extensions`       | Extension setup/rollback, reverse cleanup, and mounted visual UI                        |
+| `extensions`       | Extension lifecycle and dependencies, typed lookup, shared values, and mounted UI       |
 | `events`           | Delegated event registrations, filtering, and dispatch                                  |
 | `panels`           | Mounted roots, explicit active/default lookup, and pointer ownership                    |
 | `clipboardFormats` | Portable formatters and parsers                                                         |
@@ -101,14 +101,19 @@ loaded persisted type.
 
 ## Destruction order
 
-Extension custom cleanup runs before registrations created by that extension.
-Manager-owned registrations then unwind in reverse order. The event manager
+When a provider is removed, its active dependents and optional connections release
+their resources first. Extension custom cleanup runs before registrations created
+by that extension. Manager-owned registrations, including nested installations,
+then unwind in reverse order. The event manager
 disconnects native listeners through DOMEventListeners after extension teardown.
 ReactPanel cancels local DOM work and releases its local subscriptions on unmount;
 the host retains and releases its storage acquisition separately.
 The public ReactPanelApi exposes `destroy()` to release the occurrence's resources;
 it never destroys its shared editor. The component creating the core panel owns
 and destroys that panel separately.
+
+See [Extensions and capabilities](./developer-guide.md#extensions-and-capabilities)
+for waiting and reactivation, typed lookup, and editor-local contributions.
 
 ## Prioritized block behaviors
 

@@ -3,24 +3,28 @@
 ## `ReactEditorExtension`
 
 ```ts
-interface ReactEditorExtension {
-  readonly id: string;
+interface ReactEditorExtension<Fields = unknown, Id extends string = string> {
+  readonly id: Id;
+  readonly requires?: readonly string[];
+  readonly fields?: Fields;
   setup(reactEditor: ReactEditorApi): void | (() => void);
 }
 ```
 
 - **`id`:** stable unique identity; duplicate installation throws.
-- **`setup(reactEditor)`:** synchronously регистрирует behavior через capabilities.
+- **`requires`:** ID расширений, которые должны быть активны для запуска `setup`.
+- **`fields`:** API конкретного расширения, доступный через `extensions.getExtension(id)`. Для точного типа дополните `InstalledExtensions` в `@chulane/rivto-react`.
+- **`setup(reactEditor)`:** синхронно регистрирует поведение. Выполняется снова, если после приостановки вернулись все зависимости.
 - **Возвращает:** optional cleanup для ресурсов, которыми не владеет manager.
-- **Исключения:** setup errors откатывают owned registrations и прерывают runtime creation.
+- **Исключения:** ошибка setup откатывает регистрации этой активации и освобождает её ID.
 
-Manager registrations автоматически принадлежат active extension lifecycle. Не нужно вручную сохранять disposer, если registration создана внутри `setup()`.
+Синхронные регистрации менеджеров внутри `setup()` принадлежат текущей активации. Если setup получает внешний ресурс, сразу передайте освобождение в `extensions.registerCleanup()`, чтобы оно сработало и при последующей ошибке setup. Регистрации из обработчика события или React-эффекта освобождает тот, кто получил disposer.
 
 ```ts
 const analyticsExtension = (editor: DocumentEditorAPI): ReactEditorExtension => ({
   id: "app.analytics",
   setup(reactEditor) {
-    return reactEditor.subscribe(() => report(editor.dump()));
+    reactEditor.extensions.registerCleanup(reactEditor.subscribe(() => report(editor.dump())));
   },
 });
 ```
@@ -36,6 +40,8 @@ const analyticsExtension = (editor: DocumentEditorAPI): ReactEditorExtension => 
 - **`trailingBlockCount?: number`:** количество page-end add buttons; default `3`, positive integer.
 - **`writing?: DefaultWritingBlockOptions`:** custom default writing type/renderer/factory/link handler.
   Preset устанавливает writing/error/separator blocks, page surface, history, text/block selection, slash/list/clipboard, navigation, indent/outdent, Enter/merge/delete, collapse и trailing controls.
+
+Каждый дочерний модуль регистрируется через `extensions.install()` со своим ID. При конфликте повторного ID предыдущие дочерние регистрации этой установки откатываются. Удаление preset освобождает все его дочерние регистрации.
 
 Drag подключается через `pageDragExtension()`. Canvas surface и interactions подключаются через `...edgelessPreset({ surface })`.
 
@@ -106,7 +112,11 @@ import {
 
 ## Extension ordering
 
-Setup идёт слева направо, cleanup — справа налево. Dependencies ставьте раньше consumers. Например, custom behavior, использующий `defaultWritingBlockFactory.createEmptyBlock()`, должен идти после `defaultWritingBlockExtension`; в preset этот порядок уже соблюдён.
+Независимые расширения активируются в порядке регистрации. Если потребитель объявляет `requires`, его можно зарегистрировать раньше зависимости. Например, движение, удаление и трансформация на холсте ждут `selection.edgeless`; при её удалении их регистрации приостанавливаются и возобновляются после повторной установки. `extensions.getMissingRequirements(id)` показывает, какие зависимости ещё ждёт регистрация. `extensions.withExtension(id, connect)` связывает необязательную интеграцию со временем жизни провайдера и повторяет подключение при его возвращении.
+
+Поведение, которое читает `defaultWritingBlockFactory.createEmptyBlock()` при настройке и не объявляет зависимость, требует более ранней установки `defaultWritingBlockExtension`. В `standardPreset` модуль письма регистрируется первым.
+
+Для независимых расширений, добавляющих значения общего списка, дополните `SharedParameters`. `extensions.shared.contribute(key, item)` возвращает disposer одного вклада, `values(key)` читает readonly снимок, а `subscribe(key, listener)` сообщает об изменении видимых значений этого ключа. Например, вклад `edgeless.controlClass` принимает один DOM class token и оставляет жесты над контролом и его потомками самому контролу. Вклады действуют в пределах одного React-редактора.
 
 ## Mounted UI и wrappers
 
