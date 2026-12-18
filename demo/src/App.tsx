@@ -386,6 +386,8 @@ async function destroyDemoEditor(runtime: DemoEditorRuntime): Promise<void> {
  * so selection, slash commands, and extensions remain testable.
  * `?keymap=alternate` remaps indent; `?repeat=N` adds N separated copies of a
  * section for large-document exploration.
+ * `?extensionLifecycle=1` lets browser tests install and remove the canvas
+ * selection and movement extensions on the existing demo editor.
  *
  * @returns Seeded journal resources and editor cache after initialization and history reset.
  * The caller owns their cleanup through destroyDemoEditor.
@@ -405,6 +407,8 @@ async function createDemoEditor() {
   const imageFirst = demoParams.has("imageFirst");
   const imageOnly = demoParams.has("imageOnly");
   const fileOnly = demoParams.has("fileOnly");
+  const lifecycleTest = demoParams.get("extensionLifecycle") === "1";
+  const lifecycleExtensions: ReactEditorExtension[] = [];
   // Hand the already-open journal model to the editor cache exactly once.
   const prepared = new Map([[resources.document.id, resources.document]]);
   const editorStorage = new EditorStorage({
@@ -420,6 +424,14 @@ async function createDemoEditor() {
      * @returns React editor retained and disposed by the owning cache.
      */
     createEditor: (documentEditor) => {
+      const edgelessExtensions = edgelessPreset({ visuals: edgelessOptions });
+      if (lifecycleTest && documentEditor.getDocument().id === resources.document.id) {
+        lifecycleExtensions.push(
+          ...edgelessExtensions.filter(
+            ({ id }) => id === "selection.edgeless" || id === "movement.edgeless",
+          ),
+        );
+      }
       return createReactEditor({
         editor: documentEditor,
         keymap: alternateKeymap,
@@ -443,7 +455,7 @@ async function createDemoEditor() {
               TODO_STORAGE_BLOCK_TYPE,
             ],
           }),
-          ...edgelessPreset({ visuals: edgelessOptions }),
+          ...edgelessExtensions.filter((extension) => !lifecycleExtensions.includes(extension)),
           mindmapExtension(),
           blockIdExtension(),
           blockNumberExtension(),
@@ -459,7 +471,12 @@ async function createDemoEditor() {
   // The token changes on each create so a stale handle cannot be mistaken for a remount.
   const demoToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   Object.assign(window, {
-    __rivtoDemo: { token: demoToken, editor, reactEditor: editor },
+    __rivtoDemo: {
+      token: demoToken,
+      editor,
+      reactEditor: editor,
+      lifecycleExtensions: lifecycleTest ? lifecycleExtensions : undefined,
+    },
   });
   if (demoParams.get("test_features") === "1") {
     seedFeatureDemo(editor, resources.document.id);

@@ -1,8 +1,9 @@
 import { EdgelessSurfaceRegistration } from "./edgeless/register";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createTestCoreEditor, createTestReactEditor, TestPanel } from "../test-utils";
-import { edgelessSurfaceExtension } from "../extensions/edgeless";
+import { edgelessSelectionExtension, edgelessSurfaceExtension } from "../extensions/edgeless";
 import { EdgelessSurface } from "./edgeless/edgeless-surface";
+import { EdgelessEditor } from "./edgeless/edgeless-editor";
 import { RegisteredSurface } from "./registered-surface";
 
 test("edgeless extension registers the package-backed host surface", async () => {
@@ -14,6 +15,34 @@ test("edgeless extension registers the package-backed host surface", async () =>
   try {
     expect(panel.editor.surfaces.get("edgeless")).toBe(EdgelessSurface);
   } finally {
+    await panel.editor.destroy();
+    await document.destroy();
+  }
+});
+
+test("canvas scene selection can run without the provider and reaches the panel when it returns", async () => {
+  const document = await createTestCoreEditor({ mode: "edgeless" });
+  const panel = createTestReactEditor({
+    editor: document,
+    extensions: [edgelessSurfaceExtension()],
+  });
+  panel.blocks.insertBlock({ type: "paragraph", content: "Canvas card" });
+  panel.editor.blockElements.reconcile();
+  const card = panel.elements.getElementNodes().find((element) => element.type === "block")!;
+  const surface = new EdgelessEditor(panel);
+  try {
+    surface.canvas.select([card.id]);
+    expect(panel.selection.get()).toBeUndefined();
+
+    const removeSelection = panel.editor.extensions.install(edgelessSelectionExtension());
+    surface.canvas.select([card.id]);
+    expect(panel.selection.get()?.elements).toEqual([card.id]);
+    removeSelection();
+    surface.canvas.select([card.id]);
+    expect(panel.selection.get()).toBeUndefined();
+    expect(panel.editor.surfaces.get("edgeless")).toBe(EdgelessSurface);
+  } finally {
+    surface.dispose();
     await panel.editor.destroy();
     await document.destroy();
   }

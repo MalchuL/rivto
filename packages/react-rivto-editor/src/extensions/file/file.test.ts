@@ -115,8 +115,7 @@ describe("fileExtension", () => {
   });
 });
 
-test("removes its provider configuration when extension setup fails", async () => {
-  const { getFileProvider } = await import("./view/file-configuration");
+test("keeps the file provider unavailable when extension setup fails", async () => {
   const editor = await createTestCoreEditor();
   const runtime = createReactEditor({ editor });
   runtime.clipboard.registerFileHandler({
@@ -126,7 +125,7 @@ test("removes its provider configuration when extension setup fails", async () =
     prepare: ({ reference }) => ({ kind: "inline", content: reference.uri }),
   });
   expect(() => runtime.extensions.install(fileExtension({ provider: testProvider }))).toThrow();
-  expect(getFileProvider(runtime)).toBeUndefined();
+  expect(runtime.extensions.getExtension("file")).toBeUndefined();
   await runtime.destroy();
   await editor.destroy();
 });
@@ -151,18 +150,29 @@ test("removes image view configuration when extension setup fails", async () => 
   await editor.destroy();
 });
 
-test("old provider cleanup does not remove a replacement using the same provider", async () => {
-  const { configureFileProvider, getFileProvider } = await import("./view/file-configuration");
+test("exposes the provider on the active file extension and permits a replacement after removal", async () => {
   const editor = await createTestCoreEditor();
   const runtime = createReactEditor({ editor });
-  const disposeFirst = configureFileProvider(runtime, testProvider);
-  const disposeSecond = configureFileProvider(runtime, testProvider);
-  disposeFirst();
-  expect(getFileProvider(runtime)).toBe(testProvider);
-  disposeSecond();
-  expect(getFileProvider(runtime)).toBeUndefined();
-  await runtime.destroy();
-  await editor.destroy();
+  try {
+    const first = fileExtension({ provider: testProvider });
+    const disposeFirst = runtime.extensions.install(first);
+    expect(runtime.extensions.getExtension("file")).toBe(first);
+    expect(runtime.extensions.getExtension("file")?.fields.provider).toBe(testProvider);
+    disposeFirst();
+    expect(runtime.extensions.getExtension("file")).toBeUndefined();
+
+    const replacementProvider = { ...testProvider };
+    const replacement = fileExtension({ provider: replacementProvider });
+    const disposeReplacement = runtime.extensions.install(replacement);
+    disposeFirst();
+    expect(runtime.extensions.getExtension("file")).toBe(replacement);
+    expect(runtime.extensions.getExtension("file")?.fields.provider).toBe(replacementProvider);
+    disposeReplacement();
+    expect(runtime.extensions.getExtension("file")).toBeUndefined();
+  } finally {
+    await runtime.destroy();
+    await editor.destroy();
+  }
 });
 
 test("stops clipboard postprocessing after the first binary contribution", async () => {

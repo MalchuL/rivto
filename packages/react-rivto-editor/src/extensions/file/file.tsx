@@ -17,7 +17,6 @@ import type { ElementRenderProps } from "../../managers/elements/types";
 import type { BlockRendererProps } from "../../managers/blocks/renderer-types";
 import type { BinaryProvider, FileReference } from "../../attachments";
 import { FileView, RegisteredFileView } from "./view/file-view";
-import { configureFileProvider } from "./view/file-configuration";
 import { serializeFileMacro } from "./macro/file-macro";
 import { FileIngestion } from "./ingestion/file-ingestion";
 import { FileInputEvents } from "./ingestion/file-input-events";
@@ -40,6 +39,18 @@ export interface FileExtensionOptions {
    * @returns Completes the host notification.
    */
   readonly onError?: (error: unknown) => void;
+}
+
+/** Storage capability exposed while the generic file extension is active. */
+interface FileExtensionFields {
+  /** Provider used to store and resolve generic files. */
+  readonly provider: BinaryProvider;
+}
+
+/** Generic file extension instance registered under its stable ID. */
+export interface FileReactEditorExtension extends ReactEditorExtension<FileExtensionFields> {
+  readonly id: "file";
+  readonly fields: FileExtensionFields;
 }
 
 /**
@@ -201,18 +212,23 @@ function registerFileClipboardCopy(
  * @param options - Storage provider and optional asynchronous error notification.
  * @returns Lifecycle-owned React editor extension.
  */
-export function fileExtension(options: FileExtensionOptions): ReactEditorExtension {
+export function fileExtension(options: FileExtensionOptions): FileReactEditorExtension {
   return {
     id: "file",
-    // Keep provider configuration, pending uploads, and registrations extension-owned.
-    setup: (reactEditor) => {
-      const disposeFileViews = configureFileProvider(reactEditor, options.provider);
+    fields: { provider: options.provider },
+    /**
+     * Registers generic file views, clipboard handlers, and input events.
+     *
+     * @param reactEditor - Editor whose managers own the file registrations.
+     * @returns Cancels pending ingestion when setup is rolled back or this extension is removed.
+     * @throws If any owned registration conflicts or fails.
+     */
+    setup(reactEditor) {
       const statuses = new FileUploadStatusStore();
       const ingestion = new FileIngestion(statuses, options.onError);
-      // Cancel pending work before removing the view provider.
+      // Capture cancellation before any registrations can fail during setup.
       const dispose = reactEditor.extensions.registerCleanup(() => {
         ingestion.destroy();
-        disposeFileViews();
       });
       reactEditor.extensions.mount(
         // Show this extension's local pending and failed file statuses.

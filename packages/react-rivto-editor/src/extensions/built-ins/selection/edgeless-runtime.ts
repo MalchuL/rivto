@@ -8,7 +8,8 @@ import type { EdgelessSelectionRef, EdgelessSelectionSnapshot } from "./types";
  * core remains the only selection store.
  */
 import { isStructuralSelection, type Selection } from "@chulane/rivto";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { useEditorSelection } from "../../../hooks/editor/use-editor-selection";
 import { useReactPanelContext } from "../../../hooks/editor/use-react-panel-context";
 import type { ReactPanelApi } from "../../../panels/types";
 
@@ -247,28 +248,37 @@ export function findEdgelessRuntime(
   return runtime;
 }
 
-/** @returns Reactive full canvas selection for ordered element consumers. */
+/**
+ * Projects the receiving panel's canonical selection for ordered element consumers.
+ *
+ * Surfaces and visual renderers can read this state before installing selection gestures.
+ *
+ * @returns A reactive canvas selection snapshot, with empty items when no elements are selected.
+ * @throws If called outside an editor panel.
+ */
 export function useEdgelessSelection(): EdgelessSelectionSnapshot {
-  const { reactPanel } = useReactPanelContext();
-  const runtime = getEdgelessRuntime(reactPanel);
-  return useSyncExternalStore(
-    (listener) => runtime.subscribe(listener),
-    () => runtime.snapshot(),
-    () => runtime.snapshot(),
+  const selection = useEditorSelection();
+  return useMemo(
+    () => ({ active: isEdgelessSelectionActive(selection), items: selection?.elements ?? [] }),
+    [selection],
   );
 }
 
 /**
- * Returns the reactive selected bit for one canvas object.
+ * Subscribes to the receiving panel's selected bit for one canvas object.
+ *
+ * Cards and visual renderers can read this state before installing selection gestures.
+ *
  * @param id - Stable first-class element ID.
  * @returns Whether that element is actively selected.
+ * @throws If called outside an editor panel.
  */
 export function useEdgelessSelected(id: string): boolean {
   const { reactPanel } = useReactPanelContext();
-  const runtime = getEdgelessRuntime(reactPanel);
-  return useSyncExternalStore(
-    (listener) => runtime.subscribe(listener),
-    () => runtime.isSelected(id),
-    () => runtime.isSelected(id),
-  );
+  const { selection } = reactPanel;
+  const isSelected = () => {
+    const current = selection.snapshot();
+    return isEdgelessSelectionActive(current) && (current?.elements?.includes(id) ?? false);
+  };
+  return useSyncExternalStore((listener) => selection.subscribe(listener), isSelected, isSelected);
 }

@@ -4,6 +4,7 @@ import type { ReactPanelApi } from "../../panels/types";
 import type { EdgelessSelectionRuntime } from "../built-ins/selection/edgeless-runtime";
 import { BLOCK_CONTENT_SELECTOR, EDITOR_CONTROL_SELECTOR } from "../../constants";
 import { groupParentByChild, outermostGroupId } from "./edgeless-geometry";
+import { isEdgelessControlClass } from "./edgeless-control-class";
 
 const ROOT_SELECTOR = "[data-edgeless-root]";
 const OBJECT_SELECTOR = "[data-edgeless-object-kind][data-edgeless-object-id]";
@@ -26,12 +27,14 @@ export class EdgelessSelectionController {
    * @param elements - Borrowed group records, read once when a marquee crosses slop.
    * @param keyboard - Effective selection bindings for the occurrence.
    * @param selection - Canonical host selection reads and writes, without teardown access.
+   * @param shared - Reads the owning editor's live control class contributions at pointer admission.
    */
   constructor(
     private readonly root: HTMLElement,
     private readonly elements: Pick<ReactPanelApi["elements"], "getElementNodes">,
     private readonly keyboard: Pick<ReactPanelApi["keyboard"], "list">,
     private readonly selection: Pick<EdgelessSelectionRuntime, "get" | "set" | "clear">,
+    private readonly shared: Pick<ReactPanelApi["editor"]["extensions"]["shared"], "values">,
   ) {
     const rectangle = root.ownerDocument.createElement("div");
     rectangle.className = RECTANGLE_CLASS;
@@ -178,7 +181,8 @@ export class EdgelessSelectionController {
     if (
       root.dataset.panningReady === "true" ||
       root.dataset.edgelessPanTool === "true" ||
-      target.closest(HANDLE_SELECTOR)
+      target.closest(HANDLE_SELECTOR) ||
+      isEdgelessControlClass(root, target, this.shared.values("edgeless.controlClass"))
     ) {
       return false;
     }

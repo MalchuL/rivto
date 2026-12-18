@@ -323,7 +323,8 @@ export interface StandardPresetOptions {
  * Standard page editing behavior used by normal Rivto applications.
  *
  * Installs `defaultWritingBlockExtension` first so writing factories exist
- * before separator, clipboard, Enter, and related paths run.
+ * before separator, clipboard, Enter, and related paths run. Each child has its
+ * own manager registration, owned by the preset for removal and setup rollback.
  *
  * @param options - Trailing-block count, writing overrides, and slash-menu placement.
  * @returns The standard page extension preset without optional drag or canvas features.
@@ -355,47 +356,17 @@ export const standardPreset = (options: StandardPresetOptions = {}): ReactEditor
   ];
   return {
     id: "rivto.standard",
-    setup: (reactEditor) => {
-      const cleanups: Array<() => void> = [];
-      try {
-        for (const extension of extensions) {
-          const cleanup = extension.setup(reactEditor);
-          if (cleanup) {
-            cleanups.push(cleanup);
-          }
-        }
-      } catch (error) {
-        cleanups
-          .slice()
-          .reverse()
-          .forEach((cleanup) => {
-            try {
-              cleanup();
-            } catch {
-              // Rollback is best-effort so the original setup error is preserved.
-            }
-          });
-        throw error;
+    /**
+     * Installs the standard preset's children in order through the manager.
+     *
+     * @param reactEditor - Editor whose extension manager owns these child installations.
+     * @returns Each child is registered under its own ID and scoped to the preset.
+     * @throws If any child conflicts or fails to install.
+     */
+    setup(reactEditor) {
+      for (const extension of extensions) {
+        reactEditor.extensions.install(extension);
       }
-      return () => {
-        const errors: unknown[] = [];
-        cleanups
-          .slice()
-          .reverse()
-          .forEach((cleanup) => {
-            try {
-              cleanup();
-            } catch (cleanupError) {
-              errors.push(cleanupError);
-            }
-          });
-        if (errors.length === 1) {
-          throw errors[0];
-        }
-        if (errors.length > 1) {
-          throw new AggregateError(errors, "Standard preset cleanup failed");
-        }
-      };
     },
   };
 };
