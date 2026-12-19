@@ -41,6 +41,51 @@ test("orders items within each block independently of other anchors and columns"
   layout.destroy();
 });
 
+test("keeps the registered component by reference across cached snapshots and edits", () => {
+  const layout = new SideLayoutController(createAdapter().blocks);
+  const CommentsColumn = jest.fn(() => null);
+  const comments = layout.addColumn("comments", CommentsColumn);
+  const notes = layout.addColumn("notes");
+  const before = layout.snapshot;
+  expect(before[0].render).toBe(CommentsColumn);
+  expect(before[1]).toStrictEqual({
+    id: "notes",
+    render: undefined,
+    items: [],
+  });
+  expect(layout.snapshot).toBe(before);
+
+  notes.append("a", "note");
+  expect(layout.snapshot[0]).toBe(before[0]);
+  comments.append("b", "comment");
+  const after = layout.snapshot;
+  expect(after[0]).not.toBe(before[0]);
+  expect(after[0].render).toBe(CommentsColumn);
+  expect(layout.snapshot).toBe(after);
+  layout.destroy();
+  expect(CommentsColumn).not.toHaveBeenCalled();
+});
+
+test("reusing a column ID replaces its component without changing earlier snapshots", () => {
+  const layout = new SideLayoutController(createAdapter().blocks);
+  const OriginalColumn = jest.fn(() => null);
+  const ReplacementColumn = jest.fn(() => null);
+  const original = layout.addColumn("notes", OriginalColumn);
+  const [before] = layout.snapshot;
+  layout.removeColumn(original);
+  const replacement = layout.addColumn("notes", ReplacementColumn);
+  expect(layout.removeColumn(original)).toBe(false);
+  expect(layout.snapshot[0].render).toBe(ReplacementColumn);
+  expect(before.render).toBe(OriginalColumn);
+
+  layout.removeColumn(replacement);
+  layout.addColumn("notes");
+  expect(layout.snapshot[0].render).toBeUndefined();
+  layout.destroy();
+  expect(OriginalColumn).not.toHaveBeenCalled();
+  expect(ReplacementColumn).not.toHaveBeenCalled();
+});
+
 test("rejects invalid anchors, positions and duplicate columns without publication", () => {
   const layout = new SideLayoutController(createAdapter().blocks);
   const column = layout.addColumn("notes");

@@ -1,14 +1,19 @@
 /** Ordered lists of temporary side items, grouped by the original Page block ID. */
-import type { ReactNode } from "react";
-import type { SideColumnItem, SideColumnSnapshot } from "../types";
-import type { SideColumn } from "./types";
+import type { ComponentType, ReactNode } from "react";
+import type {
+  SideColumn,
+  SideColumnItem,
+  SideColumnRenderProps,
+  SideColumnSnapshot,
+} from "./types";
 
 /** Owns the items of one column until its Page removes it. */
 export class MountedSideColumn implements SideColumn {
   private readonly columnItems = new Map<string, SideColumnItem[]>();
   /**
-   * Caches this column's ID and flattened list of items so repeated reads return
-   * the same object. After an edit or detachment, the next read rebuilds it.
+   * Caches the column ID, optional host component and flattened list of items
+   * so repeated reads return the same object. After an edit or detachment, the next
+   * read rebuilds it.
    */
   private cachedSnapshot?: SideColumnSnapshot;
 
@@ -20,17 +25,29 @@ export class MountedSideColumn implements SideColumn {
    * Page layout and starts observing the anchor if needed.
    * @param onColumnChanged - Notifies the layout after an edit and identifies blocks
    * whose last item in this column was removed.
+   * @param render - Optional component for the entire column, supplied to `addColumn`.
+   * This column keeps the reference until detachment and publishes it in each snapshot.
+   * The Page view supplies the bridge and current items when React renders the component.
    */
   constructor(
     readonly id: string,
     private prepareItemInsertion: ((blockAnchorId: string) => string) | undefined,
     private onColumnChanged: ((removedBlockAnchorIds?: readonly string[]) => void) | undefined,
+    private render?: ComponentType<SideColumnRenderProps>,
   ) {}
 
   /**
    * Captures list order without copying React content or exposing mutable groups.
    *
-   * @returns The same snapshot until membership changes, including across sibling edits.
+   * The snapshot pairs the component supplied to `addColumn` with the current
+   * items from all block groups. For example, after appending two comments,
+   * `render` still holds one reference to `CommentsColumn` and `items` holds
+   * two entries, each with its own block ID and content. Reading the snapshot
+   * never invokes the component. For the default column view, `render` is
+   * explicitly set to `undefined`.
+   *
+   * @returns The same snapshot across edits to other columns. Changing this
+   * column's items or detaching it causes the next read to build a new snapshot.
    */
   get snapshot(): SideColumnSnapshot {
     if (!this.cachedSnapshot) {
@@ -40,7 +57,11 @@ export class MountedSideColumn implements SideColumn {
           items.push(item);
         }
       }
-      this.cachedSnapshot = Object.freeze({ id: this.id, items: Object.freeze(items) });
+      this.cachedSnapshot = Object.freeze({
+        id: this.id,
+        render: this.render,
+        items: Object.freeze(items),
+      });
     }
     return this.cachedSnapshot;
   }
@@ -170,7 +191,7 @@ export class MountedSideColumn implements SideColumn {
   /**
    * Disconnects a retained column handle from its former Page.
    *
-   * Releases content and both owner callbacks without publishing during teardown.
+   * Releases content, the host component and both owner callbacks without publishing during teardown.
    *
    * @returns Former anchors whose removal subscriptions the layout can now release.
    */
@@ -178,6 +199,7 @@ export class MountedSideColumn implements SideColumn {
     const removedBlockAnchorIds = [...this.columnItems.keys()];
     this.prepareItemInsertion = undefined;
     this.onColumnChanged = undefined;
+    this.render = undefined;
     this.columnItems.clear();
     this.cachedSnapshot = undefined;
     return removedBlockAnchorIds;

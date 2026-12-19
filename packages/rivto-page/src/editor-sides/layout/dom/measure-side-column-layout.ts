@@ -1,5 +1,5 @@
 /** Read Page geometry once per anchor before any inline styles change. */
-import type { SideColumnSnapshot } from "../../types";
+import type { SideColumnSnapshot } from "../../columns";
 import { calculateSideItemPositions } from "../geometry";
 import type { MeasuredSideItem, MountedBlockAnchor, PositionedSideItem } from "./internal-types";
 import type { SideLayoutContext } from "./types";

@@ -1,9 +1,9 @@
 /** Coordinate measurements and temporary block spacing for one mounted Page. */
-import type { SideColumnSnapshot } from "../../types";
+import type { SideColumnSnapshot } from "../../columns";
 import { SideColumnSpacing } from "./side-column-spacing";
 import { measureSideColumnLayout } from "./measure-side-column-layout";
 import type { MeasuredSideItem } from "./internal-types";
-import type { SideLayoutContext } from "./types";
+import type { SideColumnLayoutObserver, SideLayoutContext } from "./types";
 
 /**
  * Reports the top position of each mounted side item immediately, then again
@@ -12,32 +12,44 @@ import type { SideLayoutContext } from "./types";
  *
  * Multiple changes before the next animation frame share one measurement.
  * If a new margin moves later rows, the following frame measures them again.
- * The view replaces this subscription when the item list or column rules change.
+ * The view replaces this subscription when the item list changes. Column
+ * rules and wrapper registrations remain live between measurements. The
+ * mounted view requests the same pending frame as the browser observers
+ * when a column changes its rules or returns null.
  *
  * @param sideColumnSnapshots - Item order captured for this subscription.
  * @param context - Page elements and live side item elements borrowed from the view.
  * @param onLayout - Receives container-relative tops by item ID, omitting unmounted anchors.
- * @returns Disposer cancelling pending work, disconnecting observers and restoring authored styles.
+ * @returns `scheduleLayoutUpdate` queues a layout update for the next animation frame.
+ * `dispose` cancels pending work, disconnects observers, restores authored styles
+ * and ignores later requests for layout updates. Repeated disposal leaves the
+ * styles of any new observer attached to the same container intact.
  * @throws Propagates initial measurement or publication errors after releasing the observers.
  */
 export function observeSideColumnLayout(
   sideColumnSnapshots: readonly SideColumnSnapshot[],
   context: SideLayoutContext,
   onLayout: (topsByItemId: ReadonlyMap<string, number>) => void,
-): () => void {
+): SideColumnLayoutObserver {
   const columnSpacing = new SideColumnSpacing(context.layoutContainer);
   const observedElements = new Set<Element>();
-  return observeLayoutChanges(context.editorSurface, columnSpacing, (resizeObserver) => {
-    const positionedItems = measureSideColumnLayout(sideColumnSnapshots, context);
-    updateResizeTargets(resizeObserver, observedElements, context, positionedItems);
-    const marginsChanged = columnSpacing.apply(positionedItems);
-    const topsByItemId = new Map<string, number>();
-    for (const { id, top } of positionedItems) {
-      topsByItemId.set(id, top);
-    }
-    onLayout(topsByItemId);
-    return marginsChanged;
-  });
+  return observeLayoutChanges(
+    context.editorSurface,
+    columnSpacing,
+    (resizeObserver, scheduleLayoutUpdate) => {
+      const positionedItems = measureSideColumnLayout(sideColumnSnapshots, context);
+      updateResizeTargets(resizeObserver, observedElements, context, positionedItems);
+      const marginsChanged = columnSpacing.apply(positionedItems);
+      const topsByItemId = new Map<string, number>();
+      for (const { id, top } of positionedItems) {
+        topsByItemId.set(id, top);
+      }
+      onLayout(topsByItemId);
+      if (marginsChanged) {
+        scheduleLayoutUpdate();
+      }
+    },
+  );
 }
 
 /**
@@ -125,55 +137,56 @@ function updateResizeTargets(
  * @param editorSurface - Editor tree whose structural changes can move anchors.
  * @param columnSpacing - Temporary styles to restore on unmount or setup failure.
  * @param measureLayout - Reads all bounds before writing margins or publishing positions.
- * Receives the resize observer to update and returns whether margins moved rows.
- * @returns Disposer for all observers, pending work and authored styles.
+ * Receives the resize observer to update and the shared callback to request
+ * another frame when margins moved rows during the first or a later pass.
+ * @returns A shared frame scheduler and a disposer for all observers, pending work and authored styles.
  * @throws Releases resources and propagates errors from the first measurement.
  */
 function observeLayoutChanges(
   editorSurface: HTMLElement,
   columnSpacing: SideColumnSpacing,
-  measureLayout: (resizeObserver: ResizeObserver) => boolean,
-): () => void {
-  const resizeObserver = new ResizeObserver(scheduleMeasurement);
-  const domChanges = new MutationObserver(scheduleMeasurement);
+  measureLayout: (resizeObserver: ResizeObserver, scheduleLayoutUpdate: () => void) => void,
+): SideColumnLayoutObserver {
+  const resizeObserver = new ResizeObserver(scheduleLayoutUpdate);
+  const domChanges = new MutationObserver(scheduleLayoutUpdate);
   let animationFrameId: number | undefined;
   let disposed = false;
   /**
-   * Coalesces size and subtree notifications until the next animation frame.
+   * Coalesces size, subtree and column rule notifications until the next animation frame.
    *
-   * @returns Schedules one pass while mounted, ignoring late notifications.
+   * @returns Schedules one layout update while mounted, ignoring late notifications.
    */
-  function scheduleMeasurement(): void {
-    if (disposed) {
-      return;
+  function scheduleLayoutUpdate(): void {
+    if (!disposed) {
+      animationFrameId ??= requestAnimationFrame(() => {
+        animationFrameId = undefined;
+        if (!disposed) {
+          measureLayout(resizeObserver, scheduleLayoutUpdate);
+        }
+      });
     }
-    animationFrameId ??= requestAnimationFrame(() => {
-      animationFrameId = undefined;
-      if (measureLayout(resizeObserver)) {
-        scheduleMeasurement();
-      }
-    });
   }
   /**
    * Releases resources even if the first publication failed.
    *
-   * @returns Removes pending and future work and restores the original DOM styles.
+   * @returns Removes pending and future work and restores the original DOM styles
+   * once. A later observer may already own the same container on a second call.
    */
   function dispose(): void {
-    disposed = true;
-    if (animationFrameId !== undefined) {
-      cancelAnimationFrame(animationFrameId);
+    if (!disposed) {
+      disposed = true;
+      if (animationFrameId !== undefined) {
+        cancelAnimationFrame(animationFrameId);
+      }
+      domChanges.disconnect();
+      resizeObserver.disconnect();
+      columnSpacing.restore();
     }
-    domChanges.disconnect();
-    resizeObserver.disconnect();
-    columnSpacing.restore();
   }
   try {
     domChanges.observe(editorSurface, { subtree: true, childList: true, characterData: true });
-    if (measureLayout(resizeObserver)) {
-      scheduleMeasurement();
-    }
-    return dispose;
+    measureLayout(resizeObserver, scheduleLayoutUpdate);
+    return { scheduleLayoutUpdate, dispose };
   } catch (error) {
     dispose();
     throw error;

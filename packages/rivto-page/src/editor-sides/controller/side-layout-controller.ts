@@ -1,9 +1,14 @@
 /** Owns the ordered side columns and membership subscriptions of one Page instance. */
 import { Listeners } from "@chulane/rivto-utils";
-import { hasBlock, subscribeBlockRemoval } from "../adapter/block-membership-utils";
-import type { BlockEditorBlocks } from "../adapter/types";
-import { MountedSideColumn, type SideColumn } from "./columns";
-import type { SideColumnSnapshot } from "./types";
+import type { ComponentType } from "react";
+import { hasBlock, subscribeBlockRemoval } from "../../adapter/block-membership-utils";
+import type { BlockEditorBlocks } from "../../adapter/types";
+import {
+  MountedSideColumn,
+  type SideColumn,
+  type SideColumnRenderProps,
+  type SideColumnSnapshot,
+} from "../columns";
 
 /**
  * Keeps temporary side content local to a single Page, even when Pages share a document.
@@ -67,11 +72,43 @@ export class SideLayoutController {
   /**
    * Adds an empty column at the end of this Page's column list.
    *
+   * Choose the component for the whole column here. Use the returned handle
+   * to add individual items beside their blocks. This example places comments
+   * on the left and requests top alignment for each block's stack of comments.
+   *
+   * ```tsx
+   * function CommentsColumn({ bridge, items }: SideColumnRenderProps) {
+   *   return (
+   *     <bridge.Column position="left" alignment="top">
+   *       {items.map((item) => (
+   *         <bridge.Item key={item.id} item={item} />
+   *       ))}
+   *     </bridge.Column>
+   *   );
+   * }
+   *
+   * const comments = layout.addColumn("comments", CommentsColumn);
+   * comments.append("block-1", <Comment />);
+   * ```
+   *
+   * The layout stores the same `CommentsColumn` reference in every snapshot
+   * of this registration. `EditorSides` supplies the current list of items
+   * and the Page's bridge when React renders `CommentsColumn`. The bridge
+   * provides the components that draw the column and each item. The host can
+   * change the presentation without editing the items or their block anchors.
+   *
+   * To hide the column, return `null`. The layout keeps the column and its items.
+   * Returning only a wrapper such as `<div />` mounts that wrapper alone.
+   * Render one `bridge.Item` per visible entry inside `bridge.Column`.
+   *
    * @param id - Nonblank name unique within this layout. A removed name can be reused.
+   * @param render - Host component that receives `bridge` and `items`, such as
+   * `CommentsColumn`. Omit it to show every item in snapshot order using
+   * the bridge's defaults. The built-in bridge places the column on the right.
    * @returns The handle to pass to extensions that edit this column.
    * @throws If destroyed, the ID is invalid or taken, or notification fails after addition.
    */
-  addColumn(id: string): SideColumn {
+  addColumn(id: string, render?: ComponentType<SideColumnRenderProps>): SideColumn {
     this.assertActive();
     if (!id.trim() || this.columns.has(id)) {
       throw new Error(`Invalid or duplicate side column ID "${id}"`);
@@ -80,6 +117,7 @@ export class SideLayoutController {
       id,
       (blockAnchorId) => this.prepareItemInsertion(blockAnchorId),
       (removedBlockAnchorIds) => this.notifyLayoutChanged(removedBlockAnchorIds),
+      render,
     );
     this.columns.set(id, column);
     this.notifyLayoutChanged();

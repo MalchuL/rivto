@@ -171,10 +171,39 @@ test.each(["down", "uniform"] as const)(
   },
 );
 
-test("disposal cancels the follow-up pass and failed publication restores authored styles", () => {
+test("disposing a replaced observer again preserves the current container height", () => {
+  const { sideColumnSnapshots, context } = createSideLayoutFixture(1);
+  const { style } = context.layoutContainer;
+  style.minHeight = "2em";
+  const originalResizeObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = jest.fn().mockImplementation(() => ({
+    observe: jest.fn(),
+    unobserve: jest.fn(),
+    disconnect: jest.fn(),
+  }));
+  try {
+    const first = observeSideColumnLayout(sideColumnSnapshots, context, jest.fn());
+    first.dispose();
+    expect(style.minHeight).toBe("2em");
+    const second = observeSideColumnLayout(sideColumnSnapshots, context, jest.fn());
+    try {
+      expect(style.minHeight).toBe("130px");
+      first.dispose();
+      expect(style.minHeight).toBe("130px");
+    } finally {
+      second.dispose();
+    }
+    expect(style.minHeight).toBe("2em");
+  } finally {
+    globalThis.ResizeObserver = originalResizeObserver;
+  }
+});
+
+test("coalesces requests, cancels pending work and restores styles on disposal or failure", () => {
   const { sideColumnSnapshots, context, blockShell } = createSideLayoutFixture(1);
   const originalResizeObserver = globalThis.ResizeObserver;
   const disconnect = jest.fn();
+  const requestFrame = jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
   const cancelFrame = jest.spyOn(window, "cancelAnimationFrame");
   globalThis.ResizeObserver = jest.fn().mockImplementation(() => ({
     observe: jest.fn(),
@@ -183,21 +212,38 @@ test("disposal cancels the follow-up pass and failed publication restores author
   }));
   try {
     const onLayout = jest.fn();
-    const stop = observeSideColumnLayout(sideColumnSnapshots, context, onLayout);
+    const observer = observeSideColumnLayout(sideColumnSnapshots, context, onLayout);
     expect(onLayout).toHaveBeenCalledWith(new Map([["0", 80]]));
     expect(blockShell.style.marginBottom).toBe("50px");
-    stop();
+    // Settle the initial margin adjustment before testing requests from the view.
+    requestFrame.mock.calls[0][0](0);
+    requestFrame.mockClear();
+    observer.scheduleLayoutUpdate();
+    const rules = context.sideColumnLayouts.get("0")!;
+    context.sideColumnLayouts.set("0", { ...rules, alignment: "before" });
+    observer.scheduleLayoutUpdate();
+    expect(requestFrame).toHaveBeenCalledTimes(1);
+    requestFrame.mock.calls[0][0](16);
+    expect(onLayout).toHaveBeenCalledTimes(3);
+    expect(onLayout).toHaveBeenLastCalledWith(new Map([["0", -30]]));
+    expect(blockShell.style.marginTop).toBe("50px");
+    observer.dispose();
+    observer.scheduleLayoutUpdate();
+    expect(requestFrame).toHaveBeenCalledTimes(2);
     expect(cancelFrame).toHaveBeenCalledTimes(1);
+    expect(blockShell.style.marginTop).toBe("");
     expect(blockShell.style.marginBottom).toBe("");
     expect(() =>
       observeSideColumnLayout(sideColumnSnapshots, context, () => {
         throw new Error("publication failed");
       }),
     ).toThrow("publication failed");
+    expect(blockShell.style.marginTop).toBe("");
     expect(blockShell.style.marginBottom).toBe("");
     expect(context.layoutContainer.style.minHeight).toBe("");
     expect(disconnect).toHaveBeenCalledTimes(2);
   } finally {
+    requestFrame.mockRestore();
     cancelFrame.mockRestore();
     globalThis.ResizeObserver = originalResizeObserver;
   }

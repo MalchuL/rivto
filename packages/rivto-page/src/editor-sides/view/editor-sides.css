@@ -1,0 +1,44 @@
+/* All column insets and item tops start at this Page's positioning boundary. */
+[data-side-layout] {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+[data-side-layout-content] {
+  min-width: 0;
+  /* Keep the editor's own stacking order below content centered over the Page. */
+  isolation: isolate;
+}
+
+[data-side-column] {
+  position: absolute;
+  inset-block: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+/* Let toolbar controls receive clicks while empty column space passes them through. */
+:where([data-side-column] > *) {
+  pointer-events: auto;
+}
+
+[data-side-layout-item-id] {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  visibility: hidden;
+  pointer-events: auto;
+}
+
+/* Keep the wrapper at its natural height and column width for the next measurement.
+ * While top is unset, its bottom sits at the column's top so even a long draft
+ * cannot extend the Page below the editor. Clip overflowing content and suppress
+ * painting of descendants that explicitly restore visibility inside the note. */
+[data-side-layout-item-id][inert] {
+  bottom: 100%;
+  overflow: clip;
+  opacity: 0;
+}

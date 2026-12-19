@@ -70,3 +70,27 @@ export interface SideLayoutContext {
   /** DOM wrapper for each mounted note or button, keyed by its item ID in the column snapshot. */
   readonly sideItemElements: ReadonlyMap<string, HTMLElement>;
 }
+
+/** Controls layout updates and cleanup for one mounted Page's side columns. */
+export interface SideColumnLayoutObserver {
+  /**
+   * Requests a layout update when column rules change without resizing an
+   * element, for example when the gap between notes changes.
+   *
+   * Repeated requests and browser notifications share one pending animation
+   * frame. On that frame the observer measures the mounted items and their
+   * anchors using the current rules, adjusts block spacing and the container's
+   * minimum height, then reports item positions relative to the container.
+   *
+   * @returns Queues a frame if none is pending. Requests after disposal are ignored.
+   */
+  scheduleLayoutUpdate(): void;
+  /**
+   * Stops observing the editor and releases the space reserved for side items.
+   *
+   * @returns Cancels the pending frame, disconnects the mutation and resize
+   * observers and restores the original block margins and container minimum height.
+   * Subsequent calls leave the current styles and any new observer untouched.
+   */
+  dispose(): void;
+}
