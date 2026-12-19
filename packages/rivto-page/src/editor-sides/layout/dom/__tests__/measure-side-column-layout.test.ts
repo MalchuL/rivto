@@ -2,7 +2,8 @@
 import { BlockLayoutRegions } from "../../../../presentation/components/block-layout/block-layout-regions";
 import { SideColumnSpacing } from "../side-column-spacing";
 import { measureSideColumnLayout } from "../measure-side-column-layout";
-import { observeSideColumnLayout, type SideColumnLayout } from "../..";
+import { SideColumnLayoutObserver } from "..";
+import type { SideColumnLayoutRegistration } from "../..";
 
 /**
  * Supplies viewport bounds in the Jest environment without a DOMRect constructor.
@@ -30,9 +31,9 @@ function createRect(top: number, width: number, height: number): DOMRect {
  * Mounts one registered block with a row shorter than its visible subtree.
  *
  * @param count - Number of independent columns sharing this block.
- * @returns Live elements and ordered column snapshots for repeated measurement passes.
+ * @returns Live elements and registered column rules with ordered items for repeated measurement passes.
  */
-function createSideLayoutFixture(count: number) {
+function createSideColumnLayoutFixture(count: number) {
   const blockRegions = new BlockLayoutRegions();
   const layoutContainer = document.createElement("div");
   const editorSurface = document.createElement("div");
@@ -48,8 +49,8 @@ function createSideLayoutFixture(count: number) {
   jest.spyOn(blockShell, "getBoundingClientRect").mockReturnValue(createRect(120, 400, 60));
   jest.spyOn(blockRow, "getBoundingClientRect").mockReturnValue(createRect(125, 400, 20));
   const sideItemElements = new Map<string, HTMLElement>();
-  const sideColumnLayouts = new Map<string, SideColumnLayout>();
-  const sideColumnSnapshots = Array.from({ length: count }, (_, index) => {
+  const sideColumnLayouts = new Map<string, SideColumnLayoutRegistration>();
+  for (let index = 0; index < count; index++) {
     const id = String(index);
     const sideItemElement = document.createElement("div");
     sideItemElement.style.position = "absolute";
@@ -57,13 +58,10 @@ function createSideLayoutFixture(count: number) {
     layoutContainer.append(sideItemElement);
     sideItemElements.set(id, sideItemElement);
     sideColumnLayouts.set(id, {
-      alignment: "after",
-      spacing: "reserve",
-      gap: 8,
-      overlap: "down",
+      layout: { alignment: "after", spacing: "reserve", gap: 8, overlap: "down" },
+      items: [{ id, blockAnchorId: "shared" }],
     });
-    return { id, items: [{ id, blockAnchorId: "shared", content: null }] };
-  });
+  }
   document.body.append(layoutContainer);
   return {
     context: {
@@ -73,36 +71,51 @@ function createSideLayoutFixture(count: number) {
       sideItemElements,
       sideColumnLayouts,
     },
-    sideColumnSnapshots,
     blockShell,
     blockRow,
   };
 }
 
+const originalResizeObserver = globalThis.ResizeObserver;
+const resizeObserver = { observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn() };
+const createResizeObserver = jest.fn<ResizeObserver, [ResizeObserverCallback]>(
+  () => resizeObserver,
+);
+
+beforeAll(() => {
+  globalThis.ResizeObserver = createResizeObserver;
+});
+
 afterEach(() => {
+  jest.restoreAllMocks();
+  jest.clearAllMocks();
   document.body.replaceChildren();
 });
 
+afterAll(() => {
+  globalThis.ResizeObserver = originalResizeObserver;
+});
+
 test.each([1, 200])("reads the shared shell and row once per pass across %i columns", (count) => {
-  const { sideColumnSnapshots, context, blockShell, blockRow } = createSideLayoutFixture(count);
+  const { context, blockShell, blockRow } = createSideColumnLayoutFixture(count);
   for (const pass of [1, 2]) {
-    const positionedItems = measureSideColumnLayout(sideColumnSnapshots, context);
+    const positionedItems = measureSideColumnLayout(context);
     expect(positionedItems.map(({ top }) => top)).toEqual(Array(count).fill(80));
     expect(blockShell.getBoundingClientRect).toHaveBeenCalledTimes(pass);
     expect(blockRow.getBoundingClientRect).toHaveBeenCalledTimes(pass);
   }
   blockShell.remove();
-  expect(measureSideColumnLayout(sideColumnSnapshots, context).length).toBe(0);
+  expect(measureSideColumnLayout(context).length).toBe(0);
   context.editorSurface.append(blockShell);
-  expect(measureSideColumnLayout(sideColumnSnapshots, context).length).toBe(count);
+  expect(measureSideColumnLayout(context).length).toBe(count);
 });
 
 test("reserves shared overflow once and restores authored styles on removal and teardown", () => {
-  const { sideColumnSnapshots, context, blockShell } = createSideLayoutFixture(2);
+  const { context, blockShell } = createSideColumnLayoutFixture(2);
   blockShell.style.setProperty("margin-bottom", "3px", "important");
   context.layoutContainer.style.minHeight = "2em";
   const columnSpacing = new SideColumnSpacing(context.layoutContainer);
-  const positionedItems = measureSideColumnLayout(sideColumnSnapshots, context);
+  const positionedItems = measureSideColumnLayout(context);
   expect(columnSpacing.apply(positionedItems)).toBe(true);
   expect(blockShell.style.marginBottom).toBe("53px");
   expect(context.layoutContainer.style.minHeight).toBe("130px");
@@ -117,15 +130,13 @@ test("reserves shared overflow once and restores authored styles on removal and 
 });
 
 test("flow and static items keep their positions without expanding the document", () => {
-  const { sideColumnSnapshots, context, blockShell } = createSideLayoutFixture(2);
+  const { context, blockShell } = createSideColumnLayoutFixture(2);
   context.sideColumnLayouts.set("0", {
-    alignment: "top",
-    spacing: "flow",
-    gap: 8,
-    overlap: "down",
+    layout: { alignment: "top", spacing: "flow", gap: 8, overlap: "down" },
+    items: context.sideColumnLayouts.get("0")!.items,
   });
   context.sideItemElements.get("1")!.style.position = "static";
-  const positionedItems = measureSideColumnLayout(sideColumnSnapshots, context);
+  const positionedItems = measureSideColumnLayout(context);
   expect(positionedItems.map(({ top }) => top)).toEqual([25, 80]);
   expect(positionedItems.map(({ idealTop }) => idealTop)).toEqual([25, 80]);
   expect(positionedItems.every((item) => !item.reserveSpace)).toBe(true);
@@ -138,7 +149,7 @@ test("flow and static items keep their positions without expanding the document"
 test.each(["down", "uniform"] as const)(
   "reserves only the anchored overflow before %s shifts neighbors",
   (overlap) => {
-    const { sideColumnSnapshots, context, blockShell } = createSideLayoutFixture(1);
+    const { context, blockShell } = createSideColumnLayoutFixture(1);
     const nextBlock = document.createElement("div");
     nextBlock.dataset.blockId = "next";
     const blockRow = document.createElement("div");
@@ -156,9 +167,14 @@ test.each(["down", "uniform"] as const)(
     jest
       .spyOn(context.sideItemElements.get("0")!, "getBoundingClientRect")
       .mockReturnValue(createRect(0, 40, 80));
-    sideColumnSnapshots[0]!.items.push({ id: "second", blockAnchorId: "next", content: null });
-    context.sideColumnLayouts.set("0", { alignment: "top", spacing: "reserve", gap: 0, overlap });
-    const positionedItems = measureSideColumnLayout(sideColumnSnapshots, context);
+    context.sideColumnLayouts.set("0", {
+      layout: { alignment: "top", spacing: "reserve", gap: 0, overlap },
+      items: [
+        ...context.sideColumnLayouts.get("0")!.items,
+        { id: "second", blockAnchorId: "next" },
+      ],
+    });
+    const positionedItems = measureSideColumnLayout(context);
     expect(positionedItems.map(({ idealTop }) => idealTop)).toEqual([25, 80]);
     expect(positionedItems[1]!.top - positionedItems[0]!.top).toBe(80);
     const columnSpacing = new SideColumnSpacing(context.layoutContainer);
@@ -171,80 +187,110 @@ test.each(["down", "uniform"] as const)(
   },
 );
 
-test("disposing a replaced observer again preserves the current container height", () => {
-  const { sideColumnSnapshots, context } = createSideLayoutFixture(1);
+test("late callbacks and repeated disposal leave a replacement observer's styles intact", () => {
+  const { context } = createSideColumnLayoutFixture(1);
   const { style } = context.layoutContainer;
   style.minHeight = "2em";
-  const originalResizeObserver = globalThis.ResizeObserver;
-  globalThis.ResizeObserver = jest.fn().mockImplementation(() => ({
-    observe: jest.fn(),
-    unobserve: jest.fn(),
-    disconnect: jest.fn(),
-  }));
+  const requestFrame = jest.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+  const onLayout = jest.fn();
+  const first = new SideColumnLayoutObserver(context, onLayout);
+  const [[notifyResize]] = createResizeObserver.mock.calls;
+  const [[cancelledFrame]] = requestFrame.mock.calls;
+  first.dispose();
+  expect(style.minHeight).toBe("2em");
+  const second = new SideColumnLayoutObserver(context, jest.fn());
   try {
-    const first = observeSideColumnLayout(sideColumnSnapshots, context, jest.fn());
+    expect(style.minHeight).toBe("130px");
+    notifyResize([], resizeObserver);
+    cancelledFrame(0);
     first.dispose();
-    expect(style.minHeight).toBe("2em");
-    const second = observeSideColumnLayout(sideColumnSnapshots, context, jest.fn());
-    try {
-      expect(style.minHeight).toBe("130px");
-      first.dispose();
-      expect(style.minHeight).toBe("130px");
-    } finally {
-      second.dispose();
-    }
-    expect(style.minHeight).toBe("2em");
+    expect(onLayout).toHaveBeenCalledTimes(1);
+    expect(requestFrame).toHaveBeenCalledTimes(2);
+    expect(style.minHeight).toBe("130px");
   } finally {
-    globalThis.ResizeObserver = originalResizeObserver;
+    second.dispose();
   }
+  expect(style.minHeight).toBe("2em");
 });
 
-test("coalesces requests, cancels pending work and restores styles on disposal or failure", () => {
-  const { sideColumnSnapshots, context, blockShell } = createSideLayoutFixture(1);
-  const originalResizeObserver = globalThis.ResizeObserver;
-  const disconnect = jest.fn();
-  const requestFrame = jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+test("coalesces resize and layout controller requests, cancels pending work and restores styles", () => {
+  const { context, blockShell } = createSideColumnLayoutFixture(1);
+  const requestFrame = jest.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
   const cancelFrame = jest.spyOn(window, "cancelAnimationFrame");
-  globalThis.ResizeObserver = jest.fn().mockImplementation(() => ({
-    observe: jest.fn(),
-    unobserve: jest.fn(),
-    disconnect,
-  }));
+  const disconnectMutations = jest.spyOn(MutationObserver.prototype, "disconnect");
+  const onLayout = jest.fn();
+  const observer = new SideColumnLayoutObserver(context, onLayout);
+  const [[notifyResize]] = createResizeObserver.mock.calls;
   try {
-    const onLayout = jest.fn();
-    const observer = observeSideColumnLayout(sideColumnSnapshots, context, onLayout);
     expect(onLayout).toHaveBeenCalledWith(new Map([["0", 80]]));
     expect(blockShell.style.marginBottom).toBe("50px");
-    // Settle the initial margin adjustment before testing requests from the view.
+    // Settle the initial margin adjustment before testing requests from the layout controller.
     requestFrame.mock.calls[0][0](0);
     requestFrame.mockClear();
+    notifyResize([], resizeObserver);
+    expect(requestFrame).toHaveBeenCalledTimes(1);
     observer.scheduleLayoutUpdate();
-    const rules = context.sideColumnLayouts.get("0")!;
-    context.sideColumnLayouts.set("0", { ...rules, alignment: "before" });
+    const { layout, items } = context.sideColumnLayouts.get("0")!;
+    context.sideColumnLayouts.set("0", { layout: { ...layout, alignment: "before" }, items });
     observer.scheduleLayoutUpdate();
     expect(requestFrame).toHaveBeenCalledTimes(1);
     requestFrame.mock.calls[0][0](16);
     expect(onLayout).toHaveBeenCalledTimes(3);
     expect(onLayout).toHaveBeenLastCalledWith(new Map([["0", -30]]));
     expect(blockShell.style.marginTop).toBe("50px");
+  } finally {
     observer.dispose();
-    observer.scheduleLayoutUpdate();
+  }
+  observer.scheduleLayoutUpdate();
+  expect(requestFrame).toHaveBeenCalledTimes(2);
+  expect(cancelFrame).toHaveBeenCalledTimes(1);
+  expect(cancelFrame).toHaveBeenCalledWith(0);
+  expect(blockShell.style.marginTop).toBe("");
+  expect(blockShell.style.marginBottom).toBe("");
+  expect(resizeObserver.disconnect).toHaveBeenCalledTimes(1);
+  expect(disconnectMutations).toHaveBeenCalledTimes(1);
+});
+
+test("replaces only the changed resize target when a shared row remounts", async () => {
+  const { context, blockRow } = createSideColumnLayoutFixture(2);
+  const requestFrame = jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+  const onLayout = jest.fn();
+  const observer = new SideColumnLayoutObserver(context, onLayout);
+  try {
+    // Surface, container, shared shell, shared row and two side item wrappers.
+    expect(resizeObserver.observe).toHaveBeenCalledTimes(6);
+    requestFrame.mock.calls[0][0](0);
+    expect(requestFrame).toHaveBeenCalledTimes(1);
+    const replacement = document.createElement("div");
+    jest.spyOn(replacement, "getBoundingClientRect").mockReturnValue(createRect(135, 400, 20));
+    blockRow.replaceWith(replacement);
+    context.blockRegions.register("shared", "row", replacement);
+    await Promise.resolve();
     expect(requestFrame).toHaveBeenCalledTimes(2);
-    expect(cancelFrame).toHaveBeenCalledTimes(1);
-    expect(blockShell.style.marginTop).toBe("");
-    expect(blockShell.style.marginBottom).toBe("");
-    expect(() =>
-      observeSideColumnLayout(sideColumnSnapshots, context, () => {
+    requestFrame.mock.calls[1][0](16);
+    expect(replacement.getBoundingClientRect).toHaveBeenCalledTimes(1);
+    expect(resizeObserver.unobserve).toHaveBeenCalledTimes(1);
+    expect(resizeObserver.unobserve).toHaveBeenCalledWith(blockRow);
+    expect(resizeObserver.observe).toHaveBeenCalledTimes(7);
+    expect(resizeObserver.observe).toHaveBeenLastCalledWith(replacement);
+    expect(onLayout).toHaveBeenCalledTimes(3);
+  } finally {
+    observer.dispose();
+  }
+});
+
+test("restores spacing and disconnects both observers if initial publication fails", () => {
+  const { context, blockShell } = createSideColumnLayoutFixture(1);
+  const disconnectMutations = jest.spyOn(MutationObserver.prototype, "disconnect");
+  expect(
+    () =>
+      new SideColumnLayoutObserver(context, () => {
         throw new Error("publication failed");
       }),
-    ).toThrow("publication failed");
-    expect(blockShell.style.marginTop).toBe("");
-    expect(blockShell.style.marginBottom).toBe("");
-    expect(context.layoutContainer.style.minHeight).toBe("");
-    expect(disconnect).toHaveBeenCalledTimes(2);
-  } finally {
-    requestFrame.mockRestore();
-    cancelFrame.mockRestore();
-    globalThis.ResizeObserver = originalResizeObserver;
-  }
+  ).toThrow("publication failed");
+  expect(blockShell.style.marginTop).toBe("");
+  expect(blockShell.style.marginBottom).toBe("");
+  expect(context.layoutContainer.style.minHeight).toBe("");
+  expect(resizeObserver.disconnect).toHaveBeenCalledTimes(1);
+  expect(disconnectMutations).toHaveBeenCalledTimes(1);
 });

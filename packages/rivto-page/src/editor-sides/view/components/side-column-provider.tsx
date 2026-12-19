@@ -1,7 +1,8 @@
 /** Connect the renderer chosen at registration to the components chosen by this Page. */
 import { createContext, memo, useMemo } from "react";
-import type { SideColumnBridge, SideColumnRenderProps, SideColumnSnapshot } from "../../columns";
-import type { SideColumnRegistrations } from "../internal-types";
+import type { SideColumnBridge, SideColumnRenderProps } from "../../bridge";
+import type { SideColumnSnapshot } from "../../columns";
+import type { SideColumnRegistrations, SideItemAnchor } from "../../layout";
 
 /** Snapshot and implementation for one column, plus the Page's DOM registrations. */
 type SideColumnProviderProps = SideColumnRegistrations & {
@@ -11,14 +12,16 @@ type SideColumnProviderProps = SideColumnRegistrations & {
   readonly bridge: SideColumnBridge;
 };
 
-/** Anchored placement needs the identity of this column and the owning Page's registrations. */
+/** Anchored placement needs the identity and item order of this column and the Page's registrations. */
 type SideColumnContextValue = SideColumnRegistrations & {
-  /** Column name used to associate its placement rules with the snapshot during measurement. */
+  /** Column name used to register its placement rules and ordered side items during commit. */
   readonly columnId: string;
+  /** Borrowed in snapshot order even when the host reorders its JSX or omits some wrappers. */
+  readonly items: readonly SideItemAnchor[];
 };
 
 /**
- * Connects a mounted `SideColumnView` to its column ID and DOM registrations.
+ * Connects a mounted `SideColumnView` to its column ID, ordered items and DOM registrations.
  * Each provider belongs to one column in one `EditorSides` tree, so two Pages
  * can both have a "comments" column without sharing items or layout rules.
  */
@@ -32,12 +35,12 @@ export const SideColumnContext = createContext<SideColumnContextValue | null>(nu
  *
  * ```text
  * SideColumnProvider                     receives the "comments" snapshot
- * └─ SideColumnContext.Provider          supplies column ID and DOM registrations
+ * └─ SideColumnContext.Provider          supplies column ID, item order and DOM registrations
  *    └─ CommentsColumn                   receives { bridge, items }
- *       └─ bridge.Column                 SideColumnView registers placement rules
- *          └─ SideColumnItemRegistrationContext.Provider
- *             │                          supplies only registerItem
- *             └─ bridge.Item             SideColumnItemView registers the item's div
+ *       └─ bridge.Column                 SideColumnView registers placement rules and ordered items
+ *          └─ SideItemRegistrationContext.Provider
+ *             │                          supplies only registerItemElement
+ *             └─ bridge.Item             SideItemView registers the item's div
  *                └─ Comment              item.content attached to "block-1"
  * ```
  *
@@ -53,16 +56,16 @@ export const SideColumnContext = createContext<SideColumnContextValue | null>(nu
  * @param props - Snapshot, bridge and registrations borrowed from EditorSides.
  * @param props.column - One column's optional renderer and current items for all its blocks.
  * @param props.bridge - Components supplied to the registered or default renderer.
- * @param props.registerColumn - Registers the mounted view's vertical placement rules.
- * @param props.registerItem - Registers each committed wrapper by its stable item ID.
+ * @param props.registerColumnLayout - Registers the mounted view's vertical rules and ordered side items.
+ * @param props.registerItemElement - Registers each committed wrapper by its stable item ID.
  * @returns The selected renderer inside this column's private layout context.
  */
 export const SideColumnProvider = memo(function SideColumnProvider(props: SideColumnProviderProps) {
-  const { column, bridge, registerColumn, registerItem } = props;
+  const { column, bridge, registerColumnLayout, registerItemElement } = props;
   const Renderer = column.render ?? DefaultSideColumn;
   const context = useMemo(
-    () => ({ columnId: column.id, registerColumn, registerItem }),
-    [column.id, registerColumn, registerItem],
+    () => ({ columnId: column.id, items: column.items, registerColumnLayout, registerItemElement }),
+    [column.id, column.items, registerColumnLayout, registerItemElement],
   );
   return (
     <SideColumnContext.Provider value={context}>

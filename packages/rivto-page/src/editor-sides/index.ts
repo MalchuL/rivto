@@ -1,15 +1,11 @@
-/** Page side columns and the layout observer used by their view. */
-export { SideLayoutController } from "./controller";
+/** Page side columns, their shared presentation contracts and the mounted view. */
+export { SideColumnsController } from "./controller";
+export type { SideColumn, SideColumnSnapshot, SideItem } from "./columns";
 export type {
-  SideColumn,
   SideColumnBridge,
-  SideColumnItem,
-  SideColumnItemViewProps,
   SideColumnOptions,
   SideColumnRenderProps,
-  SideColumnSnapshot,
   SideColumnViewProps,
-} from "./columns";
-export { observeSideColumnLayout } from "./layout";
-export type { SideColumnLayout, SideLayoutContext } from "./layout";
+  SideItemViewProps,
+} from "./bridge";
 export { EditorSides, type EditorSidesProps } from "./view";

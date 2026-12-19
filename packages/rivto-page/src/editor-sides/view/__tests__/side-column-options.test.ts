@@ -3,15 +3,15 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server.node";
 import { BlockLayoutRegions } from "../../../presentation/components/block-layout/block-layout-regions";
 import { TestBlockEditorAdapter } from "../../../test-utils/test-block-editor-adapter";
-import { EditorSides, SideLayoutController } from "../..";
-import { SideColumnItemView } from "../components/side-column-item-view";
+import { EditorSides, SideColumnsController, type SideItem } from "../..";
 import { SideColumnView } from "../components/side-column-view";
+import { SideItemView } from "../components/side-item-view";
 
-let controller: SideLayoutController;
+let controller: SideColumnsController;
 let blockRegions: BlockLayoutRegions;
 
 beforeEach(() => {
-  controller = new SideLayoutController(new TestBlockEditorAdapter().blocks);
+  controller = new SideColumnsController(new TestBlockEditorAdapter().blocks);
   blockRegions = new BlockLayoutRegions();
 });
 
@@ -106,9 +106,9 @@ test("explains the required context when SideColumnView renders outside a regist
   );
 });
 
-test("explains the required parent when SideColumnItemView renders outside its column", () => {
-  const item = { id: "note", blockAnchorId: "block", content: "Comment" };
-  expect(() => renderToString(createElement(SideColumnItemView, { item }))).toThrow(
-    /SideColumnItemView.*bridge\.Column.*EditorSides/,
+test("explains the required parent when SideItemView renders outside its column", () => {
+  const item: SideItem = { id: "note", blockAnchorId: "block", content: "Comment" };
+  expect(() => renderToString(createElement(SideItemView, { item }))).toThrow(
+    /SideItemView.*bridge\.Column.*EditorSides/,
   );
 });

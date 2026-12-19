@@ -1,6 +1,6 @@
 /** Horizontal CSS for a column pinned to the Page container. */
 import type { CSSProperties } from "react";
-import type { SideColumnOptions } from "../../columns";
+import type { SideColumnOptions } from "../../bridge";
 
 /**
  * Pins the edge facing the Page while the column expands away from it.

@@ -6,7 +6,7 @@ import { BlockLayoutRegions } from "../../presentation/components/block-layout/b
 import { TestBlockEditorAdapter } from "../../test-utils/test-block-editor-adapter";
 import {
   EditorSides,
-  SideLayoutController,
+  SideColumnsController,
   type SideColumnBridge,
   type SideColumnOptions,
   type SideColumnRenderProps,
@@ -27,7 +27,7 @@ const listBridge: SideColumnBridge = {
   /**
    * Preserves the host's class name and displays this column in document flow.
    *
-   * @param props - Column options and the entries chosen by its renderer.
+   * @param props - Column options and the side items chosen by its renderer.
    * @param props.className - Identifies the custom column in either presentation.
    * @param props.children - The list entries in render order.
    * @returns One ordinary list outside the anchored layout.
@@ -36,7 +36,7 @@ const listBridge: SideColumnBridge = {
   /**
    * Renders one note without registering a DOM wrapper for measurement.
    *
-   * @param props - Entry supplied by the custom or default renderer.
+   * @param props - Side item supplied by the custom or default renderer.
    * @param props.item - Original note from the controller snapshot.
    * @returns A list entry containing this note's content.
    */
@@ -44,7 +44,7 @@ const listBridge: SideColumnBridge = {
 };
 
 /** Supplies deterministic item IDs in jsdom, which lacks crypto.randomUUID. */
-class TestLayout extends SideLayoutController {
+class TestSideColumnsController extends SideColumnsController {
   private nextId = 0;
 
   /**
@@ -89,7 +89,7 @@ function mountPage(render?: ComponentType<SideColumnRenderProps>, Wrapper = Frag
   const adapter = new TestBlockEditorAdapter();
   adapter.setNode("block");
   adapter.setNode("collapsed");
-  const controller = new TestLayout(adapter.blocks);
+  const controller = new TestSideColumnsController(adapter.blocks);
   const notes = controller.addColumn("notes", render);
   const blockRegions = new BlockLayoutRegions();
   cleanups.push(() => {
@@ -161,7 +161,7 @@ function createNotesRenderer(initial: ColumnSettings) {
   /**
    * Keeps the presentation settings local to this mounted renderer.
    *
-   * @param props - The host's current bridge and the column's ordered snapshot entries.
+   * @param props - The host's current bridge and the column's side items in snapshot order.
    * @param props.bridge - Components chosen by the Page for the current render.
    * @param props.items - Notes to display with their original identities.
    * @returns The registered view, or null while the host hides its column.
@@ -213,7 +213,7 @@ test.each([1, 200])(
     renderSides();
     expect(host.querySelectorAll("main")).toHaveLength(1);
     expect(host.querySelectorAll("input")).toHaveLength(count);
-    const first = host.querySelector<HTMLElement>(`[data-side-layout-item-id="${id}"]`)!;
+    const first = host.querySelector<HTMLElement>(`[data-side-item-id="${id}"]`)!;
     const input = first.querySelector("input")!;
     input.value = "draft";
     expect(first.style.top).toBe("0px");
@@ -238,10 +238,11 @@ test.each([1, 200])(
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe("draft");
     expect(Note).toHaveBeenCalledTimes(count);
-    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(ResizeObserver).toHaveBeenCalledTimes(1);
+    expect(disconnect).not.toHaveBeenCalled();
     renderSides(null);
     expect(first.style.visibility).toBe("hidden");
-    expect(disconnect).toHaveBeenCalledTimes(2);
+    expect(disconnect).toHaveBeenCalledTimes(1);
     renderSides();
     expect(first.style.visibility).toBe("visible");
     expect(first.querySelector("input")).toBe(input);
@@ -305,8 +306,8 @@ test.each(["anchor", "surface"])(
 test("rejects a nested Page's item outside its own column even with the same item ID", () => {
   const adapter = new TestBlockEditorAdapter();
   adapter.setNode("block");
-  const outer = new TestLayout(adapter.blocks);
-  const nested = new TestLayout(adapter.blocks);
+  const outer = new TestSideColumnsController(adapter.blocks);
+  const nested = new TestSideColumnsController(adapter.blocks);
   const blockRegions = new BlockLayoutRegions();
   cleanups.push(() => {
     outer.destroy();
@@ -326,7 +327,7 @@ test("rejects a nested Page's item outside its own column even with the same ite
     renderToString(
       <EditorSides controller={outer} blockRegions={blockRegions} editorSurface={null} />,
     ),
-  ).toThrow(/SideColumnItemView.*bridge\.Column.*EditorSides/);
+  ).toThrow(/SideItemView.*bridge\.Column.*EditorSides/);
 });
 
 test("restores spacing and releases only view resources on detach", async () => {
@@ -339,7 +340,7 @@ test("restores spacing and releases only view resources on detach", async () => 
   act(() => {
     notes.append("block", "A");
   });
-  const frame = host.querySelector<HTMLElement>("[data-side-layout-item-id]")!;
+  const frame = host.querySelector<HTMLElement>("[data-side-item-id]")!;
   expect(frame.style.visibility).toBe("visible");
   const bounds = frame.getBoundingClientRect();
   jest.spyOn(shell, "getBoundingClientRect").mockReturnValue({ ...bounds, height: 20, bottom: 20 });
@@ -372,7 +373,7 @@ test("restores spacing and releases only view resources on detach", async () => 
   expect(notes.append("block", "B")).toBe("2");
   expect(read).not.toHaveBeenCalled();
   renderSides(null);
-  expect(host.querySelectorAll("[data-side-layout-item-id]")).toHaveLength(2);
+  expect(host.querySelectorAll("[data-side-item-id]")).toHaveLength(2);
   act(() => controller.destroy());
   expect(host.querySelector("[data-side-column]")).toBeNull();
 });
@@ -424,6 +425,48 @@ test("changes gap, alignment and width without losing focus, text or sibling con
   expect(host.querySelector("button")!.parentElement!.style.top).toBe("0px");
 });
 
+test("measures two edited columns once in snapshot order without replacing their observer", () => {
+  const { host, notes, controller, blockRegions, renderSides } = mountPage();
+  act(() => {
+    notes.append("block", "A");
+    controller.addColumn("other").append("block", "B");
+  });
+  renderSides();
+  const first = host.querySelector<HTMLElement>('[data-side-column="notes"] [data-side-item-id]')!;
+  const second = host.querySelector<HTMLElement>('[data-side-column="other"] [data-side-item-id]')!;
+  const lookup = jest.spyOn(blockRegions, "get");
+
+  act(() => {
+    notes.prepend("block", "Before A");
+    controller.getColumn("other")!.append("block", "After B");
+  });
+  expect(first.style.top).toBe("4px");
+  expect(second.style.top).toBe("-4px");
+  expect(lookup).toHaveBeenCalledTimes(2);
+  expect(ResizeObserver).toHaveBeenCalledTimes(1);
+  expect(disconnect).not.toHaveBeenCalled();
+});
+
+test("editing a column that renders nothing leaves mounted columns and their observer alone", () => {
+  const { notes, controller, blockRegions, renderSides } = mountPage();
+  const HiddenColumn = jest.fn(() => null);
+  act(() => {
+    notes.append("block", "Visible");
+    controller.addColumn("hidden", HiddenColumn);
+  });
+  renderSides();
+  const lookup = jest.spyOn(blockRegions, "get");
+  HiddenColumn.mockClear();
+
+  act(() => {
+    controller.getColumn("hidden")!.append("block", "Hidden");
+  });
+  expect(HiddenColumn).toHaveBeenCalledTimes(1);
+  expect(lookup).not.toHaveBeenCalled();
+  expect(ResizeObserver).toHaveBeenCalledTimes(1);
+  expect(disconnect).not.toHaveBeenCalled();
+});
+
 test("switches custom and default columns to lists and back on the same snapshot", async () => {
   const { Notes } = createNotesRenderer({ className: "custom", alignment: "top" });
   const { controller, notes, host, blockRegions, shell, renderSides } = mountPage(Notes);
@@ -443,14 +486,14 @@ test("switches custom and default columns to lists and back on the same snapshot
   expect(host.querySelector("ol.custom")!.textContent).toBe("AB");
   const entries = Array.from(host.querySelectorAll("li"), (item) => item.textContent);
   expect(entries).toEqual(["A", "B", "C"]);
-  expect(host.querySelector("[data-side-layout-item-id]")).toBeNull();
+  expect(host.querySelector("[data-side-item-id]")).toBeNull();
   expect(shell.style.marginBottom).toBe("2px");
   expect(shell.style.getPropertyPriority("margin-bottom")).toBe("important");
   expect(lookup).not.toHaveBeenCalled();
   expect(disconnect).toHaveBeenCalledTimes(1);
   expect(ResizeObserver).toHaveBeenCalledTimes(1);
   renderSides();
-  expect(host.querySelectorAll("[data-side-layout-item-id]")).toHaveLength(3);
+  expect(host.querySelectorAll("[data-side-item-id]")).toHaveLength(3);
   expect(shell.style.marginBottom).toBe("10px");
   expect(controller.snapshot).toBe(snapshot);
 });
@@ -467,7 +510,7 @@ test("mounts and releases individual items while the column and snapshot stay in
   const column = host.querySelector<HTMLElement>("[data-side-column]")!;
   expect(ResizeObserver).not.toHaveBeenCalled();
   await changeSettings({ visibleCount: 1 });
-  const first = column.querySelector<HTMLElement>("[data-side-layout-item-id]")!;
+  const first = column.querySelector<HTMLElement>("[data-side-item-id]")!;
   expect(first.style.top).toBe("0px");
   await changeSettings({ visibleCount: 2 });
   expect(first.style.top).toBe("-4px");
@@ -506,8 +549,8 @@ test("keeps overlap rules and identical column and item IDs local to each Page",
     });
     page.renderSides();
   }
-  const firstItems = first.host.querySelectorAll<HTMLElement>("[data-side-layout-item-id]");
-  const secondItems = second.host.querySelectorAll<HTMLElement>("[data-side-layout-item-id]");
+  const firstItems = first.host.querySelectorAll<HTMLElement>("[data-side-item-id]");
+  const secondItems = second.host.querySelectorAll<HTMLElement>("[data-side-item-id]");
   expect(firstItems[1].style.top).toBe("8px");
   expect(secondItems[1].style.top).toBe("8px");
   await changeSettings({ overlap: "uniform" });
@@ -538,7 +581,7 @@ test("mounts a delayed view, releases its space while hidden and remounts in Str
   const createdOnMount = createResizeObserver.mock.calls.length;
   expect(createdOnMount).toBeGreaterThan(0);
   expect(disconnect).toHaveBeenCalledTimes(createdOnMount - 1);
-  const first = host.querySelector<HTMLElement>("[data-side-layout-item-id]")!;
+  const first = host.querySelector<HTMLElement>("[data-side-item-id]")!;
   expect(first.style.visibility).toBe("visible");
   expect(shell.style.marginBottom).toBe("14px");
   expect(container.style.minHeight).toBe("12px");
@@ -556,7 +599,7 @@ test("mounts a delayed view, releases its space while hidden and remounts in Str
   const createdAfterRemount = createResizeObserver.mock.calls.length;
   expect(createdAfterRemount).toBeGreaterThan(createdOnMount);
   expect(disconnect).toHaveBeenCalledTimes(createdAfterRemount - 1);
-  const items = host.querySelectorAll<HTMLElement>("[data-side-layout-item-id]");
+  const items = host.querySelectorAll<HTMLElement>("[data-side-item-id]");
   expect(items).toHaveLength(2);
   expect(items[1].textContent).toBe("B");
   expect(items[1].style.top).toBe("6px");
@@ -590,7 +633,7 @@ test("keeps the replacement registration when a column ID is reused before the n
     replacement.append("block", "Neighbor");
   });
   await measureLayout();
-  const items = host.querySelectorAll<HTMLElement>("[data-side-layout-item-id]");
+  const items = host.querySelectorAll<HTMLElement>("[data-side-item-id]");
   expect(items).toHaveLength(2);
   expect(items[0].textContent).toBe("Replacement");
   expect(items[0].style.visibility).toBe("visible");

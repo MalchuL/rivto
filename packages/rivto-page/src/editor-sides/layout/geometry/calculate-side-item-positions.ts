@@ -1,5 +1,5 @@
 /** Vertical group alignment and collision resolution within an independent column. */
-import type { SideColumnItemMeasurement, SideItemPosition } from "./types";
+import type { SideItemMeasurement, SideItemPosition } from "./types";
 import type { SideItemStack } from "./internal-types";
 import { resolveUniformStackCollisions } from "./utils";
 import type { SideColumnLayout } from "../types";
@@ -40,7 +40,7 @@ import type { SideColumnLayout } from "../types";
  * for an empty column. Offsets can be negative when a stack extends above the origin.
  */
 export function calculateSideItemPositions(
-  items: readonly SideColumnItemMeasurement[],
+  items: readonly SideItemMeasurement[],
   { alignment, gap, overlap }: SideColumnLayout,
 ): Map<string, SideItemPosition> {
   const stacks = buildOrderedStacks(items, alignment, gap);
@@ -82,7 +82,7 @@ export function calculateSideItemPositions(
  * @returns One stack per anchor with its full height and ordered items.
  */
 function buildOrderedStacks(
-  items: readonly SideColumnItemMeasurement[],
+  items: readonly SideItemMeasurement[],
   alignment: SideColumnLayout["alignment"],
   gap: number,
 ): SideItemStack[] {

@@ -24,7 +24,7 @@
   pointer-events: auto;
 }
 
-[data-side-layout-item-id] {
+[data-side-item-id] {
   position: absolute;
   left: 0;
   width: 100%;
@@ -37,7 +37,7 @@
  * While top is unset, its bottom sits at the column's top so even a long draft
  * cannot extend the Page below the editor. Clip overflowing content and suppress
  * painting of descendants that explicitly restore visibility inside the note. */
-[data-side-layout-item-id][inert] {
+[data-side-item-id][inert] {
   bottom: 100%;
   overflow: clip;
   opacity: 0;

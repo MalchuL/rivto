@@ -108,6 +108,17 @@ Sources include the [established writing terminology and discouraged synonyms](C
 
 Sources include the [Page adapter](packages/rivto-page/src/adapter/types.ts), [block editor and registrations](packages/rivto-page/README.md), [layout primitives](packages/rivto-page/src/presentation/components/block-layout/README.md), [drop contracts](packages/rivto-page/src/editor/drag-and-drop/types.ts), [block handle](packages/react-rivto-editor/src/extensions/built-ins/block-handle/extension.ts) and [trailing block](packages/react-rivto-editor/src/extensions/built-ins/page/trailing-block/types.ts).
 
+### Side columns and side items
+
+| Term                           | Meaning in Rivto                                                                                                                                                        |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Side column** (`SideColumn`) | A named column of temporary side items on a Page. The column groups its items by document block and keeps their order within each block.                                |
+| **Side item** (`SideItem`)     | One object in a side column. Its `id` identifies the item, `blockAnchorId` identifies the block it follows, and `content` holds the React content supplied by the host. |
+
+For example, the `comments` column can hold two comments on the same paragraph. Both side items have `blockAnchorId = "block-1"`. Each has its own `id`, so removing the first comment leaves the second in place.
+
+See the [side column and side item contracts](packages/rivto-page/src/editor-sides/columns/types.ts) and [examples of adding and displaying items](packages/rivto-page/README.md#side-columns-and-block-anchors).
+
 ### Browser viewport and side column coordinates
 
 | Term                                     | Meaning in Rivto                                                                                                                                                            |

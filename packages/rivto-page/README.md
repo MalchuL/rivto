@@ -133,24 +133,32 @@ bridge variables into detached portals.
 
 ## Side columns and block anchors
 
-Create one `SideLayoutController` per Page instance. Pass a `SideColumn` to an
-extension that contributes content. The host owns the layout and its lifetime.
+Create one `SideColumnsController` per Page instance. The host owns the
+controller and its lifetime. Each call to `addColumn` returns a `SideColumn`,
+a named column of temporary items. Pass it to an extension that contributes
+content. Each `SideItem` in the column has its own `id`, the `blockAnchorId`
+of the block it follows and the React `content` supplied at insertion.
 
 ```ts
-import { SideLayoutController } from "@chulane/rivto-page";
+import { SideColumnsController } from "@chulane/rivto-page";
 
-const layout = new SideLayoutController(adapter.blocks);
-const notes = layout.addColumn("notes");
-const stop = layout.subscribe(() => console.log(layout.snapshot));
+const controller = new SideColumnsController(adapter.blocks);
+const notes = controller.addColumn("notes");
+const stop = controller.subscribe(() => console.log(controller.snapshot));
 const id = notes.append("block-1", "Check this paragraph");
 notes.prepend("block-1", "Read first");
 notes.insert("block-1", 1, "Read second");
 notes.remove(id);
 notes.clear("block-1");
 stop();
-layout.removeColumn(notes);
-layout.destroy();
+controller.removeColumn(notes);
+controller.destroy();
 ```
+
+In this example, `append`, `prepend` and `insert` each create a `SideItem`
+and return its ID. All three items follow `block-1`. Calling `remove(id)`
+removes just the first item added. Calling `clear("block-1")` removes the
+other two items in the notes column.
 
 Indices are local to a block in one column. Pass the same `BlockEditorBlocks`
 as the Page editor. Each insertion requires a nonblank ID accessible through
@@ -162,13 +170,13 @@ items when the block becomes inaccessible in the adapter's scope.
 
 All columns share the controller's protected `generateId()` method for item IDs. It defaults to `crypto.randomUUID()`,
 which requires a secure context in browsers. Overrides must supply unique,
-nonblank item IDs across the layout.
+nonblank item IDs across all columns of this controller.
 
-Read `layout.snapshot` once for initial state. Each change invalidates the layout
-and reuses snapshots of unaffected columns. Within a column, groups follow the
-order in which their first items were added. This order does not describe the
-vertical positions of blocks on screen. Content is local to this Page and is
-never rendered or persisted by the controller.
+Read `controller.snapshot` once for initial state. Each change invalidates the
+list of column snapshots and reuses the snapshots of unaffected columns. Within
+a column, groups follow the order in which their first items were added. This
+order does not describe the vertical positions of blocks on screen. Content is
+local to this Page and is never rendered or persisted by the controller.
 
 ### Choosing how a column displays its items
 
@@ -179,7 +187,7 @@ components. For example, a comment column can request left placement and
 top alignment for comments on each block.
 
 ```tsx
-import { SideLayoutController, type SideColumnRenderProps } from "@chulane/rivto-page";
+import { SideColumnsController, type SideColumnRenderProps } from "@chulane/rivto-page";
 import "@chulane/rivto-page/styles.css";
 
 function CommentsColumn({ bridge, items }: SideColumnRenderProps) {
@@ -192,22 +200,25 @@ function CommentsColumn({ bridge, items }: SideColumnRenderProps) {
   );
 }
 
-const layout = new SideLayoutController(adapter.blocks);
-const comments = layout.addColumn("comments", CommentsColumn);
+const controller = new SideColumnsController(adapter.blocks);
+const comments = controller.addColumn("comments", CommentsColumn);
 comments.append("block-1", "Check this paragraph");
 ```
 
 Keep the component declaration outside the parent render. Pass each displayed
-entry to `bridge.Item` once and use `item.id` as its key. Two comments can
+`SideItem` to `bridge.Item` once and use `item.id` as its key. Two comments can
 share a block ID, so the block ID alone cannot distinguish their wrappers.
 The default bridge stacks visible items at each block in snapshot order,
 even if the renderer changes their order in JSX. Only `bridge.Item` wrappers
 participate in that layout. Position extra controls such as a toolbar yourself.
-Returning `null` hides the column while the controller retains its entries.
-Omitting the second argument to `addColumn` renders all entries in snapshot
+Returning `null` hides the column while the controller retains its items.
+Omitting the second argument to `addColumn` renders all items in snapshot
 order with the bridge's defaults.
 
-The package exports the controller and renderer contracts. Rendering currently
+The package exports the controller and renderer contracts, including
+`SideColumnViewProps` for `bridge.Column` and `SideItemViewProps` for
+`bridge.Item`. The default bridge sets `data-side-column` on the column
+wrapper and `data-side-item-id` on each item wrapper. Rendering currently
 requires the internal `EditorSides` component. The package stylesheet includes
 the default bridge's positioning and visibility rules. Import it once for all
 Pages. The standard `PageSurface` does not mount side columns yet. `EditorSides` selects one

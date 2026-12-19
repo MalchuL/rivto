@@ -202,14 +202,14 @@ export {
   type BlockEditorEndProps,
 } from "./presentation/components/block-editor/block-editor-end";
 
-export { SideLayoutController } from "./editor-sides/controller";
+export { SideColumnsController } from "./editor-sides/controller";
 export type {
   SideColumn,
   SideColumnBridge,
-  SideColumnItem,
-  SideColumnItemViewProps,
   SideColumnOptions,
   SideColumnRenderProps,
   SideColumnSnapshot,
   SideColumnViewProps,
+  SideItem,
+  SideItemViewProps,
 } from "./editor-sides";

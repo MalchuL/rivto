@@ -1,9 +1,9 @@
 /** Anchored implementation of bridge.Column outside the editable block tree. */
 import { useContext, useLayoutEffect, useMemo } from "react";
-import type { SideColumnViewProps } from "../../columns";
+import type { SideColumnViewProps } from "../../bridge";
 import { sideColumnStyle, validateSideColumnLayout } from "../utils";
-import { SideColumnItemRegistrationContext } from "./side-column-item-view";
 import { SideColumnContext } from "./side-column-provider";
+import { SideItemRegistrationContext } from "./side-item-view";
 
 /**
  * Positions the renderer's children in a column alongside the Page or over its center.
@@ -15,10 +15,13 @@ import { SideColumnContext } from "./side-column-provider";
  * The layout follows snapshot order when placing them, even if a renderer
  * omits some items or adds its own controls around them. The host positions
  * its toolbar separately. The measured stack includes only the item wrappers.
- * This view registers the column's vertical rules and shares the Page's
- * item registration callback with the mounted children through context.
- * Unmounting the view releases these registrations while the controller
- * retains the items for the next mount.
+ * This view registers the column's vertical rules and ordered side items from the snapshot
+ * together. Changes to either replace only this column's registration. The view
+ * shares the Page's stable item registration callback with its mounted children
+ * through context, so an insertion leaves their existing DOM refs in place.
+ * Unmounting the view releases these DOM registrations from
+ * `SideColumnLayoutController`. The host's `SideColumnsController` retains
+ * the column and its items for the next mount.
  *
  * The host can change the column width without replacing the mounted notes.
  * Percentage widths follow the Page container. The browser reports changes
@@ -48,14 +51,17 @@ export function SideColumnView(props: SideColumnViewProps) {
       "SideColumnView requires a column registered with addColumn inside EditorSides",
     );
   }
-  const { columnId, registerColumn, registerItem } = context;
+  const { columnId, items, registerColumnLayout, registerItemElement } = context;
   const { alignment = "center", gap = 8, overlap = "down", spacing = "reserve" } = props;
   const layout = useMemo(
     () => ({ alignment, gap, overlap, spacing }),
     [alignment, gap, overlap, spacing],
   );
   validateSideColumnLayout(layout);
-  useLayoutEffect(() => registerColumn(columnId, layout), [columnId, layout, registerColumn]);
+  useLayoutEffect(
+    () => registerColumnLayout(columnId, layout, items),
+    [columnId, layout, items, registerColumnLayout],
+  );
 
   return (
     <div
@@ -63,9 +69,9 @@ export function SideColumnView(props: SideColumnViewProps) {
       className={props.className}
       style={{ ...sideColumnStyle(props), ...props.style }}
     >
-      <SideColumnItemRegistrationContext.Provider value={registerItem}>
+      <SideItemRegistrationContext.Provider value={registerItemElement}>
         {props.children}
-      </SideColumnItemRegistrationContext.Provider>
+      </SideItemRegistrationContext.Provider>
     </div>
   );
 }

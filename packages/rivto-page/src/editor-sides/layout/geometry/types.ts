@@ -50,7 +50,7 @@ export interface BlockAnchorMeasurement {
  * heights. They share the paragraph's measurements through `anchor`. The layout
  * uses their order in the column to decide which note goes first.
  */
-export interface SideColumnItemMeasurement {
+export interface SideItemMeasurement {
   /** Stable ID of the side item. Use it to look up this item's calculated position. */
   readonly id: string;
   /** Height of the rendered side item in CSS pixels, excluding the gap to the next item. */

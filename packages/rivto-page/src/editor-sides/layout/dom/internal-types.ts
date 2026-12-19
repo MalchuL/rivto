@@ -1,9 +1,5 @@
 /** Measurements and temporary CSS values shared by the DOM layout modules. */
-import type {
-  BlockAnchorMeasurement,
-  SideColumnItemMeasurement,
-  SideItemPosition,
-} from "../geometry";
+import type { BlockAnchorMeasurement, SideItemMeasurement, SideItemPosition } from "../geometry";
 
 /**
  * Describes the document block that a side item belongs to while the block is mounted.
@@ -41,7 +37,7 @@ export interface MountedBlockAnchor extends BlockAnchorMeasurement {
  * layout watches that wrapper so it can reposition other items in the column
  * even when the paragraph beside the comment has not changed.
  */
-export interface MeasuredSideItem extends SideColumnItemMeasurement {
+export interface MeasuredSideItem extends SideItemMeasurement {
   /** The block this item follows, with separate bounds for its own row and the whole visible subtree. */
   readonly anchor: MountedBlockAnchor;
   /** DOM wrapper whose measured height determines how much room the side item needs. */

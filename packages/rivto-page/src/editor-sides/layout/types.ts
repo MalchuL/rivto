@@ -1,3 +1,5 @@
+/** Vertical layout rules and commit-time registrations for the Page's anchored columns. */
+
 /**
  * Describes how one side column places its items beside the document.
  *
@@ -108,4 +110,68 @@ export interface SideColumnLayout {
    * document, so neither mode adds margins for them.
    */
   readonly spacing: "reserve" | "flow";
+}
+
+/**
+ * Identifies one side item by its stable key and the document block it follows.
+ * The view lends the `SideItem` objects from the snapshot directly. Layout needs only these IDs
+ * to find the wrapper and the editor's block regions, even for complex content.
+ */
+export interface SideItemAnchor {
+  /** Stable item ID used to find the mounted wrapper across all columns of this Page. */
+  readonly id: string;
+  /** Document block whose row or subtree determines this item's position. */
+  readonly blockAnchorId: string;
+}
+
+/** One mounted column's settings and item order, replaced together on either change. */
+export interface SideColumnLayoutRegistration {
+  /** Vertical placement rules supplied by the mounted column view. */
+  readonly layout: SideColumnLayout;
+  /** Snapshot order within each block. Side items without mounted wrappers are skipped. */
+  readonly items: readonly SideItemAnchor[];
+}
+
+/**
+ * Connects the mounted column and its item wrappers to the layout of one Page.
+ *
+ * Each `EditorSides` owns a `SideColumnLayoutController`. The column provider
+ * shares its stable registration callbacks, column ID and ordered items in a
+ * private React context. A host renderer only needs the bridge and its items.
+ * `SideColumnView` registers the column's rules and ordered items together.
+ * Its children receive only the callback for registering their DOM wrappers
+ * when React commits them. Only the owning hook attaches the layout controller
+ * to the editor surface and releases that attachment.
+ */
+export interface SideColumnRegistrations {
+  /**
+   * Installs the mounted column's vertical rules and item order for the next measurement.
+   *
+   * @param columnId - Column ID from this Page's snapshot.
+   * @param layout - Rules for this occurrence of SideColumnView.
+   * @param items - Borrowed side items for this column in snapshot order. A renderer
+   * can show a subset or emit wrappers in a different order without reordering a stack.
+   * @returns A disposer removing only this registration and requesting a fresh layout.
+   * @throws If a column mounted after the editor starts observation for its
+   * waiting item wrappers and initial measurement or observer setup fails.
+   */
+  readonly registerColumnLayout: (
+    columnId: string,
+    layout: SideColumnLayout,
+    items: readonly SideItemAnchor[],
+  ) => () => void;
+  /**
+   * Makes an item wrapper available to the enclosing Page's layout observer.
+   *
+   * The column passes the same callback to all of its mounted items. Each
+   * item registers its own element before the parent measures the column.
+   *
+   * @param itemId - Item ID unique across this Page's columns. Several items can share a block anchor.
+   * @param element - Mounted DOM wrapper whose height determines item placement.
+   * @returns A disposer that removes the entry only if it still points to this
+   * wrapper. A newer wrapper for the same ID keeps its registration.
+   * @throws If a previously empty column receives its first mounted item and
+   * starting observation or measuring the newly available layout fails.
+   */
+  readonly registerItemElement: (itemId: string, element: HTMLElement) => () => void;
 }

@@ -15,7 +15,7 @@ test("keeps an unplaced note measurable without adding scroll space or accepting
       <div data-side-layout>
         <div data-side-layout-content>Editor</div>
         <div data-side-column="notes" style="width: 25%">
-          <div data-side-layout-item-id="note" inert>
+          <div data-side-item-id="note" inert>
             <input style="display: block; height: 900px; box-sizing: border-box;
                           visibility: visible; pointer-events: auto">
           </div>
@@ -26,7 +26,7 @@ test("keeps an unplaced note measurable without adding scroll space or accepting
   });
   const layout = page.locator("[data-side-layout]");
   const column = layout.locator("[data-side-column]");
-  const frame = column.locator("[data-side-layout-item-id]");
+  const frame = column.locator("[data-side-item-id]");
   await expect(layout).toHaveCSS("position", "relative");
   await expect(column).toHaveCSS("position", "absolute");
   await expect(column).toHaveCSS("width", "200px");

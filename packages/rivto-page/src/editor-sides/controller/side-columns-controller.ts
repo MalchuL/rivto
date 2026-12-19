@@ -3,29 +3,27 @@ import { Listeners } from "@chulane/rivto-utils";
 import type { ComponentType } from "react";
 import { hasBlock, subscribeBlockRemoval } from "../../adapter/block-membership-utils";
 import type { BlockEditorBlocks } from "../../adapter/types";
-import {
-  MountedSideColumn,
-  type SideColumn,
-  type SideColumnRenderProps,
-  type SideColumnSnapshot,
-} from "../columns";
+import type { SideColumnRenderProps } from "../bridge";
+import { MountedSideColumn, type SideColumn, type SideColumnSnapshot } from "../columns";
 
 /**
  * Keeps temporary side content local to a single Page, even when Pages share a document.
  *
  * The host creates one controller per Page and destroys it on permanent disposal.
- * An extension can keep its column across virtual unmounts of the anchored blocks.
+ * The controller tracks which items belong to each block. An extension can
+ * keep its column across virtual unmounts of the anchored blocks. The mounted
+ * view reads `snapshot` to decide which items to render and where to place them.
  *
  * @example
  * ```ts
- * const layout = new SideLayoutController(adapter.blocks);
- * const notes = layout.addColumn("notes");
+ * const controller = new SideColumnsController(adapter.blocks);
+ * const notes = controller.addColumn("notes");
  * const id = notes.append("block-1", "Check this paragraph");
  * notes.remove(id);
- * layout.destroy();
+ * controller.destroy();
  * ```
  */
-export class SideLayoutController {
+export class SideColumnsController {
   /** Maps each block ID to the removal observer disposer shared by all columns using that block. */
   private readonly blockRemovalSubscriptions = new Map<string, () => void>();
   private readonly columns = new Map<string, MountedSideColumn>();
@@ -39,7 +37,7 @@ export class SideLayoutController {
   private destroyed = false;
 
   /**
-   * Binds the layout to the block source for this Page without reading the full tree.
+   * Binds the side column controller to the block source for this Page without reading the full tree.
    *
    * @param blocks - Borrowed Page blocks. One removal observer is shared across all
    * columns using a block and released when its last temporary item disappears.
@@ -62,7 +60,7 @@ export class SideLayoutController {
    *
    * @param listener - Called after each change and on disposal, without an initial call.
    * @returns An idempotent disposer for this registration.
-   * @throws If the Page has released the layout.
+   * @throws If the Page has released the controller.
    */
   subscribe(listener: () => void): () => void {
     this.assertActive();
@@ -87,21 +85,21 @@ export class SideLayoutController {
    *   );
    * }
    *
-   * const comments = layout.addColumn("comments", CommentsColumn);
+   * const comments = controller.addColumn("comments", CommentsColumn);
    * comments.append("block-1", <Comment />);
    * ```
    *
-   * The layout stores the same `CommentsColumn` reference in every snapshot
+   * The controller stores the same `CommentsColumn` reference in every snapshot
    * of this registration. `EditorSides` supplies the current list of items
    * and the Page's bridge when React renders `CommentsColumn`. The bridge
    * provides the components that draw the column and each item. The host can
    * change the presentation without editing the items or their block anchors.
    *
-   * To hide the column, return `null`. The layout keeps the column and its items.
+   * To hide the column, return `null`. The controller keeps the column and its items.
    * Returning only a wrapper such as `<div />` mounts that wrapper alone.
-   * Render one `bridge.Item` per visible entry inside `bridge.Column`.
+   * Render one `bridge.Item` per visible side item inside `bridge.Column`.
    *
-   * @param id - Nonblank name unique within this layout. A removed name can be reused.
+   * @param id - Nonblank name unique within this controller. A removed name can be reused.
    * @param render - Host component that receives `bridge` and `items`, such as
    * `CommentsColumn`. Omit it to show every item in snapshot order using
    * the bridge's defaults. The built-in bridge places the column on the right.
@@ -116,11 +114,11 @@ export class SideLayoutController {
     const column = new MountedSideColumn(
       id,
       (blockAnchorId) => this.prepareItemInsertion(blockAnchorId),
-      (removedBlockAnchorIds) => this.notifyLayoutChanged(removedBlockAnchorIds),
+      (removedBlockAnchorIds) => this.notifyColumnsChanged(removedBlockAnchorIds),
       render,
     );
     this.columns.set(id, column);
-    this.notifyLayoutChanged();
+    this.notifyColumnsChanged();
     return column;
   }
 
@@ -135,7 +133,7 @@ export class SideLayoutController {
   }
 
   /**
-   * Removes only the exact handle installed by this layout.
+   * Removes only the exact handle installed by this controller.
    *
    * @param column - Handle returned by addColumn or getColumn.
    * @returns False for foreign or stale handles, even if a newer column has the same ID.
@@ -147,14 +145,14 @@ export class SideLayoutController {
       return false;
     }
     this.columns.delete(column.id);
-    this.notifyLayoutChanged(mounted.detach());
+    this.notifyColumnsChanged(mounted.detach());
     return true;
   }
 
   /**
    * Permanently detaches all columns and releases subscriptions.
    *
-   * @returns Publishes the empty layout once. Repeated calls have no effect.
+   * @returns Publishes an empty list of columns once. Repeated calls have no effect.
    * @throws Reports observer and final listener failures after clearing all registrations.
    */
   destroy(): void {
@@ -167,7 +165,7 @@ export class SideLayoutController {
     }
     this.columns.clear();
     try {
-      this.notifyLayoutChanged([...this.blockRemovalSubscriptions.keys()]);
+      this.notifyColumnsChanged([...this.blockRemovalSubscriptions.keys()]);
     } finally {
       this.listeners.clear();
     }
@@ -176,7 +174,7 @@ export class SideLayoutController {
   /**
    * Allocates an item identity for any column in this Page after insertion validation.
    *
-   * Overrides must return a unique, nonblank ID across all columns of this layout.
+   * Overrides must return a unique, nonblank ID across all columns of this controller.
    * Column names are supplied separately by the host.
    *
    * @returns A new item ID, generated by crypto.randomUUID() by default.
@@ -209,7 +207,7 @@ export class SideLayoutController {
    * and abort the insertion before the column stores any content.
    *
    * @param blockAnchorId - Existing block whose removal clears its temporary items.
-   * @returns The layout is observing this block through a new or existing subscription.
+   * @returns The controller is observing this block through a new or existing subscription.
    * @throws If registration fails or the block disappears during setup.
    */
   private ensureBlockRemovalSubscription(blockAnchorId: string): void {
@@ -229,7 +227,7 @@ export class SideLayoutController {
         for (const column of this.columns.values()) {
           column.clearAnchorSilently(blockAnchorId);
         }
-        this.notifyLayoutChanged([blockAnchorId]);
+        this.notifyColumnsChanged([blockAnchorId]);
       }
     });
     if (removed) {
@@ -245,23 +243,23 @@ export class SideLayoutController {
   /**
    * Guards operations that would attach resources to a disposed Page.
    *
-   * @returns The layout still accepts subscriptions and columns.
-   * @throws If the owner already destroyed the layout.
+   * @returns The controller still accepts subscriptions and columns.
+   * @throws If the owner already destroyed the controller.
    */
   private assertActive(): void {
     if (this.destroyed) {
-      throw new Error("The side layout has been destroyed");
+      throw new Error("SideColumnsController has been destroyed");
     }
   }
 
   /**
-   * Invalidates the layout snapshot before notifying views synchronously.
+   * Invalidates the cached list of column snapshots before notifying views synchronously.
    *
    * @param removedBlockAnchorIds - Blocks dropped by a column, possibly still used by another column.
    * @returns Unused observers have been released and every captured listener has been called.
    * @throws AggregateError after all listeners have run if cleanup or notification failed.
    */
-  private notifyLayoutChanged(removedBlockAnchorIds: readonly string[] = []): void {
+  private notifyColumnsChanged(removedBlockAnchorIds: readonly string[] = []): void {
     this.cachedSnapshot = undefined;
     const errors = removedBlockAnchorIds.length
       ? this.releaseUnusedBlockSubscriptions(removedBlockAnchorIds)
@@ -274,15 +272,15 @@ export class SideLayoutController {
       }
     }
     if (errors.length) {
-      throw new AggregateError(errors, "Side layout update failed");
+      throw new AggregateError(errors, "Side column update failed");
     }
   }
 
   /**
    * Stops observing blocks once their last item has been removed from every column.
    *
-   * @param removedBlockAnchorIds - IDs dropped by the edited column or by the entire layout.
-   * @returns Disposal errors collected so all remaining observers and layout listeners
+   * @param removedBlockAnchorIds - IDs dropped by the edited column or by all columns on disposal.
+   * @returns Disposal errors collected so all remaining observers and controller listeners
    * can still be processed before the caller reports failures.
    */
   private releaseUnusedBlockSubscriptions(removedBlockAnchorIds: readonly string[]): unknown[] {

@@ -1,11 +1,11 @@
 /** @jest-environment node */
 import { TestBlockEditorAdapter } from "../../test-utils/test-block-editor-adapter";
-import { SideLayoutController } from "..";
+import { SideColumnsController } from "..";
 
 /**
  * Provides existing anchors independently of mounted rows or the display list.
  *
- * @returns A fresh host with nodes used by the layout tests.
+ * @returns A fresh host with nodes used by the controller tests.
  */
 function createAdapter(): TestBlockEditorAdapter {
   const adapter = new TestBlockEditorAdapter();
@@ -16,17 +16,17 @@ function createAdapter(): TestBlockEditorAdapter {
 }
 
 test("orders items within each block independently of other anchors and columns", () => {
-  const layout = new SideLayoutController(createAdapter().blocks);
-  const notes = layout.addColumn("notes");
-  const hints = layout.addColumn("hints");
+  const controller = new SideColumnsController(createAdapter().blocks);
+  const notes = controller.addColumn("notes");
+  const hints = controller.addColumn("hints");
   const last = notes.append("a", "last");
   const other = notes.append("b", "other");
   const first = notes.prepend("a", "first");
   const hint = hints.append("a", "hint");
-  const before = layout.snapshot;
-  expect(layout.snapshot).toBe(before);
+  const before = controller.snapshot;
+  expect(controller.snapshot).toBe(before);
   const middle = notes.insert("a", 1, "middle");
-  const [updated, unchanged] = layout.snapshot;
+  const [updated, unchanged] = controller.snapshot;
   expect(unchanged).toBe(before[1]);
   expect(unchanged.items).toEqual([{ id: hint, blockAnchorId: "a", content: "hint" }]);
   expect(updated.items.map(({ id }) => id)).toEqual([first, middle, last, other]);
@@ -35,79 +35,81 @@ test("orders items within each block independently of other anchors and columns"
   expect(notes.remove(hint)).toBe(false);
   expect(notes.remove(middle)).toBe(true);
   notes.clear("a");
-  expect(layout.snapshot[0].items).toEqual([{ id: other, blockAnchorId: "b", content: "other" }]);
+  expect(controller.snapshot[0].items).toEqual([
+    { id: other, blockAnchorId: "b", content: "other" },
+  ]);
   notes.clear();
-  expect(layout.snapshot[0].items).toEqual([]);
-  layout.destroy();
+  expect(controller.snapshot[0].items).toEqual([]);
+  controller.destroy();
 });
 
 test("keeps the registered component by reference across cached snapshots and edits", () => {
-  const layout = new SideLayoutController(createAdapter().blocks);
+  const controller = new SideColumnsController(createAdapter().blocks);
   const CommentsColumn = jest.fn(() => null);
-  const comments = layout.addColumn("comments", CommentsColumn);
-  const notes = layout.addColumn("notes");
-  const before = layout.snapshot;
+  const comments = controller.addColumn("comments", CommentsColumn);
+  const notes = controller.addColumn("notes");
+  const before = controller.snapshot;
   expect(before[0].render).toBe(CommentsColumn);
   expect(before[1]).toStrictEqual({
     id: "notes",
     render: undefined,
     items: [],
   });
-  expect(layout.snapshot).toBe(before);
+  expect(controller.snapshot).toBe(before);
 
   notes.append("a", "note");
-  expect(layout.snapshot[0]).toBe(before[0]);
+  expect(controller.snapshot[0]).toBe(before[0]);
   comments.append("b", "comment");
-  const after = layout.snapshot;
+  const after = controller.snapshot;
   expect(after[0]).not.toBe(before[0]);
   expect(after[0].render).toBe(CommentsColumn);
-  expect(layout.snapshot).toBe(after);
-  layout.destroy();
+  expect(controller.snapshot).toBe(after);
+  controller.destroy();
   expect(CommentsColumn).not.toHaveBeenCalled();
 });
 
 test("reusing a column ID replaces its component without changing earlier snapshots", () => {
-  const layout = new SideLayoutController(createAdapter().blocks);
+  const controller = new SideColumnsController(createAdapter().blocks);
   const OriginalColumn = jest.fn(() => null);
   const ReplacementColumn = jest.fn(() => null);
-  const original = layout.addColumn("notes", OriginalColumn);
-  const [before] = layout.snapshot;
-  layout.removeColumn(original);
-  const replacement = layout.addColumn("notes", ReplacementColumn);
-  expect(layout.removeColumn(original)).toBe(false);
-  expect(layout.snapshot[0].render).toBe(ReplacementColumn);
+  const original = controller.addColumn("notes", OriginalColumn);
+  const [before] = controller.snapshot;
+  controller.removeColumn(original);
+  const replacement = controller.addColumn("notes", ReplacementColumn);
+  expect(controller.removeColumn(original)).toBe(false);
+  expect(controller.snapshot[0].render).toBe(ReplacementColumn);
   expect(before.render).toBe(OriginalColumn);
 
-  layout.removeColumn(replacement);
-  layout.addColumn("notes");
-  expect(layout.snapshot[0].render).toBeUndefined();
-  layout.destroy();
+  controller.removeColumn(replacement);
+  controller.addColumn("notes");
+  expect(controller.snapshot[0].render).toBeUndefined();
+  controller.destroy();
   expect(OriginalColumn).not.toHaveBeenCalled();
   expect(ReplacementColumn).not.toHaveBeenCalled();
 });
 
 test("rejects invalid anchors, positions and duplicate columns without publication", () => {
-  const layout = new SideLayoutController(createAdapter().blocks);
-  const column = layout.addColumn("notes");
-  const before = layout.snapshot;
+  const controller = new SideColumnsController(createAdapter().blocks);
+  const column = controller.addColumn("notes");
+  const before = controller.snapshot;
   const notify = jest.fn();
-  layout.subscribe(notify);
-  expect(() => layout.addColumn("notes")).toThrow();
-  expect(() => layout.addColumn(" ")).toThrow();
+  controller.subscribe(notify);
+  expect(() => controller.addColumn("notes")).toThrow();
+  expect(() => controller.addColumn(" ")).toThrow();
   expect(() => column.append(" ", "invalid")).toThrow(TypeError);
   for (const index of [-1, 0.1, 1, NaN]) {
     expect(() => column.insert("a", index, "invalid")).toThrow(RangeError);
   }
   column.clear();
   expect(column.remove("missing")).toBe(false);
-  expect(layout.snapshot).toBe(before);
+  expect(controller.snapshot).toBe(before);
   expect(notify).not.toHaveBeenCalled();
-  layout.destroy();
+  controller.destroy();
 });
 
 test("keeps identical column IDs local to a Page and detaches stale handles", () => {
-  const first = new SideLayoutController(createAdapter().blocks);
-  const second = new SideLayoutController(createAdapter().blocks);
+  const first = new SideColumnsController(createAdapter().blocks);
+  const second = new SideColumnsController(createAdapter().blocks);
   const seen: number[] = [];
   const stop = first.subscribe(() => seen.push(first.snapshot[0]?.items.length ?? -1));
   const original = first.addColumn("notes");
@@ -137,29 +139,29 @@ test("keeps identical column IDs local to a Page and detaches stale handles", ()
   second.destroy();
 });
 
-test("releases the layout even when a final subscriber throws", () => {
-  const layout = new SideLayoutController(createAdapter().blocks);
-  const notes = layout.addColumn("notes");
+test("releases the controller even when a final subscriber throws", () => {
+  const controller = new SideColumnsController(createAdapter().blocks);
+  const notes = controller.addColumn("notes");
   notes.append("block", "text");
-  layout.subscribe(() => {
+  controller.subscribe(() => {
     throw new Error("Failed to refresh");
   });
-  const remaining = jest.fn(() => layout.snapshot);
-  layout.subscribe(remaining);
-  expect(() => layout.destroy()).toThrow(AggregateError);
+  const remaining = jest.fn(() => controller.snapshot);
+  controller.subscribe(remaining);
+  expect(() => controller.destroy()).toThrow(AggregateError);
   expect(remaining).toHaveReturnedWith([]);
-  expect(layout.getColumn("notes")).toBeUndefined();
+  expect(controller.getColumn("notes")).toBeUndefined();
   expect(() => notes.append("block", "stale")).toThrow(/detached/);
-  layout.destroy();
+  controller.destroy();
   expect(remaining).toHaveBeenCalledTimes(1);
 });
 
 test("uses one controller's ID sequence for valid insertions across columns", () => {
-  class TestLayout extends SideLayoutController {
+  class TestSideColumnsController extends SideColumnsController {
     private nextId = 0;
 
     /**
-     * Allocates predictable IDs across all columns of this test layout.
+     * Allocates predictable IDs across all columns of this test controller.
      *
      * @returns The next sequential item ID.
      */
@@ -168,33 +170,33 @@ test("uses one controller's ID sequence for valid insertions across columns", ()
     }
   }
 
-  const layout = new TestLayout(createAdapter().blocks);
-  const notes = layout.addColumn("notes");
-  const hints = layout.addColumn("hints");
+  const controller = new TestSideColumnsController(createAdapter().blocks);
+  const notes = controller.addColumn("notes");
+  const hints = controller.addColumn("hints");
   expect(() => notes.insert("a", 1, "invalid")).toThrow(RangeError);
   expect(() => notes.append("missing", "invalid")).toThrow(/missing/);
   expect(notes.append("a", "last")).toBe("1");
   expect(hints.prepend("a", "first")).toBe("2");
   expect(notes.insert("a", 0, "before")).toBe("3");
-  layout.destroy();
+  controller.destroy();
 });
 
 test("shares one removal subscription per block and publishes all columns together", () => {
   const adapter = createAdapter();
-  const layout = new SideLayoutController(adapter.blocks);
-  const notes = layout.addColumn("notes");
-  const hints = layout.addColumn("hints");
+  const controller = new SideColumnsController(adapter.blocks);
+  const notes = controller.addColumn("notes");
+  const hints = controller.addColumn("hints");
   notes.append("a", "first");
   notes.prepend("a", "second");
   hints.append("a", "hint");
   hints.append("b", "keep");
   expect(adapter.subscriberCount).toBe(2);
-  const before = layout.snapshot;
-  const changed = jest.fn(() => layout.snapshot.map((column) => column.items.length));
-  layout.subscribe(changed);
+  const before = controller.snapshot;
+  const changed = jest.fn(() => controller.snapshot.map((column) => column.items.length));
+  controller.subscribe(changed);
   adapter.setBlockIds(["b"]);
   adapter.setNode("a", { collapsed: true });
-  expect(layout.snapshot).toBe(before);
+  expect(controller.snapshot).toBe(before);
   expect(changed).not.toHaveBeenCalled();
   adapter.deleteNode("a");
   expect(changed).toHaveBeenCalledTimes(1);
@@ -202,18 +204,18 @@ test("shares one removal subscription per block and publishes all columns togeth
   expect(adapter.subscriberCount).toBe(1);
   expect(() => hints.insert("a", 0, "missing")).toThrow(/a/);
   adapter.setNode("a");
-  expect(layout.snapshot[0].items).toEqual([]);
+  expect(controller.snapshot[0].items).toEqual([]);
   notes.append("a", "new");
   expect(adapter.subscriberCount).toBe(2);
-  layout.destroy();
+  controller.destroy();
   expect(adapter.subscriberCount).toBe(0);
 });
 
 test("releases a watcher only after its last column drops the anchor", () => {
   const adapter = createAdapter();
-  const layout = new SideLayoutController(adapter.blocks);
-  const notes = layout.addColumn("notes");
-  const hints = layout.addColumn("hints");
+  const controller = new SideColumnsController(adapter.blocks);
+  const notes = controller.addColumn("notes");
+  const hints = controller.addColumn("hints");
   const id = notes.append("a", "first");
   hints.append("a", "second");
   expect(notes.remove(id)).toBe(true);
@@ -225,9 +227,9 @@ test("releases a watcher only after its last column drops the anchor", () => {
   notes.clear();
   expect(adapter.subscriberCount).toBe(0);
   hints.append("a", "last");
-  layout.removeColumn(hints);
+  controller.removeColumn(hints);
   expect(adapter.subscriberCount).toBe(0);
-  layout.destroy();
+  controller.destroy();
 });
 
 test("uses host membership for each insertion and waits for canonical removal", () => {
@@ -235,26 +237,30 @@ test("uses host membership for each insertion and waits for canonical removal", 
   const hasBlock = jest.fn(() => true);
   const stop = jest.fn();
   const subscribeBlockRemoval = jest.fn((_id: string, _listener: () => void) => stop);
-  const layout = new SideLayoutController({ ...adapter.blocks, hasBlock, subscribeBlockRemoval });
-  const notes = layout.addColumn("notes");
+  const controller = new SideColumnsController({
+    ...adapter.blocks,
+    hasBlock,
+    subscribeBlockRemoval,
+  });
+  const notes = controller.addColumn("notes");
   notes.append("a", "first");
-  const before = layout.snapshot;
+  const before = controller.snapshot;
   hasBlock.mockReturnValue(false);
   expect(() => notes.prepend("a", "denied")).toThrow();
-  expect(layout.snapshot).toBe(before);
+  expect(controller.snapshot).toBe(before);
   expect(adapter.blocks.getBlockNode).not.toHaveBeenCalled();
   expect(adapter.blocks.subscribeBlockNode).not.toHaveBeenCalled();
   expect(subscribeBlockRemoval).toHaveBeenCalledTimes(1);
   subscribeBlockRemoval.mock.calls[0][1]();
-  expect(layout.snapshot[0].items).toEqual([]);
+  expect(controller.snapshot[0].items).toEqual([]);
   expect(stop).toHaveBeenCalledTimes(1);
-  layout.destroy();
+  controller.destroy();
 });
 
 test("rejects a block deleted while the removal observer is being attached", () => {
   const adapter = createAdapter();
   const stop = jest.fn();
-  const layout = new SideLayoutController({
+  const controller = new SideColumnsController({
     ...adapter.blocks,
     subscribeBlockRemoval: (id, onRemove) => {
       adapter.deleteNode(id);
@@ -262,18 +268,18 @@ test("rejects a block deleted while the removal observer is being attached", () 
       return stop;
     },
   });
-  const notes = layout.addColumn("notes");
-  const before = layout.snapshot;
+  const notes = controller.addColumn("notes");
+  const before = controller.snapshot;
   expect(() => notes.append("a", "racing")).toThrow();
-  expect(layout.snapshot).toBe(before);
+  expect(controller.snapshot).toBe(before);
   expect(stop).toHaveBeenCalledTimes(1);
-  layout.destroy();
+  controller.destroy();
 });
 
 test("attempts every block disposer and final notification after a cleanup failure", () => {
   const adapter = createAdapter();
   const released: string[] = [];
-  const layout = new SideLayoutController({
+  const controller = new SideColumnsController({
     ...adapter.blocks,
     subscribeBlockRemoval: (id) => () => {
       released.push(id);
@@ -282,14 +288,14 @@ test("attempts every block disposer and final notification after a cleanup failu
       }
     },
   });
-  const column = layout.addColumn("notes");
+  const column = controller.addColumn("notes");
   column.append("a", "first");
   column.append("b", "second");
-  const changed = jest.fn(() => layout.snapshot);
-  layout.subscribe(changed);
-  expect(() => layout.destroy()).toThrow(AggregateError);
+  const changed = jest.fn(() => controller.snapshot);
+  controller.subscribe(changed);
+  expect(() => controller.destroy()).toThrow(AggregateError);
   expect(released).toEqual(["a", "b"]);
   expect(changed).toHaveReturnedWith([]);
-  layout.destroy();
+  controller.destroy();
   expect(changed).toHaveBeenCalledTimes(1);
 });

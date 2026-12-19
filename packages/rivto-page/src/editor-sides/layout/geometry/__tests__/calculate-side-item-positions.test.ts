@@ -1,5 +1,5 @@
 /** Anchored stacks, visual order and collision policies for a single column. */
-import { calculateSideItemPositions, type SideColumnItemMeasurement } from "..";
+import { calculateSideItemPositions, type SideItemMeasurement } from "..";
 import type { SideColumnLayout } from "../..";
 
 const defaultLayout: SideColumnLayout = {
@@ -23,7 +23,7 @@ function createItemMeasurement(
   rowTop: number,
   rowBottom: number,
   height: number,
-): SideColumnItemMeasurement {
+): SideItemMeasurement {
   return {
     id,
     height,

@@ -1,4 +1,8 @@
-/** Settings and DOM observation for the side columns of one Page. */
-export type { SideColumnLayout } from "./types";
-export { observeSideColumnLayout } from "./dom";
-export type { SideColumnLayoutObserver, SideLayoutContext } from "./dom";
+/** Settings, wrapper registrations and DOM observation for the side columns of one Page. */
+export type {
+  SideColumnLayout,
+  SideColumnLayoutRegistration,
+  SideColumnRegistrations,
+  SideItemAnchor,
+} from "./types";
+export { SideColumnLayoutObserver, type SideColumnLayoutContext } from "./dom";

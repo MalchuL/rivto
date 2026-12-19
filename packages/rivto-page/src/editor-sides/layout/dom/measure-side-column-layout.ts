@@ -1,8 +1,7 @@
 /** Read Page geometry once per anchor before any inline styles change. */
-import type { SideColumnSnapshot } from "../../columns";
 import { calculateSideItemPositions } from "../geometry";
 import type { MeasuredSideItem, MountedBlockAnchor, PositionedSideItem } from "./internal-types";
-import type { SideLayoutContext } from "./types";
+import type { SideColumnLayoutContext } from "./types";
 
 /**
  * Measures the rendered side items and calculates where each should appear
@@ -14,25 +13,23 @@ import type { SideLayoutContext } from "./types";
  * The next call checks again so a block that reappears after scrolling or
  * expanding its parent gets fresh measurements under the same ID.
  *
- * @param sideColumnSnapshots - Ordered items from the current side layout snapshot.
- * @param context - Live column rules, side item elements and registered regions for this Page.
+ * Each mounted column supplies its own item order. The order of DOM registrations
+ * can differ, for example when a new note is inserted before an existing wrapper.
+ *
+ * @param context - Live column rules and ordered item anchors, side item elements
+ * and registered regions for this Page. All columns use the same coordinate origin.
  * @returns Mounted items with ideal and final tops in CSS pixels relative to the container.
  * Missing columns, side item elements and anchors have no position in this pass.
  */
 export function measureSideColumnLayout(
-  sideColumnSnapshots: readonly SideColumnSnapshot[],
-  context: SideLayoutContext,
+  context: SideColumnLayoutContext,
 ): readonly PositionedSideItem[] {
   const layoutContainerViewportTop = context.layoutContainer.getBoundingClientRect().top;
   const anchorsByBlockId = new Map<string, MountedBlockAnchor | undefined>();
   const positionedItems: PositionedSideItem[] = [];
-  for (const columnSnapshot of sideColumnSnapshots) {
-    const columnLayout = context.sideColumnLayouts.get(columnSnapshot.id);
-    if (!columnLayout) {
-      continue;
-    }
+  for (const { layout, items } of context.sideColumnLayouts.values()) {
     const measuredItems: MeasuredSideItem[] = [];
-    for (const { id: sideItemId, blockAnchorId } of columnSnapshot.items) {
+    for (const { id: sideItemId, blockAnchorId } of items) {
       const sideItemElement = context.sideItemElements.get(sideItemId);
       if (!sideItemElement) {
         continue;
@@ -49,12 +46,12 @@ export function measureSideColumnLayout(
         measuredItems.push({ id: sideItemId, anchor, height, sideItemElement });
       }
     }
-    const positionsByItemId = calculateSideItemPositions(measuredItems, columnLayout);
+    const positionsByItemId = calculateSideItemPositions(measuredItems, layout);
     for (const item of measuredItems) {
       // A host can stack cards below the page on narrow screens. Static items
       // already occupy space there and must not also expand their anchor rows.
       const reserveSpace =
-        columnLayout.spacing === "reserve" &&
+        layout.spacing === "reserve" &&
         getComputedStyle(item.sideItemElement).position !== "static";
       positionedItems.push({ ...item, ...positionsByItemId.get(item.id)!, reserveSpace });
     }
@@ -81,7 +78,7 @@ export function measureSideColumnLayout(
  * @returns Container-relative bounds, or undefined for a missing shell or row.
  */
 function measureBlockAnchor(
-  context: SideLayoutContext,
+  context: SideColumnLayoutContext,
   blockAnchorId: string,
   layoutContainerViewportTop: number,
 ): MountedBlockAnchor | undefined {

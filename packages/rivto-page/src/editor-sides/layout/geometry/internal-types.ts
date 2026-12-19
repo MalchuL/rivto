@@ -1,5 +1,5 @@
 /** Intermediate stacks shared by column alignment and collision resolution. */
-import type { BlockAnchorMeasurement, SideColumnItemMeasurement } from "./types";
+import type { BlockAnchorMeasurement, SideItemMeasurement } from "./types";
 
 /**
  * Represents all side items attached to one document block in one column.
@@ -29,7 +29,7 @@ export type SideItemStack = {
   /** ID and vertical bounds of the document block that all items in this stack follow. */
   readonly anchor: BlockAnchorMeasurement;
   /** Measurements in the order chosen for this block, even when other stacks may overlap it. */
-  readonly items: SideColumnItemMeasurement[];
+  readonly items: SideItemMeasurement[];
   /** Total height in CSS pixels, including gaps between items and excluding space outside the stack. */
   height: number;
 };
