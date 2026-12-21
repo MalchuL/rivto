@@ -47,6 +47,7 @@ import {
   TODO_STORAGE_BLOCK_TYPE,
   todoItemExtension,
   useEditorMode,
+  useReactPanel,
   type ReactEditorApi,
   type MarkdownLinkClick,
 } from "@chulane/rivto-react";
@@ -1300,6 +1301,31 @@ function DemoToolbar({
   );
 }
 
+/**
+ * Attaches an editable note to the first journal block for browser scroll tests.
+ *
+ * The column stays registered while virtualization removes and restores the
+ * block's DOM. Unmounting this fixture releases its registration from the panel.
+ *
+ * @returns A Page with the built-in side column layout.
+ * @throws If called outside an EditorPanel or the column cannot be registered.
+ */
+function SideNoteTestPage() {
+  const { blocks, sideColumns } = useReactPanel();
+  useEffect(() => {
+    const [anchor] = blocks.getRootIds();
+    if (!anchor) {
+      return;
+    }
+    const notes = sideColumns.addColumn("notes");
+    notes.append(anchor, <input aria-label="Side note" />);
+    return () => {
+      sideColumns.removeColumn(notes);
+    };
+  }, [blocks, sideColumns]);
+  return <PageSurface sideColumns />;
+}
+
 /** Presentation of the active journal panel, independent of rendered descendants. */
 interface JournalPresentation {
   mode: EditorMode;
@@ -1312,7 +1338,8 @@ interface JournalPresentation {
  * Needed as the primary product walkthrough — two editors, shared toolbar
  * patterns, and lifecycle cleanup when the page unmounts.
  *
- * @returns Loading or initialization-error feedback, then two journal surfaces.
+ * @returns Loading or initialization-error feedback, then two journal surfaces
+ * or the isolated virtualized Page requested by the side column browser test.
  * The component disposes created runtimes on unmount, including late completions.
  */
 function JournalDemoApp() {
@@ -1398,6 +1425,13 @@ function JournalDemoApp() {
     return <p>Loading documents…</p>;
   }
   const { today: todayEditor, yesterday: yesterdayEditor } = runtime;
+  if (new URLSearchParams(location.search).get("sideColumns") === "1") {
+    return (
+      <EditorPanel editor={todayEditor.reactEditor} virtualizePageThreshold>
+        <SideNoteTestPage />
+      </EditorPanel>
+    );
+  }
 
   return (
     <BlockNumbersVisibleProvider visible={showBlockNumbers}>

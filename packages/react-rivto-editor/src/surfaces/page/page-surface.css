@@ -3,7 +3,8 @@
  *
  * `.page-surface` is the public styling hook for the document column in page
  * mode. Hosts override its width, padding, and chrome after importing the
- * package stylesheet. Page owns empty-document drop feedback through its
+ * package stylesheet. With side columns, set width and outer margins on
+ * [data-side-layout] instead. Page owns empty-document drop feedback through its
  * current canonical destination; the host contributes theme values shared
  * by writing pages and block cards inside the canvas.
  */
@@ -33,10 +34,22 @@
   --rivto-drop-target-size: 9px;
 }
 
-.page-surface {
+/* Anchor the columns to the document edges. Only a layout whose direct
+   content is this Page takes over its width and margins. Keep specificity
+   low so a host can still resize the Page with one selector. */
+.page-surface,
+:where([data-side-layout]:has(> [data-side-layout-content] > .page-surface)) {
   width: min(720px, calc(100% - 32px));
-  min-height: 70vh;
   margin: 24px auto 64px;
+}
+
+[data-side-layout-content] > .page-surface {
+  width: 100%;
+  margin: 0;
+}
+
+.page-surface {
+  min-height: 70vh;
   padding: var(--rivto-block-surface-padding);
   box-sizing: border-box;
   background: var(--rivto-background);

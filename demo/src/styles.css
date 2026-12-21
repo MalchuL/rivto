@@ -197,16 +197,21 @@ body {
   letter-spacing: -0.035em;
 }
 
-.journal-document .page-surface {
+.journal-document .page-surface,
+.journal-document > [data-side-layout] {
   width: 100%;
   margin: 0;
+}
+
+.journal-document .page-surface {
   border: 0;
   border-radius: 0;
   box-shadow: none;
 }
 
 /* Full document pages keep writing space; embedded subtrees fit their content. */
-.journal-document > .page-surface {
+.journal-document > .page-surface,
+.journal-document > [data-side-layout] > [data-side-layout-content] > .page-surface {
   min-height: 160px;
 }
 

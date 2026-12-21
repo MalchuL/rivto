@@ -1,4 +1,5 @@
 /** Mounted region lookup, collision placement and reversible Page spacing. */
+import { BLOCK_EDITOR_CLASSES } from "../../../../presentation/block-editor-classes";
 import { BlockLayoutRegions } from "../../../../presentation/components/block-layout/block-layout-regions";
 import { SideColumnSpacing } from "../side-column-spacing";
 import { measureSideColumnLayout } from "../measure-side-column-layout";
@@ -250,6 +251,45 @@ test("coalesces resize and layout controller requests, cancels pending work and 
   expect(resizeObserver.disconnect).toHaveBeenCalledTimes(1);
   expect(disconnectMutations).toHaveBeenCalledTimes(1);
 });
+
+test.each([1, 200])(
+  "repositions a note when the block tree grows above its anchor (preceding blocks = %i)",
+  (count) => {
+    const { context, blockShell, blockRow } = createSideColumnLayoutFixture(1);
+    const tree = document.createElement("div");
+    tree.className = BLOCK_EDITOR_CLASSES.tree;
+    context.editorSurface.append(tree);
+    for (let index = 0; index < count; index++) {
+      tree.append(document.createElement("div"));
+    }
+    tree.append(blockShell);
+    const { items, layout } = context.sideColumnLayouts.get("0")!;
+    context.sideColumnLayouts.set("0", {
+      items,
+      layout: { ...layout, spacing: "flow", alignment: "top" },
+    });
+    const requestFrame = jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    const onLayout = jest.fn();
+    const observer = new SideColumnLayoutObserver(context, onLayout);
+    try {
+      expect(onLayout).toHaveBeenLastCalledWith(new Map([["0", 25]]));
+      expect(resizeObserver.observe).toHaveBeenCalledWith(tree);
+      // Only the tree is added to the surface, container, shell, row and note.
+      expect(resizeObserver.observe).toHaveBeenCalledTimes(6);
+      // A late image moves the anchor down 96px within a fixed-height editor.
+      jest.spyOn(blockShell, "getBoundingClientRect").mockReturnValue(createRect(216, 400, 60));
+      jest.spyOn(blockRow, "getBoundingClientRect").mockReturnValue(createRect(221, 400, 20));
+      const [[notifyResize]] = createResizeObserver.mock.calls;
+      notifyResize([], resizeObserver);
+      expect(requestFrame).toHaveBeenCalledTimes(1);
+      requestFrame.mock.calls[0][0](16);
+      expect(onLayout).toHaveBeenLastCalledWith(new Map([["0", 121]]));
+      expect(resizeObserver.observe).toHaveBeenCalledTimes(6);
+    } finally {
+      observer.dispose();
+    }
+  },
+);
 
 test("replaces only the changed resize target when a shared row remounts", async () => {
   const { context, blockRow } = createSideColumnLayoutFixture(2);

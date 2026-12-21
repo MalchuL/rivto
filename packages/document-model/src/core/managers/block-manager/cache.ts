@@ -29,6 +29,12 @@ export class BlockCache {
   private readonly parents = new Map<IDBlock, ParentId>();
   /** Previous direct memberships reveal IDs removed from an observed array. */
   private readonly indexedChildren = new Map<ParentId, readonly IDBlock[]>();
+  /**
+   * During notification, many siblings can need new paths after one move.
+   * Index each sibling list on first use. A hierarchy refresh replaces changed
+   * lists, so their old positions are no longer reachable through the new list.
+   */
+  private readonly siblingIndexes = new WeakMap<readonly IDBlock[], Map<IDBlock, number>>();
   /** Duplicate placements require a full traversal in tree order. */
   private hasDuplicates = false;
   /** Last transaction that rebuilt the complete parent index. */
@@ -44,9 +50,55 @@ export class BlockCache {
     private readonly hasRecord: (id: IDBlock) => boolean,
   ) {}
 
-  /** @param id - Block identity. @returns Last known tree path, if any. */
-  getPath(id: IDBlock): readonly number[] | undefined {
+  /**
+   * Reads the last path verified against the live tree without rebuilding it.
+   *
+   * @param id - Block identity to look up.
+   * @returns Last verified path, possibly stale, or undefined if none is cached.
+   */
+  getCachedPath(id: IDBlock): readonly number[] | undefined {
     return this.paths.get(id);
+  }
+
+  /**
+   * Reconstructs a path from the last observed hierarchy after sibling indexes shift.
+   *
+   * The parent index is refreshed before structure listeners run. Earlier in a
+   * transaction it can still describe the previous tree, so the caller must
+   * verify the ID at this path in the live arrays before using the location.
+   *
+   * @param id - Block whose cached path was missing or no longer matched.
+   * @returns Indexes from the root to the block, or undefined for a missing
+   * placement or duplicate references that require a tree-order search.
+   */
+  buildPathFromIndex(id: IDBlock): readonly number[] | undefined {
+    if (this.hasDuplicates) {
+      return undefined;
+    }
+    const path: number[] = [];
+    let current: ParentId = id;
+    while (current !== null) {
+      const parentId = this.parents.get(current);
+      if (parentId === undefined) {
+        return undefined;
+      }
+      const siblings = this.getIndexedChildren(parentId);
+      let indexes = this.siblingIndexes.get(siblings);
+      if (!indexes) {
+        indexes = new Map();
+        for (const [index, siblingId] of siblings.entries()) {
+          indexes.set(siblingId, index);
+        }
+        this.siblingIndexes.set(siblings, indexes);
+      }
+      const index = indexes.get(current);
+      if (index === undefined) {
+        return undefined;
+      }
+      path.push(index);
+      current = parentId;
+    }
+    return path.reverse();
   }
 
   /** @param id - Block identity. @param path - Validated path. @returns No value. */

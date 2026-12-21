@@ -1,4 +1,4 @@
-import type { EditorBlockNode, PanelAPI } from "@chulane/rivto";
+import type { DocumentEditorAPI, EditorBlockNode, PanelAPI } from "@chulane/rivto";
 import type {
   BlockEditorBlocks,
   BlockEditorNodePatch,
@@ -19,12 +19,17 @@ interface PageBlockHost {
     | "updateBlock"
     | "deleteListProps"
   >;
+  /** The immediate source can be another panel with its own subtree boundary. */
   readonly document: {
     readonly blocks: Pick<
       PanelAPI["document"]["blocks"],
       "getBlockNode" | "getParentId" | "hasBlock" | "subscribeBlockNode"
     >;
     readonly blockListProps: Pick<PanelAPI["document"]["blockListProps"], "prepare">;
+  };
+  /** The shared editor observes a block's lifetime across all panel boundaries. */
+  readonly editor: {
+    readonly blocks: Pick<DocumentEditorAPI["blocks"], "hasBlock" | "subscribeBlockNode">;
   };
   readonly rootBlockId: string | undefined;
   readonly batchUpdates: PanelAPI["batchUpdates"];
@@ -46,7 +51,8 @@ export class PageBlocks implements BlockEditorBlocks {
    * The hidden panel root remains readable for canonical child destinations, but
    * mutations still use panel commands and cannot edit an excluded root.
    *
-   * @param panel - Addressed reads, bounded writes, canonical hierarchy and list-property policy.
+   * @param panel - Addressed reads, bounded writes, source hierarchy, list-property policy
+   * and the shared editor's document-wide block removal subscriptions.
    * @param behaviors - Live child-visibility rules and their registration revision.
    */
   constructor(
@@ -214,13 +220,17 @@ export class PageBlocks implements BlockEditorBlocks {
    *
    * The document invalidates every removed node, including descendants of a
    * deleted subtree. Moving a block between scopes leaves its record in place.
+   * In a nested Page, `panel.document` can be a parent panel that also reports
+   * when a block leaves its subtree. Subscribe and check existence on the shared
+   * editor so that a move preserves both side items and the block's view state.
    *
    * @param blockId - Identity to observe even when its renderer has unmounted.
    * @param listener - Callback invoked after the canonical node is deleted.
    * @returns Disposer releasing the addressed document subscription.
+   * @throws If the shared editor cannot register the node subscription.
    */
   subscribeBlockRemoval(blockId: string, listener: () => void): () => void {
-    const blocks = this.panel.document.blocks;
+    const blocks = this.panel.editor.blocks;
     return blocks.subscribeBlockNode(blockId, () => {
       if (!blocks.hasBlock(blockId)) {
         listener();

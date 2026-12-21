@@ -133,8 +133,10 @@ bridge variables into detached portals.
 
 ## Side columns and block anchors
 
-Create one `SideColumnsController` per Page instance. The host owns the
-controller and its lifetime. Each call to `addColumn` returns a `SideColumn`,
+In a standalone editor the host creates a `SideColumnsController` for the
+Page and owns its lifetime. With `@chulane/rivto-react`, use the
+[panel's existing columns](../react-rivto-editor/docs/panels.md#side-columns).
+Each call to `addColumn` returns a `SideColumn`,
 a named column of temporary items. Pass it to an extension that contributes
 content. Each `SideItem` in the column has its own `id`, the `blockAnchorId`
 of the block it follows and the React `content` supplied at insertion.
@@ -215,14 +217,49 @@ Returning `null` hides the column while the controller retains its items.
 Omitting the second argument to `addColumn` renders all items in snapshot
 order with the bridge's defaults.
 
+### Rendering a standalone Page with side columns
+
+Pass the editor from [Usage](#usage) and the controller from the comments
+example to the same view. The editor's ref identifies the actual block
+surface. Its regions locate the mounted rows inside that surface.
+
+```tsx
+import { useState } from "react";
+import {
+  BlockEditor,
+  EditorSides,
+  type BlockEditorProps,
+  type EditorSidesProps,
+} from "@chulane/rivto-page";
+import "@chulane/rivto-page/styles.css";
+
+type CommentsPageProps = {
+  readonly editor: BlockEditorProps["editor"];
+  readonly controller: EditorSidesProps["controller"];
+};
+
+function CommentsPage({ editor, controller }: CommentsPageProps) {
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+  return (
+    <EditorSides controller={controller} editorSurface={surface} blockRegions={editor.regions}>
+      <BlockEditor editor={editor} ref={setSurface} />
+    </EditorSides>
+  );
+}
+```
+
+`EditorSides` observes the controller while mounted. Unmounting releases
+its subscription and layout measurements. The host may reuse the controller
+and its items, then call `controller.destroy()` when the session ends.
+Pass `inert` to suspend interaction with the mounted editor, columns and
+toolbars together. The package stylesheet includes the default bridge's
+positioning and visibility rules. Import it once for all Pages.
+
 The package exports the controller and renderer contracts, including
 `SideColumnViewProps` for `bridge.Column` and `SideItemViewProps` for
 `bridge.Item`. The default bridge sets `data-side-column` on the column
-wrapper and `data-side-item-id` on each item wrapper. Rendering currently
-requires the internal `EditorSides` component. The package stylesheet includes
-the default bridge's positioning and visibility rules. Import it once for all
-Pages. The standard `PageSurface` does not mount side columns yet. `EditorSides` selects one
-`SideColumnBridge` for the Page. Its default implementation measures each
+wrapper and `data-side-item-id` on each item wrapper. `EditorSides` selects
+one `SideColumnBridge` for the Page. Its default implementation measures each
 item and places it beside its block. Keep the bridge object stable so React
 can skip unchanged columns. Swapping the `Column` or `Item` component type
 can remount its children and reset a local draft, while the registered

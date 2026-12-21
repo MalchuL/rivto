@@ -231,7 +231,7 @@ export {
 } from "./extensions/embedding/embedding";
 
 export { EdgelessSurface } from "./surfaces/edgeless/edgeless-surface";
-export { PageSurface } from "./surfaces/page/page-surface";
+export { PageSurface, type PageSurfaceProps } from "./surfaces/page/page-surface";
 export { SurfaceContext } from "./surfaces/surface";
 
 export * from "./editor/editor-storage";

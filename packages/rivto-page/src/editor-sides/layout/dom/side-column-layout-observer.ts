@@ -1,4 +1,5 @@
 /** Coordinate measurements and temporary block spacing for one mounted Page. */
+import { BLOCK_EDITOR_CLASSES } from "../../../presentation/block-editor-classes";
 import { measureSideColumnLayout } from "./measure-side-column-layout";
 import { SideColumnSpacing } from "./side-column-spacing";
 import type { MeasuredSideItem } from "./internal-types";
@@ -233,17 +234,37 @@ export class SideColumnLayoutObserver {
    * container for the editor and columns (layoutContainer). We keep watching
    * both for size changes even when no side items can be measured.
    *
+   * A short Page can stay at its minimum height while an image loads above
+   * an anchor. The row moves without resizing, but the block tree grows.
+   * Watch the tree directly inside this editor so one observation covers
+   * the preceding blocks without subscribing to each block or nested editor.
+   *
    * @param measuredItems - Side items that measureSideColumnLayout could
    * match to mounted blocks in this pass. For each item we watch its own
    * element, the block's row for alignment and the outer shell for changes
    * in the height of the block and its visible children. Items attached to
    * the same block share one observation of its row and one of its shell.
+   * @param treeClassName - CSS class identifying the editor's direct child
+   * that contains the block tree. Defaults to the built-in BlockTree class.
    * @returns Starts watching new nodes, stops watching nodes no longer needed
    * and leaves existing observations in place for nodes still in use.
    */
-  private updateResizeTargets(measuredItems: readonly MeasuredSideItem[]): void {
+  private updateResizeTargets(
+    measuredItems: readonly MeasuredSideItem[],
+    treeClassName: string = BLOCK_EDITOR_CLASSES.tree,
+  ): void {
     const { editorSurface, layoutContainer } = this.context;
     const resizeTargets = new Set<Element>([editorSurface, layoutContainer]);
+    // BlockTree must stay a direct child of BlockEditor. A wrapper would hide it
+    // from this lookup, and a descendant search could select a nested editor's tree.
+    // If a block above the anchor grows while one below shrinks by the same amount,
+    // the tree keeps its height and ResizeObserver can miss the anchor's movement.
+    for (const child of editorSurface.children) {
+      if (child.classList.contains(treeClassName)) {
+        resizeTargets.add(child);
+        break;
+      }
+    }
     for (const { anchor, sideItemElement } of measuredItems) {
       resizeTargets.add(anchor.blockShell);
       resizeTargets.add(anchor.blockRow);

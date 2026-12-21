@@ -24,6 +24,8 @@ export type EditorSidesProps = {
   readonly editorSurface: HTMLElement | null;
   /** Borrowed lookup for shells and rows registered by the same editor. */
   readonly blockRegions: SideColumnLayoutContext["blockRegions"];
+  /** Makes the editor and all column controls inert while their host is inactive. Defaults to false. */
+  readonly inert?: boolean;
   /** Existing editor subtree rendered once inside the common positioning container. */
   readonly children?: ReactNode;
 };
@@ -81,11 +83,11 @@ export type EditorSidesProps = {
  * cannot overwrite the outer Page's registrations under a matching ID.
  *
  * The package stylesheet includes positioning and initial visibility for the
- * default bridge. This example starts in packages/rivto-page/src next to
- * editor-sides. The host imports the compiled stylesheet once for all Pages.
+ * default bridge. This example uses the package entry point for both the
+ * component and its styles. The host imports the compiled stylesheet once for all Pages.
  *
  * ```ts
- * import { EditorSides } from "./editor-sides";
+ * import { EditorSides } from "@chulane/rivto-page";
  * import "@chulane/rivto-page/styles.css";
  * ```
  *
@@ -95,22 +97,37 @@ export type EditorSidesProps = {
  * default renderers. Keep the pair stable to skip renders of unchanged columns.
  * @param props.editorSurface - DOM root to observe, or null to hide all anchored side items.
  * @param props.blockRegions - Resolves each block ID within that surface.
+ * @param props.inert - Suspend focus and pointer interaction inside the mounted
+ * container, including custom columns and their toolbars, from the first render.
+ * Defaults to false.
+ * Re-enabling the container preserves each unplaced item's own inert attribute.
  * @param props.children - The editor and any adjacent content inside the Page.
  * @returns A common positioning container with side columns outside the editor surface.
  * @throws If settings are invalid, subscription fails or initial measurement fails.
  */
 export function EditorSides(props: EditorSidesProps) {
-  const { controller, bridge = anchoredBridge, editorSurface, blockRegions, children } = props;
+  const {
+    controller,
+    bridge = anchoredBridge, // Use the built-in block-anchored bridge by default when props.bridge is omitted or undefined.
+    editorSurface,
+    blockRegions,
+    inert = false,
+    children,
+  } = props;
   const snapshots = useSideColumnSnapshots(controller);
   const { layoutContainer, registerColumnLayout, registerItemElement } = useSideColumnLayout(
     editorSurface,
     blockRegions,
   );
+  // The shared parent must be inert before React runs autoFocus on a custom
+  // bridge's controls outside the editor root. A parent layout effect runs too late.
+  // React 18 requires a string for inert, and React 19 treats an empty string as false.
+  const inertAttributes: Record<string, string> = inert ? { inert: "inert" } : {};
 
   return (
     <SideColumnContext.Provider value={null}>
       <SideItemRegistrationContext.Provider value={null}>
-        <div ref={layoutContainer} data-side-layout>
+        <div ref={layoutContainer} data-side-layout {...inertAttributes}>
           <div data-side-layout-content>{children}</div>
           {snapshots.map((column) => (
             <SideColumnProvider

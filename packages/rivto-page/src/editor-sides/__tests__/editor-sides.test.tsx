@@ -249,6 +249,26 @@ test.each([1, 200])(
   },
 );
 
+test("makes a custom column inert before React attempts to autofocus its input", () => {
+  const { root, controller, notes, blockRegions, host } = mountPage();
+  act(() => root.render(null));
+  notes.append("block", <input autoFocus />);
+  // jsdom does not enforce inert. Inspect the ancestor at the moment React calls focus().
+  let inertAtFocus = false;
+  jest.spyOn(HTMLInputElement.prototype, "focus").mockImplementation(function (
+    this: HTMLInputElement,
+  ) {
+    inertAtFocus = this.closest("[data-side-layout][inert]") !== null;
+  });
+  const props = { controller, blockRegions, editorSurface: null, bridge: listBridge };
+  act(() => root.render(<EditorSides {...props} inert />));
+  expect(inertAtFocus).toBe(true);
+  const input = host.querySelector("input")!;
+  act(() => root.render(<EditorSides {...props} />));
+  expect(host.querySelector("input")).toBe(input);
+  expect(input.closest("[inert]")).toBeNull();
+});
+
 test("keeps notes hidden before hydration and while waiting for an editor surface", () => {
   const { host, controller, notes, blockRegions, renderSides } = mountPage();
   act(() => {

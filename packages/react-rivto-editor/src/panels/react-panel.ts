@@ -3,7 +3,11 @@ import { Listeners } from "@chulane/rivto-utils";
 import { PAGE_SELECTION_BINDINGS } from "../surfaces/page/page-selection-extension";
 import { PageNavigationController } from "../surfaces/page/page-navigation-controller";
 import { PanelBlockContextMenuManager } from "./managers/block-context-menu/panel-block-context-menu-manager";
-import { BlockEditorController, BlockSelectionExtensions } from "@chulane/rivto-page";
+import {
+  BlockEditorController,
+  BlockSelectionExtensions,
+  SideColumnsController,
+} from "@chulane/rivto-page";
 import { PageBlocks } from "../surfaces/page/page-blocks";
 import { PageSelection } from "../surfaces/page/page-selection";
 import { PageSurfaceRegistrations } from "../surfaces/page/page-surface-registrations";
@@ -67,6 +71,8 @@ export class ReactPanel implements ReactPanelApi {
   readonly editor: ReactEditorApi;
   /** Occurrence-owned Page runtime; the mounted surface borrows only its attachment. */
   readonly page: BlockEditorController;
+  /** This panel keeps temporary side items across Page unmounts and mode changes. */
+  readonly sideColumns: SideColumnsController;
   /** Optional feature coordinator shared by this occurrence's independent selection extensions. */
   readonly pageSelectionFeatures = new BlockSelectionExtensions(PAGE_SELECTION_BINDINGS);
   private readonly pageSelection: PageSelection;
@@ -99,7 +105,11 @@ export class ReactPanel implements ReactPanelApi {
    * Internal construction is owned by the EditorPanel/EditorEmbed hook effect.
    * React callers must use those components rather than instantiate this class
    * manually. Construction may reconcile document elements through the projection.
+   * The Page and its side columns use the same block adapter so a note can
+   * only be added to a block within this panel's readable scope. Observation
+   * of an anchor starts when the first item is added, even before Page mounts.
    * Partial setup is released before a construction failure is rethrown.
+   *
    * @param editor - Shared React editor permanently bound to this panel's document.
    * @param corePanel - Fixed core panel supplying independent block and element boundaries, bounded operations and root protection rules.
    * @param options - Optional shared presentation mode for this displayed occurrence, independent of document ownership.
@@ -134,6 +144,7 @@ export class ReactPanel implements ReactPanelApi {
         adapter: { blocks, selection: this.pageSelection },
         fallbackRenderer: editor.renderers.fallback ?? UnknownBlock,
       });
+      this.sideColumns = new SideColumnsController(blocks);
       this.pageNavigation = new PageNavigationController(this.page.adapter);
       this.pageRegistrations = new PageSurfaceRegistrations(
         editor.surfaces,
@@ -142,40 +153,7 @@ export class ReactPanel implements ReactPanelApi {
         this.blocks,
         this.mode,
       );
-      // Every React panel retains card maintenance, including Page-only views.
-      // The block parent below selects a card projection scope; it does not change
-      // which blocks the panel displays or whether its root is protected.
-      let blockCardParentId: string | null;
-      if (corePanel.blocks.includeRoot) {
-        // The projection accepts a parent ID, not an included root: passing this root
-        // would create cards for its children and exclude the root itself. It cannot
-        // express a single included root, so use the existing document-wide scope.
-        // null selects all document roots, not only the panel root, and does not disable
-        // maintenance. With a null element root it reuses the editor's projection;
-        // with an element container it reconciles document-root cards in that container.
-        // Edgeless only renders cards at the panel's top level, so child cards created
-        // by passing this root would not represent the panel's included root there.
-        blockCardParentId = null;
-      } else {
-        // Project the selected parent's children, or document roots when no parent is selected.
-        blockCardParentId = corePanel.rootBlockId ?? null;
-      }
-      /** Connects the concrete panel's block-card projection and retains its release callback for cleanup. */
-      this.registrations.add(
-        editor.blockElements.maintainBlockCards(blockCardParentId, corePanel.rootElementId),
-      );
-      this.updateSnapshot();
-      // A subtree root can disappear and return through undo while its document remains retained.
-      if (this.corePanel.rootBlockId) {
-        this.unsubscribeBlock = editor.blocks.subscribeBlockNode(
-          this.corePanel.rootBlockId,
-          this.updateSnapshot,
-        );
-      }
-      // Keep edits made in different presentation modes out of the same undo capture.
-      this.unsubscribeMode = this.mode.subscribe(() =>
-        this.corePanel.document.history.stopCapturing(),
-      );
+      this.connectPanelSubscriptions();
     } catch (error) {
       try {
         this.destroy();
@@ -516,6 +494,9 @@ export class ReactPanel implements ReactPanelApi {
    * instance, with fresh selection managers and subscriptions; cancelled DOM work
    * from this instance is never revived. Repeated destruction cannot dispose a
    * later panel created by the same hook or another occurrence of the document.
+   * Releasing the side columns detaches their handles and removes the panel's
+   * block removal subscriptions. Other panels keep their own side items even
+   * when they follow the same document blocks.
    * Every retained cleanup is attempted even when another cleanup throws.
    *
    * @returns An already-resolved promise after synchronous cleanup; repeated calls are harmless and a destroyed panel cannot be reattached.
@@ -530,6 +511,7 @@ export class ReactPanel implements ReactPanelApi {
     const errors: unknown[] = [];
     const cleanups = [
       () => this.pageRegistrations?.destroy(),
+      () => this.sideColumns?.destroy(),
       () => this.page?.destroy(),
       () => this.pageSelection?.destroy(),
       () => this.pageNavigation?.setRoot(null),
@@ -588,6 +570,52 @@ export class ReactPanel implements ReactPanelApi {
       this.registerCurrentDOMRoot();
     }
   };
+
+  /**
+   * Retains block-card maintenance and observes root availability and mode changes.
+   *
+   * These subscriptions last until the panel closes, including while its surface
+   * is detached. Each disposer is saved as soon as its registration succeeds so
+   * the constructor can release earlier subscriptions if a later one throws.
+   *
+   * @returns Publishes the initial panel snapshot and connects the panel subscriptions.
+   * @throws If projection setup, the initial snapshot or a subscription fails.
+   */
+  private connectPanelSubscriptions(): void {
+    const { editor, corePanel } = this;
+    // Every React panel retains card maintenance, including Page-only views.
+    // The block parent below selects a card projection scope; it does not change
+    // which blocks the panel displays or whether its root is protected.
+    let blockCardParentId: string | null;
+    if (corePanel.blocks.includeRoot) {
+      // The projection accepts a parent ID, not an included root: passing this root
+      // would create cards for its children and exclude the root itself. It cannot
+      // express a single included root, so use the existing document-wide scope.
+      // null selects all document roots, not only the panel root, and does not disable
+      // maintenance. With a null element root it reuses the editor's projection;
+      // with an element container it reconciles document-root cards in that container.
+      // Edgeless only renders cards at the panel's top level, so child cards created
+      // by passing this root would not represent the panel's included root there.
+      blockCardParentId = null;
+    } else {
+      // Project the selected parent's children, or document roots when no parent is selected.
+      blockCardParentId = corePanel.rootBlockId ?? null;
+    }
+    /** Connects the concrete panel's block-card projection and retains its release callback for cleanup. */
+    this.registrations.add(
+      editor.blockElements.maintainBlockCards(blockCardParentId, corePanel.rootElementId),
+    );
+    this.updateSnapshot();
+    // A subtree root can disappear and return through undo while its document remains retained.
+    if (corePanel.rootBlockId) {
+      this.unsubscribeBlock = editor.blocks.subscribeBlockNode(
+        corePanel.rootBlockId,
+        this.updateSnapshot,
+      );
+    }
+    // Keep edits made in different presentation modes out of the same undo capture.
+    this.unsubscribeMode = this.mode.subscribe(() => corePanel.document.history.stopCapturing());
+  }
 
   /** @returns Nothing after notifying local transient UI that this panel lost focus. */
   private readonly deactivate = (): void => {
