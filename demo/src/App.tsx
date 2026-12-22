@@ -47,7 +47,6 @@ import {
   TODO_STORAGE_BLOCK_TYPE,
   todoItemExtension,
   useEditorMode,
-  useReactPanel,
   type ReactEditorApi,
   type MarkdownLinkClick,
 } from "@chulane/rivto-react";
@@ -69,7 +68,19 @@ import {
 import { DBDocumentModel, DemoDatabase } from "./database";
 import { DocumentsDemo } from "./DocumentsDemo";
 import { DemoEditorSurface } from "./editor-surface";
-import { seedJournalDemo } from "./journal-content";
+import {
+  SideColumnDemo,
+  SideColumnPage,
+  sideColumnActions,
+  useCompactSideColumns,
+} from "./editor-sides/side-column-page";
+import {
+  JOURNAL_PAGE,
+  addSideNote,
+  createJournalPage,
+  journalRoots,
+} from "./editor-sides/side-notes";
+import { MORNING_WALK_ID, seedJournalDemo, seedSideColumnJournal } from "./journal-content";
 import { blockIdExtension, BlockIdsVisibleProvider } from "./extensions/block-id";
 import { blockNumberExtension, BlockNumbersVisibleProvider } from "./extensions/block-number";
 import {
@@ -360,6 +371,8 @@ interface DemoEditorRuntime {
 /** The journal additionally exposes its editor cache for embedded documents. */
 interface JournalEditorRuntime extends DemoEditorRuntime {
   readonly editorStorage: EditorStorage;
+  /** Only the notebook and the standalone playground install side column commands. */
+  readonly sideColumns?: "journal" | "playground";
 }
 
 /**
@@ -369,6 +382,9 @@ interface JournalEditorRuntime extends DemoEditorRuntime {
  */
 async function destroyDemoEditor(runtime: DemoEditorRuntime): Promise<void> {
   if (runtime.editorStorage) {
+    if (runtime.editor !== runtime.reactEditor) {
+      await runtime.editor.destroy();
+    }
     await runtime.editorStorage.destroy();
   } else {
     runtime.reactEditor.destroy();
@@ -403,6 +419,12 @@ async function createDemoEditor() {
           [KEYBOARD_BINDING_IDS.blockOutdent]: [],
         }
       : undefined;
+  let sideColumns: JournalEditorRuntime["sideColumns"] = "journal";
+  if (demoParams.get("sideColumns") === "1") {
+    sideColumns = "playground";
+  } else if (demoParams.get("test_features") === "1") {
+    sideColumns = undefined;
+  }
   const imageFirst = demoParams.has("imageFirst");
   const imageOnly = demoParams.has("imageOnly");
   const fileOnly = demoParams.has("fileOnly");
@@ -451,25 +473,51 @@ async function createDemoEditor() {
           ...customBlockExtensions,
           embeddingExtension(),
           ...demoReviewReports(),
+          ...(sideColumns ? [sideColumnActions] : []),
         ],
       });
     },
   });
-  const { editor } = await editorStorage.acquireEditor(resources.document.id);
+  const { editor: reactEditor } = await editorStorage.acquireEditor(resources.document.id);
+  const editor = seedDemoPage(reactEditor, sideColumns);
   // Playwright and host scripts locate this demo instance through window, not React refs.
   // The token changes on each create so a stale handle cannot be mistaken for a remount.
   const demoToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   Object.assign(window, {
-    __rivtoDemo: { token: demoToken, editor, reactEditor: editor },
+    __rivtoDemo: { token: demoToken, editor, reactEditor },
   });
-  if (demoParams.get("test_features") === "1") {
-    seedFeatureDemo(editor, resources.document.id);
+  return { ...resources, editor, reactEditor, editorStorage, sideColumns };
+}
+
+/**
+ * Seeds the visible journal and its independent note before local undo starts.
+ *
+ * The feature showcase keeps its existing document roots. Journal operations
+ * use a children panel, while snapshots still include both document trees.
+ *
+ * @param reactEditor - Document editor with the route's block types registered.
+ * @param sideColumns - Journal example to create, or undefined for the feature showcase.
+ * @returns The visible editor. The demo releases a separate panel before the shared editor.
+ * @throws If block creation or the notebook's canvas setup fails.
+ */
+function seedDemoPage(
+  reactEditor: ReactEditorApi,
+  sideColumns: JournalEditorRuntime["sideColumns"],
+) {
+  const editor = sideColumns ? createJournalPage(reactEditor) : reactEditor;
+  if (sideColumns === "playground") {
+    editor.history.batchUpdates(() => seedSideColumnJournal(editor.blocks, demoRepeatCount()));
+  } else if (!sideColumns) {
+    seedFeatureDemo(editor, reactEditor.getDocument().id);
   } else {
     seedJournalDemo(editor, demoRepeatCount());
   }
+  if (sideColumns) {
+    addSideNote(reactEditor, MORNING_WALK_ID, ["Bring binoculars", "Pack a notebook"]);
+  }
   editor.history.clear();
 
-  return { ...resources, editor, reactEditor: editor, editorStorage };
+  return editor;
 }
 
 /**
@@ -1139,7 +1187,11 @@ function DemoToolbar({
       if (!report.snapshot || report.snapshot.version !== 9) {
         throw new Error("Selected file is not a Review report");
       }
-      editor.load(report.snapshot);
+      const { snapshot } = report;
+      if (editor.blocks.hasBlock(JOURNAL_PAGE)) {
+        snapshot.blocks = journalRoots(snapshot.blocks);
+      }
+      editor.load(snapshot);
     } catch (error) {
       setReportError(error instanceof Error ? error.message : "Failed to restore Review report");
     }
@@ -1301,31 +1353,6 @@ function DemoToolbar({
   );
 }
 
-/**
- * Attaches an editable note to the first journal block for browser scroll tests.
- *
- * The column stays registered while virtualization removes and restores the
- * block's DOM. Unmounting this fixture releases its registration from the panel.
- *
- * @returns A Page with the built-in side column layout.
- * @throws If called outside an EditorPanel or the column cannot be registered.
- */
-function SideNoteTestPage() {
-  const { blocks, sideColumns } = useReactPanel();
-  useEffect(() => {
-    const [anchor] = blocks.getRootIds();
-    if (!anchor) {
-      return;
-    }
-    const notes = sideColumns.addColumn("notes");
-    notes.append(anchor, <input aria-label="Side note" />);
-    return () => {
-      sideColumns.removeColumn(notes);
-    };
-  }, [blocks, sideColumns]);
-  return <PageSurface sideColumns />;
-}
-
 /** Presentation of the active journal panel, independent of rendered descendants. */
 interface JournalPresentation {
   mode: EditorMode;
@@ -1339,10 +1366,11 @@ interface JournalPresentation {
  * patterns, and lifecycle cleanup when the page unmounts.
  *
  * @returns Loading or initialization-error feedback, then two journal surfaces
- * or the isolated virtualized Page requested by the side column browser test.
+ * or the virtualized side column playground, also used by browser scroll tests.
  * The component disposes created runtimes on unmount, including late completions.
  */
 function JournalDemoApp() {
+  const compact = useCompactSideColumns();
   const [presentation, setPresentation] = useState<JournalPresentation>({
     mode: "block",
     hasOpenBlock: false,
@@ -1425,19 +1453,21 @@ function JournalDemoApp() {
     return <p>Loading documents…</p>;
   }
   const { today: todayEditor, yesterday: yesterdayEditor } = runtime;
-  if (new URLSearchParams(location.search).get("sideColumns") === "1") {
+  if (todayEditor.sideColumns === "playground") {
     return (
-      <EditorPanel editor={todayEditor.reactEditor} virtualizePageThreshold>
-        <SideNoteTestPage />
-      </EditorPanel>
+      <EditorStorageContext.Provider value={todayEditor.editorStorage}>
+        <SideColumnDemo editor={todayEditor.reactEditor} compact={compact} />
+      </EditorStorageContext.Provider>
     );
   }
 
+  const showSides = todayEditor.sideColumns === "journal" && !presentation.hasOpenBlock;
   return (
     <BlockNumbersVisibleProvider visible={showBlockNumbers}>
       <BlockIdsVisibleProvider visible={showBlockIds}>
         <div
-          className="journal-stack"
+          className={showSides ? "journal-stack side-demo" : "journal-stack"}
+          data-compact={(showSides && compact) || undefined}
           data-open-panel={presentation.hasOpenBlock || undefined}
           data-edgeless={presentation.mode === "edgeless" || undefined}
         >
@@ -1450,6 +1480,7 @@ function JournalDemoApp() {
             <EditorStorageContext.Provider value={todayEditor.editorStorage}>
               <DemoEditorPanels
                 editor={todayEditor.reactEditor}
+                rootBlockId={todayEditor.sideColumns ? JOURNAL_PAGE : undefined}
                 onPresentationChange={onPresentationChange}
                 documentTitle={
                   <time dateTime={localDateKey(dates.today)}>
@@ -1462,7 +1493,7 @@ function JournalDemoApp() {
                 {(header) => (
                   <>
                     <DemoToolbar
-                      editor={todayEditor.editor}
+                      editor={todayEditor.reactEditor}
                       showBlockIds={showBlockIds}
                       onShowBlockIdsChange={setShowBlockIds}
                       showBlockNumbers={showBlockNumbers}
@@ -1477,7 +1508,7 @@ function JournalDemoApp() {
                     <RevisionsPanel />
                     <KeyboardPanel />
                     {header}
-                    <DemoEditorSurface />
+                    {todayEditor.sideColumns ? <SideColumnPage journal /> : <DemoEditorSurface />}
                   </>
                 )}
               </DemoEditorPanels>
@@ -1920,6 +1951,7 @@ function SyncEditorsApp() {
  * - `?embeddings=1` → shared document storage and live source subtree embeds
  * - `?sync=1` → BroadcastChannel peers (`SyncEditorsApp`); `repeat=N` adds N synced blocks
  * - `?test_features=1` → original feature showcase used by browser regressions
+ * - `?sideColumns=1` → journal with comments, independent side notes and stacked reminders
  * - `?repeat=N` → N extra copies of a journal section (with separators)
  *
  * Needed so one Vite demo app can cover walkthrough, regression, and sync

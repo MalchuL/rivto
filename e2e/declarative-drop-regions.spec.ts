@@ -1,5 +1,5 @@
 import { returnToDocumentAfterNativeHandleClick } from "./drag-handle-navigation";
-import { blockDropRegion, type DropRegionBox } from "./drop-regions";
+import { blockDropRegion, expectPaintedBoundary, type DropRegionBox } from "./drop-regions";
 import { expect, test, type Page } from "@playwright/test";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 
@@ -1777,45 +1777,6 @@ async function sweepBoundaryDepth(
       expect(actual.y + actual.height / 2).toBeCloseTo(ys[1], 1);
     }
   }
-}
-
-/**
- * Verifies actual composited paint at the center of the visible insertion line or an inside outline's edge.
- *
- * @param page - Active gesture whose line or receiving outline is within the viewport.
- * @param outlineId - Optional receiving block whose left outline edge is sampled instead of a line.
- * @returns Resolves after its screenshot pixel matches the opaque indicator color.
- */
-async function expectPaintedBoundary(page: Page, outlineId?: string) {
-  const line = outlineId
-    ? page.locator(`[data-block-id="${outlineId}"]`)
-    : page.locator(".rivto-block-drop-line:visible");
-  const box = (await line.boundingBox())!;
-  const expected = await line.evaluate((element, outline) => {
-    const style = getComputedStyle(element);
-    const color = outline ? getComputedStyle(element, "::after").boxShadow : style.backgroundColor;
-    return color.match(/\d+/g)!.map(Number);
-  }, Boolean(outlineId));
-  const png = await page.screenshot({ scale: "css", animations: "disabled" });
-  const pixel = await page.evaluate(
-    async ({ source, x, y }) => {
-      const image = new Image();
-      image.src = source;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext("2d")!;
-      context.drawImage(image, 0, 0);
-      return Array.from(context.getImageData(x, y, 1, 1).data);
-    },
-    {
-      source: `data:image/png;base64,${png.toString("base64")}`,
-      x: Math.floor(box.x + (outlineId ? 1 : box.width / 2)),
-      y: Math.floor(box.y + box.height / 2),
-    },
-  );
-  expect(pixel).toEqual([...expected.slice(0, 3), 255]);
 }
 
 for (const mode of ["block", "edgeless"] as const) {

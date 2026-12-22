@@ -18,8 +18,8 @@ for (const mode of ["block", "edgeless"]) {
     await page.goto("/");
     const [htmlId, unsafeId, bentoId] = await page.evaluate(() => {
       const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
-      const snapshot = editor.dump();
-      editor.load({ ...snapshot, blocks: [], elements: [], rootElementIds: [] });
+      editor.blocks.removeBlocks(editor.blocks.getRootIds());
+      editor.load({ version: 9, elements: [], rootElementIds: [] });
       return ["html", "unsafe-html", "bento"].map(
         (type) =>
           editor.blocks.insertBlock({

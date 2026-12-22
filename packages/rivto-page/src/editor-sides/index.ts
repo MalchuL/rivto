@@ -8,4 +8,4 @@ export type {
   SideColumnViewProps,
   SideItemViewProps,
 } from "./bridge";
-export { EditorSides, type EditorSidesProps } from "./view";
+export { EditorSides, useIsInSideColumn, type EditorSidesProps } from "./view";

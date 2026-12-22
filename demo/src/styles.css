@@ -167,6 +167,29 @@ body {
   background: var(--rivto-background);
 }
 
+/* Let cards extend past the journal paper. Keep its normal 720px writing
+   width when there is room by sizing the margins from the remaining space. */
+.journal-stack.side-demo:not([data-edgeless]) {
+  overflow: visible;
+}
+
+.journal-stack.side-demo:not([data-edgeless], [data-compact]) {
+  --column-width: clamp(220px, 50vw - 400px, 296px);
+  width: min(720px, 100% - 32px - 2 * (var(--column-width) + var(--column-gap)));
+}
+
+.journal-stack.side-demo .demo-header {
+  border-radius: 12px 12px 0 0;
+}
+
+.journal-stack.side-demo [data-journal-document="yesterday"] > .page-surface {
+  border-radius: 0 0 12px 12px;
+}
+
+.journal-stack.side-demo[data-compact] [data-side-column] {
+  padding-inline: 16px;
+}
+
 .journal-document + .journal-document {
   border-top: 1px solid var(--rivto-border);
 }
