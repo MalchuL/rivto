@@ -8,7 +8,11 @@ import type { PanelEventsApi } from "../managers/events/api";
 import type { KeyboardApi } from "../managers/keyboard/keyboard-api";
 import type { PanelSelectionApi } from "../managers/selection/api";
 import type { PanelSlashCommandsApi } from "./managers/slash/panel-slash-commands-api";
-import type { BlockDropTargetsApi, BlockEditorNodeApi } from "@chulane/rivto-page";
+import type {
+  BlockDropTargetsApi,
+  BlockEditorNodeApi,
+  SideColumnsController,
+} from "@chulane/rivto-page";
 import type { ReactNode } from "react";
 
 /** Properties shared by document, subtree and embedding panels. */
@@ -54,10 +58,13 @@ export interface PanelPageApi {
  * Public operations for one EditorPanel component displaying a document or subtree.
  *
  * Several panels can share the same runtime while using different DOM roots and
- * local event registrations. Use reactPanel.document.blocks, reactPanel.document.history, and the other
- * document managers for whole-document operations; reactPanel.editor owns registrations. Use this
- * panel's selection, clipboard, and slashCommands for browser interaction with its
- * own surface. Use reactPanel.blocks and reactPanel.elements for bounded editing; reactPanel.document.elements spans the document.
+ * local event registrations. Use reactPanel.blocks and reactPanel.elements for bounded
+ * editing, and this panel's selection, clipboard, and slashCommands for browser
+ * interaction with its own surface. reactPanel.document is the immediate source.
+ * It shares the document's history, but its blocks and elements can be limited to
+ * a parent panel's subtree. reactPanel.editor owns the shared registrations and
+ * provides document-wide managers, including block subscriptions that survive
+ * moves across panel boundaries.
  * Shared registration methods delegate to the React editor; destroy releases only
  * this occurrence's resources and does not destroy the shared editor.
  *
@@ -70,6 +77,16 @@ export interface ReactPanelApi extends PanelAPI, ReactEditorApi {
   readonly id: string;
   /** Occurrence-local Page placement without attachment or registration ownership. */
   readonly page: PanelPageApi;
+  /**
+   * Registers and looks up temporary side columns in this panel alone.
+   *
+   * An extension can add a column before the Page mounts and remove its own
+   * handle on cleanup. Switching surfaces keeps these columns and their items.
+   * Moving a block outside this panel or a parent panel keeps its existing
+   * items until the block is deleted or the items are explicitly removed.
+   * Closing the panel detaches all handles, including those retained by callers.
+   */
+  readonly sideColumns: Pick<SideColumnsController, "addColumn" | "getColumn" | "removeColumn">;
   /**
    * Adds synchronous cleanup to this panel's local registration list.
    * Other panels and the shared runtime retain their resources when this panel closes.

@@ -23,6 +23,10 @@ interface JournalSeedEditor {
   readonly history: HistoryBatch;
 }
 
+/** The original walk paragraphs anchor the sample cards regardless of the HTML section's length. */
+export const MORNING_WALK_ID = "demo.morning-walk";
+export const LAKE_STOP_ID = "demo.lake-stop";
+
 /** The notebook sections are ordinary document blocks, separated into canvas cards. */
 const JOURNAL_SECTIONS: BlockInput[][] = [
   [
@@ -33,11 +37,13 @@ const JOURNAL_SECTIONS: BlockInput[][] = [
     },
     { type: "paragraph", content: "## A morning with the birds" },
     {
+      id: MORNING_WALK_ID,
       type: "paragraph",
       content:
         "Take the long path by the water. Bring binoculars and a notebook, and see what is moving among the reeds.",
     },
     {
+      id: LAKE_STOP_ID,
       type: "paragraph",
       content:
         "The lake is usually quiet before nine. We can stop at the wooden lookout, then follow the trail through the birch trees while the light is still soft.",
@@ -657,5 +663,33 @@ function seedAnimalDrawings(editor: Pick<JournalSeedEditor, "commands">): void {
     });
     editor.commands.execute("edgeless.selection.set", ids);
     editor.commands.execute("edgeless.selection.group");
+  }
+}
+
+/**
+ * Starts the side column playground with the weekend journal's writing blocks.
+ *
+ * The first section supplies the example anchors. Repeating that section keeps
+ * the same editing and scrolling interactions available on a large Page.
+ *
+ * @param blocks - Document operations for inserting the sample rows in order.
+ * @param repeatCount - Additional copies of the morning walk.
+ * @returns Appends the journal and requested copies before history is cleared.
+ * @throws If inserting a sample block fails.
+ */
+export function seedSideColumnJournal(
+  blocks: Pick<DocumentEditorAPI["blocks"], "insertBlock">,
+  repeatCount: number,
+): void {
+  for (const section of JOURNAL_SECTIONS) {
+    for (const block of section) {
+      blocks.insertBlock(block);
+    }
+  }
+  for (let index = 0; index < repeatCount; index++) {
+    for (const block of JOURNAL_SECTIONS[0]) {
+      // Only the original walk owns the side cards. Each copy needs fresh block IDs.
+      blocks.insertBlock({ ...block, id: undefined });
+    }
   }
 }

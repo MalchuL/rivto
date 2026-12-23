@@ -84,6 +84,75 @@ panel boundaries; it does not observe selection. Internal `subscribeAvailability
 observes root loading/removal and mount retention separately. Neither hook creates
 another core panel, history manager, or document subscription.
 
+## Side columns
+
+Each panel owns temporary side columns. Enable them on the `PageSurface`
+where they should appear. A nested Page makes its own choice. Omitting
+`sideColumns` or passing `false` keeps the original DOM and skips the view's
+column subscriptions and layout measurements.
+
+This example uses the existing `runtime` and adds a note to the first block
+in the panel. The button appears once the panel has a root block.
+
+```tsx
+import { EditorPanel, PageSurface, useReactPanel, useRootBlockIds } from "@chulane/rivto-react";
+import "@chulane/rivto-react/styles.css";
+
+function AddNote() {
+  const { sideColumns } = useReactPanel();
+  const [blockId] = useRootBlockIds();
+  if (!blockId) {
+    return null;
+  }
+
+  const addNote = () => {
+    const notes = sideColumns.getColumn("notes") ?? sideColumns.addColumn("notes");
+    notes.append(blockId, <input aria-label="Note" />);
+  };
+  return (
+    <button type="button" onClick={addNote}>
+      Add note
+    </button>
+  );
+}
+
+<EditorPanel editor={runtime}>
+  <AddNote />
+  <PageSurface sideColumns />
+</EditorPanel>;
+```
+
+`true` selects the built-in bridge. It places each note beside its block,
+on the right by default. To choose another edge or filter items, supply a
+[column renderer](../../rivto-page/README.md#choosing-how-a-column-displays-its-items)
+as the second argument to `addColumn`. To replace the `Column` and `Item`
+components for the whole Page, pass a stable `SideColumnBridge` from
+`@chulane/rivto-page` as `<PageSurface sideColumns={bridge} />`.
+
+The Page keeps its centered width of `min(720px, calc(100% - 32px))`.
+With columns enabled, set width and outer margins on `[data-side-layout]`
+and keep padding and borders on `.page-surface`. The built-in columns sit
+outside the document without shrinking it. Leave space on the chosen side
+and avoid ancestors with `overflow: hidden` or `overflow: clip`. For a narrow
+container, a negative column `offset` moves the column over the Page.
+
+Switching surfaces retains the panel's columns and items. Enabling or
+disabling `sideColumns` changes the wrapper and remounts the editor subtree,
+which can reset focus and local drafts. To keep the editor mounted, leave
+the prop enabled and edit the columns through `useReactPanel().sideColumns`.
+For a hidden tab, `<EditorPanel active={false}>` keeps the Page mounted and
+makes the editor and its column controls inert until reactivated.
+
+An extension can remove its own registration with `sideColumns.removeColumn(notes)`
+using the original handle. The panel releases all remaining columns on
+destruction. Panels sharing a document have independent columns. Side items
+stay out of the CRDT and undo history. Reordering blocks preserves their items
+and Page view state. When a block moves outside a panel or its parent, the
+default bridge hides its notes until the block returns. The panel can add
+new items only while the block is in its readable scope.
+Deleting a block clears its items, even if it is outside the panel at the time,
+and restoring the block leaves those items gone.
+
 ## Shared and independent elements
 
 Two Panels with null element roots share the same element tree. Cards are rendered

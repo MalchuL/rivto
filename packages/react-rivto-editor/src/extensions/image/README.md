@@ -25,8 +25,8 @@ const editor = createReactEditor({
 });
 ```
 
-Import `@chulane/rivto-react/styles.css` for the image frame, controls, upload
-cards, and resize handles.
+Import `@chulane/rivto-react/styles.css` for the image frame, controls, and
+resize handles. The host can supply its own upload indicators.
 
 ## Shared component customization
 
@@ -108,7 +108,12 @@ as ordinary Markdown.
 Image blocks persist the same values in block props. Edgeless images persist a
 logical URI, alt text, intrinsic dimensions, frame, z-index, and rotation in a
 first-class document element. Only completed uploads and resize gestures mutate
-the collaborative document; pending/error state stays local.
+the collaborative document; the host owns upload progress and error presentation.
+Pass the same `onUploadProgress(file, progress)` and `onError(error)` callbacks to
+both extensions. Generic file input can also route images. The original `File`
+identifies the write. Progress starts at zero, follows the provider's fractions,
+and ends with `null` on success, failure, or cancellation. Existing URI references
+do not start a write. Finishing a write does not guarantee document insertion.
 
 ## Resizing and accessibility
 
@@ -117,7 +122,7 @@ the collaborative document; pending/error state stays local.
 - Double-click the handle or focus it and press Enter to reset the size.
 - Canvas images fill their complete element frame and expose a southeast handle.
 - Alt text is editable from the hover/focus controls.
-- Loading and upload failures use status/alert semantics with Retry and Dismiss.
+- The editor mounts no upload UI. Use `role="status"` for accessible host feedback. Supply `onError` to both `fileExtension` and `imageExtension` to report failures in your application. No error card appears. Check for partially inserted files before repeating a batch.
 
 Deleting an image reference does not delete the underlying asset. Asset garbage
 collection belongs to the host storage system.

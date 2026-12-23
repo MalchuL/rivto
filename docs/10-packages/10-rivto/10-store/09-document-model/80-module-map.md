@@ -16,7 +16,12 @@
 - `core/managers/block-manager/utils.ts` — listProps validation, array ID materialization и initial content normalization.
 - `core/managers/element-manager/element-manager.ts` — generic edgeless elements, geometry, z-index и props.
 - `core/managers/link-manager/link-manager.ts` — block endpoint links и cascading cleanup.
-- `core/managers/plugin-data-manager/plugin-data-manager.ts` — namespaced document-level data и promotion plain object в shared map.
+- `core/managers/plugin-data-manager/plugin-data-manager.ts` — данные плагинов по пространствам имён, загрузка снимков и управление подписками на уровне документа.
+- `core/managers/plugin-data-manager/adapters/plugin-data-adapter.ts` — типизированное чтение, запись и инициализация одной структуры по фиксированному пути.
+- `core/managers/plugin-data-manager/storage/types.ts` — публичные контракты `PluginData`, `PluginPath` и `PluginPatch`.
+- `core/managers/plugin-data-manager/storage/internal-types.ts` — внутренние типы карты, операций CRDT и подписок на изменения.
+- `core/managers/plugin-data-manager/storage/plugin-data.ts` — доступ к одному пространству имён, обход путей, изменение полей и диапазонов массива, подписки на поддеревья.
+- `core/managers/plugin-data-manager/storage/utils.ts` — преобразование данных между обычными значениями и совместно редактируемыми картами и массивами, проверка индексов и определение затронутых путей.
 
 ## Shared utilities
 
@@ -26,7 +31,7 @@
 ## Tests
 
 - `core/__tests__/document-model.v9.test.ts` — проверяет текущий schema version 9: storage roots, snapshots, hierarchy, convergence, elements, links, text, props и normalization.
-- `core/__tests__/plugin-data-manager.test.ts` — namespace isolation, shared map promotion, undo и convergence.
+- `core/__tests__/plugin-data-manager.test.ts` — изоляция данных плагинов, вложенные карты и массивы, подписки, отмена действий и синхронизация клиентов.
 
 ## Поток вызова
 

@@ -76,6 +76,105 @@ test("panel roots and parents are relative while document hierarchy stays absolu
   await f.close();
 });
 
+test("keeps side items when their block leaves the panel and clears them on deletion", async () => {
+  const { children, embedding, document, close } = await fixture();
+  try {
+    const notes = children.sideColumns.addColumn("notes");
+    const comments = children.sideColumns.addColumn("comments");
+    expect(() => notes.append("outside", "Unrelated")).toThrow(/inaccessible side anchor/);
+    const noteId = notes.append("a", "Note");
+    const commentId = comments.append("a", "Comment");
+    const neighborId = notes.append("b", "Neighbor");
+
+    document.blocks.moveBlock("a", "outside", "inside");
+    expect(children.blocks.hasBlock("a")).toBe(false);
+    expect(() => notes.append("a", "New note")).toThrow(/inaccessible side anchor/);
+    expect(children.sideColumns.snapshot[0].items.map((item) => item.id)).toEqual([
+      noteId,
+      neighborId,
+    ]);
+
+    document.blocks.removeBlock("outside");
+    expect(notes.remove(noteId)).toBe(false);
+    expect(comments.remove(commentId)).toBe(false);
+    expect(notes.remove(neighborId)).toBe(true);
+  } finally {
+    await children.destroy();
+    await embedding.destroy();
+    await close();
+  }
+});
+
+test("keeps a nested panel's notes and view state when a block moves outside its parent and back", async () => {
+  const { children, embedding, document: editor, close } = await fixture();
+  const corePanel = new ChildrenPanel(children);
+  const nested = new ReactPanel(children, corePanel);
+  try {
+    const notes = nested.sideColumns.addColumn("notes");
+    const noteId = notes.append("a", "Draft");
+    const columns = nested.sideColumns.snapshot;
+    const state = { width: 500 };
+    nested.page.viewState.set("a", state);
+
+    // With no rows mounted, a sibling reorder should not recheck each note's panel membership.
+    const membership = jestApi.spyOn(children.blocks, "hasBlock");
+    editor.blocks.moveBlock("b", "a", "before");
+    expect(membership).not.toHaveBeenCalledWith("a");
+    membership.mockRestore();
+    expect(nested.blocks.getRootIds()).toEqual(["b", "a"]);
+
+    editor.blocks.moveBlock("a", "outside", "inside");
+    expect(editor.blocks.hasBlock("a")).toBe(true);
+    expect(children.blocks.hasBlock("a")).toBe(false);
+    expect(() => notes.append("a", "Out of scope")).toThrow(/inaccessible side anchor/);
+
+    editor.blocks.moveBlock("a", "b", "before");
+    expect(nested.blocks.getRootIds()).toEqual(["a", "b"]);
+    expect(nested.sideColumns.snapshot).toBe(columns);
+    expect(nested.page.viewState.get("a")).toBe(state);
+
+    editor.blocks.moveBlock("a", "outside", "inside");
+    editor.blocks.removeBlock("outside");
+    expect(editor.blocks.hasBlock("a")).toBe(false);
+    expect(notes.remove(noteId)).toBe(false);
+    expect(nested.page.viewState.get("a")).toEqual({});
+  } finally {
+    await nested.destroy();
+    await corePanel.destroy();
+    await children.destroy();
+    await embedding.destroy();
+    await close();
+  }
+});
+
+test("retains each panel's side columns across mode changes until that panel closes", async () => {
+  const { children, embedding, close } = await fixture();
+  try {
+    const notes = children.sideColumns.addColumn("notes");
+    const embeddedNotes = embedding.sideColumns.addColumn("notes");
+    const noteId = notes.append("a", "Main note");
+    const embeddedId = embeddedNotes.append("a", "Embedded note");
+
+    children.setEnabled(false);
+    children.mode.set("edgeless");
+    children.mode.set("block");
+    children.setEnabled(true);
+    expect(children.sideColumns.getColumn("notes")).toBe(notes);
+    expect(children.sideColumns.removeColumn(embeddedNotes)).toBe(false);
+    expect(children.sideColumns.snapshot[0].items[0].id).toBe(noteId);
+
+    await children.destroy();
+    expect(() => notes.append("a", "Stale")).toThrow(/detached side column/);
+    expect(() => children.sideColumns.addColumn("new")).toThrow(/destroyed/);
+    expect(embedding.sideColumns.getColumn("notes")).toBe(embeddedNotes);
+    expect(embeddedNotes.remove(embeddedId)).toBe(true);
+  } finally {
+    await children.destroy();
+    await embedding.destroy();
+    await close();
+  }
+});
+
 test("rejects outside targets and protected root operations before any batch mutation", async () => {
   const f = await fixture();
   const before = f.document.dump();

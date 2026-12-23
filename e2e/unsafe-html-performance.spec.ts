@@ -3,7 +3,10 @@ import type { DocumentEditorAPI } from "@chulane/rivto";
 import { attachedFrame, htmlSample } from "./fixtures/html-widget";
 
 interface PerformanceWindow extends Window {
-  __rivtoDemo: { editor: DocumentEditorAPI };
+  __rivtoDemo: {
+    editor: DocumentEditorAPI;
+    reactEditor: Pick<DocumentEditorAPI, "blocks">;
+  };
   unsafeUpdateDurations: number[];
 }
 
@@ -17,6 +20,10 @@ interface UnsafeMeasurement {
 
 /**
  * Enables the sample and instruments the target's document update.
+ *
+ * Find the sample in the visible journal. The demo exposes a separate panel
+ * for journal commands, so intercept writes at the document manager shared
+ * by that panel and the mounted widget.
  *
  * @param page - Production demo page.
  * @returns The current sandbox and target block ID.
@@ -32,11 +39,14 @@ async function prepareMeasurement(page: Page): Promise<{ frame: Frame; targetId:
   const frame = await attachedFrame(host.locator("iframe"));
   const targetId = await page.evaluate(() => {
     const hostWindow = window as unknown as PerformanceWindow;
-    const manager = hostWindow.__rivtoDemo.editor.blocks;
-    const target = manager.getBlocks().find((block) => block.content === "Panel example target");
+    const { editor, reactEditor } = hostWindow.__rivtoDemo;
+    const target = editor.blocks
+      .getBlocks()
+      .find((block) => block.content === "Panel example target");
     if (!target) {
       throw new Error("Missing target block");
     }
+    const manager = reactEditor.blocks;
     const update = manager.updateBlock.bind(manager);
     hostWindow.unsafeUpdateDurations = [];
     manager.updateBlock = (id, patch) => {

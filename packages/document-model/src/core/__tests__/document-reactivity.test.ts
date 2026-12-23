@@ -648,6 +648,65 @@ describe("document reactivity", () => {
     void doc.destroy();
   });
 
+  test.each([2, 200])(
+    "resolves %i shifted siblings during notification without scanning unrelated branches",
+    async (count) => {
+      const doc = new YjsDoc("shifted-siblings");
+      const model = new DocumentModelImpl(doc);
+      const { blocks } = model;
+      const ids = Array.from({ length: count }, (_, index) => `sibling-${index}`);
+      blocks.insertBlock({ id: "unrelated", type: "paragraph" });
+      blocks.insertBlock({
+        id: "source",
+        type: "paragraph",
+        children: ["moving", ...ids].map((id) => ({ id, type: "paragraph" })),
+      });
+      blocks.insertBlock({ id: "target", type: "paragraph" });
+
+      // Warm the paths that will all be one position too far to the right.
+      doc.transact(() => {
+        ids.forEach((id) => blocks.getParentId(id));
+      });
+      const read = jest.spyOn(doc.doc.getMap("rivto.editor.blocks"), "get");
+      const parents: Array<string | null | undefined> = [];
+      const release = blocks.subscribeStructure(() => {
+        parents.push(blocks.getParentId("moving"));
+        ids.forEach((id) => parents.push(blocks.getParentId(id)));
+      });
+      try {
+        blocks.moveBlock("moving", "target", "inside");
+        expect(parents).toEqual(["target", ...ids.map(() => "source")]);
+        expect(blocks.getChildIds("source")).toEqual(ids);
+        expect(read.mock.calls.filter(([id]) => id === "unrelated")).toHaveLength(0);
+      } finally {
+        release();
+        read.mockRestore();
+        await model.destroy();
+      }
+    },
+  );
+
+  test("reads moves made before the placement index refreshes inside a transaction", async () => {
+    const doc = new YjsDoc("pending-moves");
+    const model = new DocumentModelImpl(doc);
+    const { blocks } = model;
+    blocks.insertBlock({
+      id: "source",
+      type: "paragraph",
+      children: ["moving", "neighbor"].map((id) => ({ id, type: "paragraph" })),
+    });
+    blocks.insertBlock({ id: "target", type: "paragraph" });
+    doc.transact(() => {
+      blocks.moveBlock("moving", "target", "inside");
+      expect(blocks.getParentId("moving")).toBe("target");
+      expect(blocks.getParentId("neighbor")).toBe("source");
+      blocks.moveBlock("neighbor", "moving", "before");
+      expect(blocks.getParentId("neighbor")).toBe("target");
+    });
+    expect(blocks.getChildIds("target")).toEqual(["neighbor", "moving"]);
+    await model.destroy();
+  });
+
   test("updates parent links without reading unrelated block records", () => {
     const doc = new YjsDoc("local-parent-refresh");
     const model = new DocumentModelImpl(doc);

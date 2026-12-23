@@ -12,6 +12,7 @@
 @import "./components/block-layout/block-view.css" layer(components);
 @import "./slots/block-slots.css" layer(components);
 @import "./slots/block-controls.css" layer(components);
+@import "../editor-sides/view/editor-sides.css" layer(components);
 
 @source "../";
 @custom-variant dark (&:is(.dark *));

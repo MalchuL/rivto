@@ -4,10 +4,8 @@ import { createCaretSelection, createTextSelection } from "@chulane/rivto";
 import {
   fileDestinationAtPoint,
   filePasteDestination,
-  filePickerPoint,
   inlineDestination,
   isFileDestinationCurrent,
-  retryFileDestination,
 } from "./file-destination";
 
 test("rejects a captured block gap when its neighbors change", async () => {
@@ -21,49 +19,14 @@ test("rejects a captured block gap when its neighbors change", async () => {
       placement: { kind: "between" as const, parentId: null, previousId: first, nextId: second },
     };
     expect(isFileDestinationCurrent(panel, destination)).toBe(true);
-    const inserted = core.blocks.insertBlock(
+    core.blocks.insertBlock(
       { type: "paragraph", content: "New" },
       { parentId: null, beforeId: second },
     );
     expect(isFileDestinationCurrent(panel, destination)).toBe(false);
-    const retried = retryFileDestination(panel, destination);
-    expect(retried).toEqual({
-      kind: "block",
-      placement: { kind: "between", parentId: null, previousId: inserted.id, nextId: second },
-    });
-    expect(isFileDestinationCurrent(panel, retried)).toBe(true);
   } finally {
     await panel.editor.destroy();
     await core.destroy();
-  }
-});
-
-test("places picker feedback at the block or at the viewport center", () => {
-  const originalCSS = Object.getOwnPropertyDescriptor(globalThis, "CSS");
-  Object.defineProperty(globalThis, "CSS", {
-    configurable: true,
-    // The fixture's simple block ID needs no selector escaping.
-    value: { escape: (value: string) => value },
-  });
-  const root = document.createElement("div");
-  const block = document.createElement("div");
-  block.dataset.blockId = "target";
-  const bounds = block.getBoundingClientRect();
-  Object.assign(bounds, { left: 120, bottom: 240 });
-  block.getBoundingClientRect = () => bounds;
-  root.append(block);
-  try {
-    expect(filePickerPoint(root, "target")).toEqual({ x: 120, y: 240 });
-    Object.assign(bounds, { left: 0, bottom: 0 });
-    expect(filePickerPoint(root, "target")).toEqual({ x: 0, y: 0 });
-    expect(filePickerPoint(root, "missing")).toEqual({ x: innerWidth / 2, y: innerHeight / 2 });
-    expect(filePickerPoint(null, "target")).toEqual({ x: innerWidth / 2, y: innerHeight / 2 });
-  } finally {
-    if (originalCSS) {
-      Object.defineProperty(globalThis, "CSS", originalCSS);
-    } else {
-      Reflect.deleteProperty(globalThis, "CSS");
-    }
   }
 });
 
@@ -164,8 +127,9 @@ test("converts canvas drop and surface paste coordinates using pan and zoom", as
       y: 40,
     });
     expect(filePasteDestination(context)).toEqual({
-      destination: { kind: "element", x: 40, y: 30 },
-      point: { x: 200, y: 150 },
+      kind: "element",
+      x: 40,
+      y: 30,
     });
     expect(
       fileDestinationAtPoint({ ...context, mode: "block", blockId: "target" }, { x: 180, y: 120 }),

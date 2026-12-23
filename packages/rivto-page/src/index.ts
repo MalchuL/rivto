@@ -201,3 +201,20 @@ export {
   BlockEditorEnd,
   type BlockEditorEndProps,
 } from "./presentation/components/block-editor/block-editor-end";
+
+export {
+  EditorSides,
+  SideColumnsController,
+  useIsInSideColumn,
+  type EditorSidesProps,
+} from "./editor-sides";
+export type {
+  SideColumn,
+  SideColumnBridge,
+  SideColumnOptions,
+  SideColumnRenderProps,
+  SideColumnSnapshot,
+  SideColumnViewProps,
+  SideItem,
+  SideItemViewProps,
+} from "./editor-sides";

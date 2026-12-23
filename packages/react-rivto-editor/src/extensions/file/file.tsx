@@ -19,9 +19,9 @@ import type { BinaryProvider, FileReference } from "../../attachments";
 import { FileView, RegisteredFileView } from "./view/file-view";
 import { configureFileProvider } from "./view/file-configuration";
 import { serializeFileMacro } from "./macro/file-macro";
+import type { FileIngestionOptions } from "./ingestion/types";
 import { FileIngestion } from "./ingestion/file-ingestion";
 import { FileInputEvents } from "./ingestion/file-input-events";
-import { FileUploadStatusOverlay, FileUploadStatusStore } from "./ingestion/file-upload-status";
 
 /** Persisted native type used by generic file blocks and elements. */
 export const FILE_BLOCK_TYPE = "file";
@@ -30,16 +30,9 @@ export const FILE_ELEMENT_TYPE = "file";
 const FILE_BLOCK_CLASS = "rivto-file-block";
 
 /** Storage and asynchronous error notification for generic files. */
-export interface FileExtensionOptions {
+export interface FileExtensionOptions extends FileIngestionOptions {
   /** Provider used to store and resolve generic files. */
   readonly provider: BinaryProvider;
-  /**
-   * Receives asynchronous file input or preparation failures.
-   *
-   * @param error - Failure reported while the extension is active.
-   * @returns Completes the host notification.
-   */
-  readonly onError?: (error: unknown) => void;
 }
 
 /**
@@ -198,7 +191,7 @@ function registerFileClipboardCopy(
 
 /**
  * Installs generic file paste/drop, fallback views, and the native picker.
- * @param options - Storage provider and optional asynchronous error notification.
+ * @param options - Storage provider and optional upload progress and asynchronous error notifications.
  * @returns Lifecycle-owned React editor extension.
  */
 export function fileExtension(options: FileExtensionOptions): ReactEditorExtension {
@@ -207,18 +200,12 @@ export function fileExtension(options: FileExtensionOptions): ReactEditorExtensi
     // Keep provider configuration, pending uploads, and registrations extension-owned.
     setup: (reactEditor) => {
       const disposeFileViews = configureFileProvider(reactEditor, options.provider);
-      const statuses = new FileUploadStatusStore();
-      const ingestion = new FileIngestion(statuses, options.onError);
+      const ingestion = new FileIngestion(options);
       // Cancel pending work before removing the view provider.
       const dispose = reactEditor.extensions.registerCleanup(() => {
         ingestion.destroy();
         disposeFileViews();
       });
-      reactEditor.extensions.mount(
-        // Show this extension's local pending and failed file statuses.
-        () => <FileUploadStatusOverlay store={statuses} kind="file" />,
-        "afterSurface",
-      );
       reactEditor.blockTypes.register({
         definition: { type: FILE_BLOCK_TYPE, title: "File" },
         render: FileBlock,

@@ -92,7 +92,7 @@ export function isPortableRecord(value: unknown): value is Record<string, Portab
  * @param value - Candidate portable value.
  * @param label - Path used in error messages.
  * @returns No value.
- * @throws {TypeError} When the value is non-portable, cyclic, or uses a
+ * @throws {TypeError} When the value is non-portable, cyclic, contains sparse arrays, or uses a
  * dangerous own key.
  */
 export function assertPortableValue(
@@ -123,7 +123,10 @@ export function assertPortableValue(
     }
     seen.add(candidate);
     if (Array.isArray(candidate)) {
-      candidate.forEach((item, index) => visit(item, `${path}[${index}]`));
+      // Array.forEach skips holes, which would otherwise reach storage without validation.
+      for (let index = 0; index < candidate.length; index++) {
+        visit(candidate[index], `${path}[${index}]`);
+      }
     } else {
       if (!isPlainRecord(candidate)) {
         throw new TypeError(`${path} must be a plain record`);

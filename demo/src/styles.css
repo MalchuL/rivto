@@ -167,6 +167,29 @@ body {
   background: var(--rivto-background);
 }
 
+/* Let cards extend past the journal paper. Keep its normal 720px writing
+   width when there is room by sizing the margins from the remaining space. */
+.journal-stack.side-demo:not([data-edgeless]) {
+  overflow: visible;
+}
+
+.journal-stack.side-demo:not([data-edgeless], [data-compact]) {
+  --column-width: clamp(220px, 50vw - 400px, 296px);
+  width: min(720px, 100% - 32px - 2 * (var(--column-width) + var(--column-gap)));
+}
+
+.journal-stack.side-demo .demo-header {
+  border-radius: 12px 12px 0 0;
+}
+
+.journal-stack.side-demo [data-journal-document="yesterday"] > .page-surface {
+  border-radius: 0 0 12px 12px;
+}
+
+.journal-stack.side-demo[data-compact] [data-side-column] {
+  padding-inline: 16px;
+}
+
 .journal-document + .journal-document {
   border-top: 1px solid var(--rivto-border);
 }
@@ -197,16 +220,21 @@ body {
   letter-spacing: -0.035em;
 }
 
-.journal-document .page-surface {
+.journal-document .page-surface,
+.journal-document > [data-side-layout] {
   width: 100%;
   margin: 0;
+}
+
+.journal-document .page-surface {
   border: 0;
   border-radius: 0;
   box-shadow: none;
 }
 
 /* Full document pages keep writing space; embedded subtrees fit their content. */
-.journal-document > .page-surface {
+.journal-document > .page-surface,
+.journal-document > [data-side-layout] > [data-side-layout-content] > .page-surface {
   min-height: 160px;
 }
 
@@ -560,4 +588,63 @@ body {
 .keyboard-panel-actions button:focus-visible {
   outline: 2px solid var(--rivto-accent);
   outline-offset: 2px;
+}
+
+/* Keep feedback anchored to its editor without shifting blocks during a drop. */
+.demo-upload-notifications {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  height: 0;
+  margin-inline: 12px;
+  pointer-events: none;
+}
+
+.demo-upload-notifications > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(100%, 24rem);
+  padding: 10px 14px;
+  border: 1px solid var(--demo-chrome-rule);
+  border-radius: 10px;
+  background: var(--rivto-background, white);
+  color: var(--demo-chrome-ink);
+  box-shadow: 0 4px 16px var(--demo-shadow-soft);
+  font: 500 13px/1.45 var(--demo-font);
+  overflow-wrap: anywhere;
+}
+
+.demo-upload-notifications svg {
+  flex: none;
+}
+
+.demo-upload-notifications [role="alert"] > svg {
+  color: var(--rivto-destructive, #b42318);
+}
+
+.demo-upload-notifications button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.demo-upload-notifications button:hover {
+  background: var(--demo-chrome-hover);
+}
+
+/* Clip the rounded paper without making it the sticky notification's scroll container. */
+:is(.multi-editor-pane, .journal-stack:not(.side-demo, [data-edgeless])):has(
+  .demo-upload-notifications
+) {
+  overflow: clip;
 }

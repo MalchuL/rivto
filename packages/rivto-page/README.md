@@ -131,6 +131,149 @@ container also works. Supply CSS lengths with units or CSS expressions. CSS cust
 properties are presentation details, not persisted block data. The provider does not
 bridge variables into detached portals.
 
+## Side columns and block anchors
+
+In a standalone editor the host creates a `SideColumnsController` for the
+Page and owns its lifetime. With `@chulane/rivto-react`, use the
+[panel's existing columns](../react-rivto-editor/docs/panels.md#side-columns).
+Each call to `addColumn` returns a `SideColumn`,
+a named column of temporary items. Pass it to an extension that contributes
+content. Each `SideItem` in the column has its own `id`, the `blockAnchorId`
+of the block it follows and the React `content` supplied at insertion.
+
+```ts
+import { SideColumnsController } from "@chulane/rivto-page";
+
+const controller = new SideColumnsController(adapter.blocks);
+const notes = controller.addColumn("notes");
+const stop = controller.subscribe(() => console.log(controller.snapshot));
+const id = notes.append("block-1", "Check this paragraph");
+notes.prepend("block-1", "Read first");
+notes.insert("block-1", 1, "Read second");
+notes.remove(id);
+notes.clear("block-1");
+stop();
+controller.removeColumn(notes);
+controller.destroy();
+```
+
+In this example, `append`, `prepend` and `insert` each create a `SideItem`
+and return its ID. All three items follow `block-1`. Calling `remove(id)`
+removes just the first item added. Calling `clear("block-1")` removes the
+other two items in the notes column.
+
+Indices are local to a block in one column. Pass the same `BlockEditorBlocks`
+as the Page editor. Each insertion requires a nonblank ID accessible through
+that adapter. The row can be unmounted or collapsed. Columns share one removal
+subscription per block. Deletion clears its temporary items across all columns
+in one update. Restoring the block does not restore temporary content.
+Adapters without `subscribeBlockRemoval` rely on node notifications and clear
+items when the block becomes inaccessible in the adapter's scope.
+
+All columns share the controller's protected `generateId()` method for item IDs. It defaults to `crypto.randomUUID()`,
+which requires a secure context in browsers. Overrides must supply unique,
+nonblank item IDs across all columns of this controller.
+
+Read `controller.snapshot` once for initial state. Each change invalidates the
+list of column snapshots and reuses the snapshots of unaffected columns. Within
+a column, groups follow the order in which their first items were added. This
+order does not describe the vertical positions of blocks on screen. Content is
+local to this Page and is never rendered or persisted by the controller.
+
+### Choosing how a column displays its items
+
+Pass a React component as the second argument to `addColumn` to choose which
+items to display and where to put them among the column's controls. The Page
+view supplies `items` from the current snapshot and a `bridge` with two React
+components. For example, a comment column can request left placement and
+top alignment for comments on each block.
+
+```tsx
+import { SideColumnsController, type SideColumnRenderProps } from "@chulane/rivto-page";
+import "@chulane/rivto-page/styles.css";
+
+function CommentsColumn({ bridge, items }: SideColumnRenderProps) {
+  return (
+    <bridge.Column position="left" alignment="top">
+      {items.map((item) => (
+        <bridge.Item key={item.id} item={item} />
+      ))}
+    </bridge.Column>
+  );
+}
+
+const controller = new SideColumnsController(adapter.blocks);
+const comments = controller.addColumn("comments", CommentsColumn);
+comments.append("block-1", "Check this paragraph");
+```
+
+Keep the component declaration outside the parent render. Pass each displayed
+`SideItem` to `bridge.Item` once and use `item.id` as its key. Two comments can
+share a block ID, so the block ID alone cannot distinguish their wrappers.
+The default bridge stacks visible items at each block in snapshot order,
+even if the renderer changes their order in JSX. Only `bridge.Item` wrappers
+participate in that layout. Position extra controls such as a toolbar yourself.
+Returning `null` hides the column while the controller retains its items.
+Omitting the second argument to `addColumn` renders all items in snapshot
+order with the bridge's defaults.
+
+### Rendering a standalone Page with side columns
+
+Pass the editor from [Usage](#usage) and the controller from the comments
+example to the same view. The editor's ref identifies the actual block
+surface. Its regions locate the mounted rows inside that surface.
+
+```tsx
+import { useState } from "react";
+import {
+  BlockEditor,
+  EditorSides,
+  type BlockEditorProps,
+  type EditorSidesProps,
+} from "@chulane/rivto-page";
+import "@chulane/rivto-page/styles.css";
+
+type CommentsPageProps = {
+  readonly editor: BlockEditorProps["editor"];
+  readonly controller: EditorSidesProps["controller"];
+};
+
+function CommentsPage({ editor, controller }: CommentsPageProps) {
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+  return (
+    <EditorSides controller={controller} editorSurface={surface} blockRegions={editor.regions}>
+      <BlockEditor editor={editor} ref={setSurface} />
+    </EditorSides>
+  );
+}
+```
+
+`EditorSides` observes the controller while mounted. Unmounting releases
+its subscription and layout measurements. The host may reuse the controller
+and its items, then call `controller.destroy()` when the session ends.
+Pass `inert` to suspend interaction with the mounted editor, columns and
+toolbars together. The package stylesheet includes the default bridge's
+positioning and visibility rules. Import it once for all Pages.
+
+The package exports the controller and renderer contracts, including
+`SideColumnViewProps` for `bridge.Column` and `SideItemViewProps` for
+`bridge.Item`. The default bridge sets `data-side-column` on the column
+wrapper and `data-side-item-id` on each item wrapper. `EditorSides` selects
+one `SideColumnBridge` for the Page. Its default implementation measures each
+item and places it beside its block. Keep the bridge object stable so React
+can skip unchanged columns. Swapping the `Column` or `Item` component type
+can remount its children and reset a local draft, while the registered
+renderer and item IDs stay in the controller.
+
+If a block temporarily disappears from the editor, its anchored notes stay
+mounted. The wrappers become inert so their controls cannot receive focus or
+clicks, even when a control explicitly sets `visibility: visible`. Hidden notes
+keep their column width and natural height without extending the scrollable
+area below the editor. When the block returns, the layout measures the current
+height of each note and restores its position without losing a local draft.
+Each nested `EditorSides` starts with its own registration contexts. An anchored
+`bridge.Item` requires a `bridge.Column` inside that same Page.
+
 ## Tailwind CSS and shadcn/ui
 
 Structural classes use Tailwind CSS v4 through `@apply`, preserving the public names
@@ -156,7 +299,8 @@ Internal primitives are not an additional public UI kit API of this package.
 
 Source CSS rules live beside their owners: `block-editor.css` in `components/block-editor`,
 `block-layout.css` in `components/block-layout`, `block-view.css` in `components/block-view`, `ui.css`
-in `components/ui`, and `block-slots.css` and `block-controls.css` in `slots`.
+in `components/ui`, `block-slots.css` and `block-controls.css` in `slots`, and
+`editor-sides.css` in `editor-sides/view`.
 Shared theme tokens live in `presentation/theme.css`. `presentation/styles.css`
 contains Tailwind configuration and imports in cascade order; consumers still import
 one compiled stylesheet.

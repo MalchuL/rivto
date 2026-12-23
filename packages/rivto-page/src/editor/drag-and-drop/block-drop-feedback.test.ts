@@ -1,5 +1,28 @@
 import { BlockDropFeedback } from "./block-drop-feedback";
 
+it("keeps a single line in the receiving editor when crossing roots and clears it on exit", () => {
+  const source = document.createElement("div");
+  const receiver = document.createElement("div");
+  const scope = { root: receiver, onDetach: jest.fn() };
+  const feedback = new BlockDropFeedback(source);
+  const destination = { kind: "between" as const, parentId: null, previousId: "a", nextId: "b" };
+  const indicator = { left: 0, top: 20, width: 100, height: 2 };
+  feedback.update({ element: source, destination, indicator });
+  const line = source.querySelector(".rivto-block-drop-line");
+  expect(line).not.toBeNull();
+  feedback.update({ element: receiver, scope, destination, indicator });
+  expect(receiver.firstChild).toBe(line);
+  expect(source.childElementCount).toBe(0);
+  feedback.update({ element: source, destination, indicator });
+  expect(source.firstChild).toBe(line);
+  expect(receiver.childElementCount).toBe(0);
+  feedback.update({ element: receiver, scope, destination, indicator });
+  feedback.clear();
+  expect(receiver.childElementCount).toBe(0);
+  expect(receiver.hasAttribute("data-block-drop-active")).toBe(false);
+  expect(scope.onDetach).not.toHaveBeenCalled();
+});
+
 it("outlines the receiving shell across its header and child-list append regions", () => {
   const root = document.createElement("div");
   root.dataset.rivtoBlockEditor = "true";

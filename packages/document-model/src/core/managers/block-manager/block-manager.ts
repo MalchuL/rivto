@@ -1369,11 +1369,16 @@ export class DocumentBlockManager implements DocumentBlockManagerApi {
   }
 
   /**
-   * Resolves a validated cached path or searches the current CRDT tree.
+   * Resolves the cached path, repairs shifted indexes or searches the current CRDT tree.
+   *
    * Paths are intentionally repaired only when the corresponding ID is read.
+   * During structure notifications the parent index usually has the new order.
+   * During a batch of writes both hints can be stale, so only a matching ID
+   * in the live array allows us to skip the depth-first search.
    *
    * @param id - Block identifier whose containing array is required.
    * @returns Current array, index, parent, and path, or undefined when unplaced.
+   * @throws If a block on the search path has a malformed child array.
    */
   private findContainer(id: string): LocatedBlock | undefined {
     if (!this.storage.has(id)) {
@@ -1381,32 +1386,40 @@ export class DocumentBlockManager implements DocumentBlockManagerApi {
       return undefined;
     }
 
-    const cached = this.cache.getPath(id);
-    const resolved = cached ? this.resolvePath(cached) : undefined;
-    if (resolved?.id === id) {
-      return { ...resolved, path: cached! };
+    // A sibling may have moved into the saved position. Check the ID in the live CRDT.
+    const cached = this.resolvePath(id, this.cache.getCachedPath(id));
+    if (cached) {
+      return cached;
     }
 
-    const path = this.findPath(id);
-    if (!path) {
+    // One move can shift many siblings. Rebuild each requested path from the block
+    // up to the root, reusing sibling positions across lookups.
+    const location =
+      this.resolvePath(id, this.cache.buildPathFromIndex(id)) ??
+      // The index can lag behind writes in the current transaction or be ambiguous
+      // when an ID appears twice. Fall back to the first match in the live tree.
+      this.resolvePath(id, this.findPath(id));
+    if (!location) {
       this.cache.deletePath(id);
       return undefined;
     }
-    this.cache.setPath(id, path);
-    const found = this.resolvePath(path);
-    return found ? { ...found, path } : undefined;
+    this.cache.setPath(id, location.path);
+    return location;
   }
 
   /**
-   * Walks sibling indexes from roots to one current tree location.
+   * Walks sibling indexes from the roots and verifies the block at the final position.
    *
-   * @param path - Root-to-descendant sibling indexes to resolve.
-   * @returns Located block metadata, or undefined when any path segment is stale.
+   * A removed sibling can leave every index in range while shifting a different
+   * block into the requested position. Check its ID before returning a writable array.
+   *
+   * @param id - Block that must occupy the final position.
+   * @param path - Root-to-descendant sibling indexes, or undefined when no path is known.
+   * @returns Located block metadata, or undefined for a missing, invalid or mismatched path.
+   * @throws If an ancestor has a malformed child array.
    */
-  private resolvePath(
-    path: readonly number[],
-  ): (Omit<LocatedBlock, "path"> & { id: string }) | undefined {
-    if (!path.length) {
+  private resolvePath(id: string, path: readonly number[] | undefined): LocatedBlock | undefined {
+    if (!path?.length) {
       return undefined;
     }
     let array = this.roots;
@@ -1421,7 +1434,7 @@ export class DocumentBlockManager implements DocumentBlockManagerApi {
         return undefined;
       }
       if (depth === path.length - 1) {
-        return { id: rawId, array, index, parentId };
+        return rawId === id ? { array, index, parentId, path } : undefined;
       }
       const block = this.storage.get(rawId);
       if (!isCRDTMap(block)) {

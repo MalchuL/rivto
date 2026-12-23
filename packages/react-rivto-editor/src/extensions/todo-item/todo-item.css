@@ -53,6 +53,10 @@
 .rivto-todo-storage-header:has(.rivto-todo-storage-summary) {
   border-radius: 16px;
 }
+/* The header already paints the storage color, including its alpha and selection fill. */
+.rivto-todo-storage-header .rivto-todo-storage-summary:not(:empty) {
+  background: transparent;
+}
 .rivto-todo-storage-children {
   margin: 0;
   padding: var(--rivto-container-padding);

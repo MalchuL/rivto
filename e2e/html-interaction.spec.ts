@@ -1540,7 +1540,8 @@ for (const release of [
     await page.goto("/");
     const id = await page.evaluate(() => {
       const { editor } = (window as unknown as DemoWindow).__rivtoDemo;
-      editor.load({ ...editor.dump(), blocks: [], elements: [], rootElementIds: [] });
+      editor.blocks.removeBlocks(editor.blocks.getRootIds());
+      editor.load({ version: 9, elements: [], rootElementIds: [] });
       const block = editor.blocks.insertBlock({
         type: "html",
         content:

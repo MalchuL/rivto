@@ -161,7 +161,7 @@ test("reopening replays native collaborative data and keeps blocks, elements, an
     children: [{ type: "paragraph", content: "Child" }],
   });
   const shape = f.a.getDocument().elements.insertElement(element);
-  f.a.getDocument().pluginData.set("demo", { persisted: true });
+  f.a.getDocument().pluginData.getPluginData("demo").set(["persisted"], true);
   await Promise.resolve(); // Complete native block-element projection before comparing persisted data.
   const snapshot = f.a.dump();
   await f.leaseA.release();

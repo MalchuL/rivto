@@ -7,5 +7,5 @@ export { DocumentBlockManager, validateBlockForest, validateBlockListProps } fro
 export type { BlockListProps } from "./block-manager";
 export { DocumentElementManager } from "./element-manager";
 export { validateElementCollection } from "./element-manager";
-export { DocumentPluginDataManager } from "./plugin-data-manager";
+export { DocumentPluginDataManager, PluginDataAdapter } from "./plugin-data-manager";
 export { DocumentHistoryManager } from "./history-manager";

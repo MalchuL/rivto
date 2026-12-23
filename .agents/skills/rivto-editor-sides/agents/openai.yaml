@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rivto Editor Sides"
+  short_description: "Add Rivto side columns and items to existing columns"
+  default_prompt: "Use $rivto-editor-sides to add or extend block-anchored side columns in Rivto."

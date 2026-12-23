@@ -102,6 +102,9 @@ export function textSelectionEdge(
 /**
  * Moves a boundary caret to the adjacent page editor in DOM order.
  *
+ * Embedded editors and side columns stay local. Exclude them from both ends
+ * of the move so the caret skips notes when crossing a journal boundary.
+ *
  * @param root - Active editor root.
  * @param direction - Adjacent editor direction.
  * @returns Whether another editor accepted focus.
@@ -110,7 +113,13 @@ export function focusAdjacentEditor(root: HTMLElement, direction: VerticalDirect
   // A subtree editor is contained by another page, not the next journal page.
   const roots = Array.from(
     root.ownerDocument.querySelectorAll<HTMLElement>(PAGE_EDITOR_ROOT_SELECTOR),
-  ).filter((candidate) => !candidate.parentElement?.closest(PAGE_EDITOR_ROOT_SELECTOR));
+  ).filter((candidate) => {
+    if (candidate.parentElement?.closest(PAGE_EDITOR_ROOT_SELECTOR)) {
+      return false;
+    }
+    // EditorSides renders columns beside the main content, even with a custom bridge.
+    return !candidate.closest("[data-side-layout] > :not([data-side-layout-content])");
+  });
   const index = roots.indexOf(root);
   if (index < 0) {
     return false;

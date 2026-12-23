@@ -135,6 +135,24 @@ async function sendLocalImagePath(target: Locator, path: string): Promise<void> 
   }, path);
 }
 
+/**
+ * Checks that only the demo host displays the failure, once per editor.
+ *
+ * The assertion reads the visible message across browsers even when their
+ * console representations of the same error differ.
+ *
+ * @param page - Demo page whose file and image extensions share a notifier.
+ * @param message - Expected fragment of the reported failure.
+ * @returns Resolves after checking the host message and dismissing it.
+ */
+async function expectUploadError(page: Page, message: string): Promise<void> {
+  const alert = page.locator('.demo-upload-notifications [role="alert"]');
+  await expect(alert).toContainText(message);
+  await expect(alert).toBeVisible();
+  await alert.getByRole("button", { name: "Dismiss upload error" }).click();
+  await expect(alert).toHaveCount(0);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
@@ -208,7 +226,11 @@ async function createGapBlocks(page: Page, large: boolean): Promise<string[]> {
     const editor = (
       window as unknown as { __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI } }
     ).__rivtoDemo.editor;
-    const beforeId = keepDocument ? editor.blocks.getRootIds()[0] : undefined;
+    // A snapshot load replaces the entire document, including the journal's hidden root.
+    if (!keepDocument) {
+      editor.blocks.removeBlocks(editor.blocks.getRootIds());
+    }
+    const beforeId = editor.blocks.getRootIds()[0];
     const first = editor.blocks.insertBlock(
       { type: "paragraph", content: "Gap first" },
       { parentId: null, beforeId },
@@ -217,14 +239,6 @@ async function createGapBlocks(page: Page, large: boolean): Promise<string[]> {
       { type: "paragraph", content: "Gap second" },
       { parentId: null, beforeId },
     ).id;
-    if (!keepDocument) {
-      editor.load({
-        ...editor.dump(),
-        rootElementIds: [],
-        blocks: [editor.blocks.getBlock(first)!, editor.blocks.getBlock(second)!],
-        elements: [],
-      });
-    }
     return [first, second];
   }, large);
 }
@@ -564,6 +578,7 @@ test("drops multiple files into a nested gap in their original order", async ({ 
     const editor = (
       window as unknown as { __rivtoDemo: { editor: import("@chulane/rivto").DocumentEditorAPI } }
     ).__rivtoDemo.editor;
+    editor.blocks.removeBlocks(editor.blocks.getRootIds());
     const parent = editor.blocks.insertBlock({
       type: "paragraph",
       content: "Gap parent",
@@ -572,7 +587,6 @@ test("drops multiple files into a nested gap in their original order", async ({ 
         { type: "paragraph", content: "Nested second" },
       ],
     });
-    editor.load({ ...editor.dump(), rootElementIds: [], blocks: [parent], elements: [] });
     return { parent: parent.id, children: editor.blocks.getChildIds(parent.id) };
   });
   const second = page.locator(`[data-block-id="${ids.children[1]}"]`);
@@ -738,9 +752,7 @@ for (const repeat of [0, 200]) {
         }),
       )
       .toContain(uri);
-    await expect(page.getByRole("alert").filter({ hasText: "not a decodable image" })).toHaveCount(
-      0,
-    );
+    await expect(page.locator('.demo-upload-notifications [role="alert"]')).toHaveCount(0);
   });
 }
 
@@ -1056,23 +1068,19 @@ test("pastes a redacted desktop image path without the file handler", async ({ p
   await expect(page.locator(`${IMAGE_ELEMENT_SELECTOR} .rivto-image`)).toBeVisible();
 });
 
-test("retries a failed clipboard image path read", async ({ page }) => {
+test("accepts another paste after a failed clipboard image path read", async ({ page }) => {
   await expect(page.locator(".page-surface").first()).toBeVisible();
   const localImage = resolve("docs/00-rivto/assets/pasted-1786747914356-844df263.png");
-  await page.evaluate((path) => {
+  await page.evaluate(() => {
     const host = window as unknown as {
       __rivtoDemo: { reactEditor: import("@chulane/rivto-react").ReactEditorApi };
     };
     host.__rivtoDemo.reactEditor.events.delete("file.paste");
-    let attempts = 0;
     Object.defineProperty(navigator.clipboard, "readText", {
       configurable: true,
-      // Fail once so the retry action can resolve the same path.
+      // Deny the first read, then let the next paste supply a valid image path.
       value: async () => {
-        if (attempts++ === 0) {
-          throw new Error("Clipboard read denied");
-        }
-        return path;
+        throw new Error("Clipboard read denied");
       },
     });
     const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
@@ -1081,49 +1089,26 @@ test("retries a failed clipboard image path read", async ({ page }) => {
       value: { files: [], items: [], types: ["text/uri-list"], getData: () => "" },
     });
     document.querySelector(".page-surface")!.dispatchEvent(event);
-  }, localImage);
-  const error = page.getByRole("alert").filter({ hasText: "Clipboard read denied" });
-  await expect(error).toBeVisible();
-  await error.getByRole("button", { name: "Retry" }).focus();
-  await page.keyboard.press("Enter");
+  });
+  await expectUploadError(page, "Clipboard read denied");
+  await sendLocalImagePath(page.locator(".page-surface").first(), localImage);
   await expect(page.locator(`${IMAGE_BLOCK_SELECTOR} .rivto-image`)).toBeVisible();
-  await expect(error).toBeHidden();
 });
 
-test("keeps upload error retry buttons clickable", async ({ page }) => {
-  const path = resolve("docs/00-rivto/assets/pasted-1786747914356-844df263.png");
+test("reports missing clipboard read support through the file handler", async ({ page }) => {
   await page
     .locator(".page-surface")
     .first()
-    .evaluate((root, imagePath) => {
-      const host = window as unknown as {
-        __rivtoDemo: { reactEditor: import("@chulane/rivto-react").ReactEditorApi };
-      };
-      host.__rivtoDemo.reactEditor.events.delete("file.paste");
-      let attempts = 0;
-      Object.defineProperty(navigator.clipboard, "readText", {
-        configurable: true,
-        value: async () => {
-          if (attempts++ === 0) {
-            throw new Error("Clipboard read denied");
-          }
-          return imagePath;
-        },
-      });
+    .evaluate((root) => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {} });
       const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
       Object.defineProperty(event, "clipboardData", {
         value: { files: [], items: [], types: ["text/uri-list"], getData: () => "" },
       });
       root.dispatchEvent(event);
-    }, path);
-  const error = page.getByRole("alert").filter({ hasText: "Clipboard read denied" });
-  await error.evaluate((element: HTMLElement) => {
-    element.style.left = "100px";
-    element.style.top = "100px";
-  });
-  await error.getByRole("button", { name: "Retry" }).click();
-  await expect(page.locator(`${IMAGE_BLOCK_SELECTOR} .rivto-image`)).toBeVisible();
-  await expect(error).toBeHidden();
+    });
+  await expectUploadError(page, "This browser does not provide clipboard read access");
+  await expect(page.locator(FILE_BLOCK_SELECTOR)).toHaveCount(0);
 });
 
 for (const unavailable of [false, true]) {
@@ -1153,7 +1138,7 @@ for (const unavailable of [false, true]) {
     const message = unavailable
       ? "This browser does not provide clipboard read access"
       : "Clipboard does not contain a readable image path";
-    await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
+    await expectUploadError(page, message);
     await expect(page.locator(IMAGE_BLOCK_SELECTOR)).toHaveCount(0);
   });
 }
@@ -1185,7 +1170,7 @@ test("reports an undecodable image without inserting it", async ({ page }) => {
     Object.defineProperty(event, "clipboardData", { value: data });
     document.querySelector(".page-surface")!.dispatchEvent(event);
   });
-  await expect(page.getByRole("alert").filter({ hasText: "not a decodable image" })).toBeVisible();
+  await expectUploadError(page, "not a decodable image");
   await expect(page.locator(IMAGE_BLOCK_SELECTOR)).toHaveCount(0);
 });
 
@@ -1423,10 +1408,9 @@ test("preserves text edited while a file upload is pending", async ({ page }) =>
   await page.keyboard.type(" newly typed");
   const changed = await content.textContent();
   releaseUpload?.();
-  const conflict = page.getByRole("alert").filter({ hasText: "changed" });
-  await expect(conflict).toBeVisible();
+  await expectUploadError(page, "changed");
   await expect(content).toHaveText(changed ?? "");
-  await conflict.getByRole("button", { name: "Retry" }).click();
+  await sendFile(content, "paste", "pending.txt");
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -1534,7 +1518,7 @@ test("preserves a changed destination while a file reference is prepared", async
   await page.evaluate(() =>
     (window as unknown as { releaseFileReference: () => void }).releaseFileReference(),
   );
-  await expect(page.getByRole("alert").filter({ hasText: "changed" })).toBeVisible();
+  await expectUploadError(page, "changed");
   await expect(content).toHaveText(changed ?? "");
 });
 
@@ -1586,7 +1570,7 @@ test("does not replace an empty block that was edited during upload", async ({ p
   await started;
   await page.keyboard.type("new text");
   releaseUpload?.();
-  await expect(page.getByRole("alert").filter({ hasText: "changed" })).toBeVisible();
+  await expectUploadError(page, "changed");
   await expect(content).toHaveText("new text");
 });
 
@@ -1619,7 +1603,7 @@ test("standalone image insertion preserves edits made during upload", async ({ p
   await page.keyboard.type(" edited");
   const changed = await content.textContent();
   releaseUpload?.();
-  await expect(page.getByRole("alert").filter({ hasText: "changed" })).toBeVisible();
+  await expectUploadError(page, "changed");
   await expect(content).toHaveText(changed ?? "");
 });
 
@@ -1750,9 +1734,7 @@ for (const stage of ["upload", "preparation"] as const) {
       state.remove();
       state.release();
     });
-    await expect(
-      page.getByRole("alert").filter({ hasText: `removed during ${stage}` }),
-    ).toBeVisible();
+    await expectUploadError(page, `removed during ${stage}`);
     await expect(page.locator(FILE_BLOCK_SELECTOR)).toHaveCount(0);
   });
 }
@@ -1995,4 +1977,32 @@ test("undoes and redoes an inserted canvas image", async ({ page }) => {
   await expect(page.locator(IMAGE_ELEMENT_SELECTOR)).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(page.locator(IMAGE_ELEMENT_SELECTOR)).toHaveCount(1);
+});
+
+test("keeps simultaneous upload notifications in their own demo editors", async ({ page }) => {
+  await page.goto("/?editors=2");
+  const left = page.locator('[data-multi-editor="left"]');
+  const right = page.locator('[data-multi-editor="right"]');
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/__rivto_demo_clipboard_file**", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  const status = '.demo-upload-notifications [role="status"]';
+  try {
+    await sendFile(left.locator(".page-surface").first(), "paste", "left.txt");
+    await expect(left.locator(status)).toHaveText("Uploading left.txt…");
+    await expect(right.locator(status)).toHaveCount(0);
+    await sendFile(right.locator(".page-surface").first(), "paste", "right.txt");
+    await expect(right.locator(status)).toHaveText("Uploading right.txt…");
+    await expect(left.locator(status)).toHaveText("Uploading left.txt…");
+  } finally {
+    release();
+  }
+  await expect(page.locator(status)).toHaveCount(0);
+  await expect(left.locator(FILE_BLOCK_SELECTOR)).toHaveCount(1);
+  await expect(right.locator(FILE_BLOCK_SELECTOR)).toHaveCount(1);
 });

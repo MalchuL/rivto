@@ -1,0 +1,310 @@
+/* The document keeps its width as cards in either margin change size. */
+.side-demo {
+  --column-width: clamp(240px, 22vw, 296px);
+  --column-gap: 20px;
+  --card-shadow: 0 2px 4px #1c1d3508, 0 8px 26px #1c1d3509;
+}
+
+main.side-demo {
+  --rivto-block-surface-padding: 36px clamp(36px, 4vw, 64px) 56px;
+  width: min(100% - 32px, 1360px);
+  margin: 0 auto;
+  color: var(--demo-chrome-ink);
+}
+
+.side-demo > header,
+.side-demo > header a,
+.side-demo :is(.demo-pin, .demo-thread, .demo-thread article) > header,
+.demo-thread form,
+.demo-reminders button,
+.demo-reminders article {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.side-demo > header {
+  gap: 16px;
+  padding: 20px 4px;
+  border-bottom: 1px solid var(--demo-chrome-rule);
+  color: var(--demo-chrome-muted);
+  font-size: 13px;
+}
+
+.side-demo > header a {
+  color: var(--rivto-accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.side-demo > header h1 {
+  margin: 0 auto 0 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--demo-chrome-rule);
+  font-size: 16px;
+  color: var(--demo-chrome-ink);
+}
+
+.side-demo kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--rivto-border);
+  border-radius: 4px;
+  background: var(--rivto-background);
+}
+
+.side-demo > [data-side-layout] {
+  width: min(720px, 100% - 2 * (var(--column-width) + var(--column-gap)));
+}
+
+.side-demo [data-side-column] {
+  font: 14px/1.45 var(--demo-font);
+}
+
+.side-demo [data-side-column] > [data-side-item-id] > section {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.demo-thread,
+.demo-pin,
+.demo-reminders article {
+  background: var(--rivto-card);
+  border: 1px solid var(--rivto-border);
+  border-radius: 14px;
+  box-shadow: var(--card-shadow);
+}
+
+.side-demo :is(.demo-pin, .demo-thread, .demo-thread article) > header,
+.demo-reminders > button {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rivto-subtle-foreground);
+}
+
+.side-demo :is(.demo-pin, .demo-thread, .demo-thread article) > header {
+  padding: 10px 14px;
+  gap: 4px;
+}
+
+.side-demo :is(.demo-pin, .demo-thread, .demo-thread article) > header > svg {
+  margin-right: 4px;
+}
+
+.side-demo :is(.demo-pin, .demo-thread, .demo-thread article) > header button:first-of-type,
+.demo-reminders button > svg:last-child,
+.demo-reminders li button {
+  margin-left: auto;
+}
+
+.demo-thread button,
+.demo-pin > header button,
+.demo-reminders button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 7px;
+  color: inherit;
+  line-height: 0;
+}
+
+.side-demo :is(.demo-thread, .demo-reminders, .demo-pin > header) button:hover:enabled {
+  background: var(--rivto-muted);
+}
+
+.demo-thread button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.demo-pin > header {
+  background: var(--rivto-subtle);
+  border-radius: 14px 14px 0 0;
+}
+
+.side-demo .demo-pin .page-surface {
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+  padding: 10px 20px 14px 30px;
+  border-radius: 0 0 14px 14px;
+  border: none;
+  overflow-x: visible;
+}
+
+.demo-thread article {
+  border-top: 1px solid var(--rivto-muted);
+  padding: 10px 14px;
+}
+
+.side-demo .demo-thread article header {
+  padding: 0;
+  color: var(--rivto-muted-foreground);
+}
+
+.demo-thread article strong {
+  color: var(--rivto-foreground);
+}
+
+.demo-thread p {
+  margin: 4px 0;
+}
+
+.demo-thread form {
+  margin: 0 12px 12px;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--demo-glass-solid);
+}
+
+.demo-thread article form {
+  margin: 6px 0 0;
+}
+
+.demo-thread input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  border: none;
+  padding: 6px;
+  font: inherit;
+}
+
+.demo-thread form button[type="submit"] {
+  color: white;
+  background: var(--rivto-accent);
+}
+
+/* The top left corner stays under the cursor as the stack grows outward. */
+.demo-reminders {
+  width: 82%;
+  transition: width 180ms ease-out;
+}
+
+.demo-reminders:has([aria-expanded="true"]) {
+  width: 100%;
+}
+
+.demo-reminders > button {
+  width: 100%;
+  margin-bottom: 6px;
+  font: 600 13px var(--demo-font);
+  color: var(--demo-chrome-muted);
+}
+
+.demo-reminders > button span {
+  padding: 1px 6px;
+  border-radius: 12px;
+  background: var(--rivto-background);
+  color: var(--rivto-accent);
+}
+
+.demo-reminders [aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.demo-reminders ul {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  isolation: isolate;
+}
+
+.demo-reminders article {
+  box-sizing: border-box;
+  padding: 14px 12px;
+  gap: 10px;
+  flex: none;
+  font-size: 13px;
+  transition: transform 180ms ease-out;
+}
+
+.demo-reminders article > svg {
+  color: var(--rivto-accent);
+  flex-shrink: 0;
+}
+
+.demo-reminders article span {
+  display: block;
+  margin-top: 3px;
+  color: var(--rivto-muted-foreground);
+  font-size: 12px;
+}
+
+/* Each folded row has zero height. Align its card to the bottom so the
+   8px row gap reveals the card's lower edge beneath the preceding card. */
+.demo-reminders li {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 180ms ease-out;
+}
+
+.demo-reminders li + li {
+  margin-top: 8px;
+}
+
+.demo-reminders li > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+}
+
+.demo-reminders li[aria-hidden="true"] {
+  grid-template-rows: 0fr;
+  z-index: -1;
+  position: relative;
+  pointer-events: none;
+}
+
+.demo-reminders li[aria-hidden="true"] article {
+  transform: scaleX(0.94);
+  background: #f9f8ff;
+}
+
+.demo-reminders li[aria-hidden="true"]:nth-child(3) {
+  z-index: -2;
+}
+
+.demo-reminders li[aria-hidden="true"]:nth-child(3) article {
+  transform: scaleX(0.88);
+  background: #efedff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-reminders,
+  .demo-reminders li,
+  .demo-reminders article {
+    transition: none;
+  }
+}
+
+/* Keep cards reachable on phones without requiring horizontal scrolling. */
+.side-demo[data-compact] {
+  --column-width: 100%;
+  --column-gap: 0px;
+}
+
+.side-demo[data-compact] > header {
+  flex-wrap: wrap;
+}
+
+main.side-demo[data-compact] > [data-side-layout] {
+  width: min(100%, 720px);
+}
+
+.side-demo[data-compact] [data-side-layout] {
+  gap: 14px;
+}
+
+.side-demo[data-compact] [data-side-column] {
+  position: static;
+  order: -1;
+  display: grid;
+  gap: 14px;
+}
+
+.side-demo[data-compact] [data-side-item-id] {
+  position: static;
+}
