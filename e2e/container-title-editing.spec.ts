@@ -1,4 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+/**
+ * Collapses the container before interacting with its summary title.
+ *
+ * Center the toggle to leave room for layout changes while widgets above
+ * the container finish loading during the pointer gesture.
+ *
+ * @param block - Expanded container whose own row supplies the toggle.
+ * @returns Resolves when the toggle reports the collapsed state.
+ * @throws If the toggle cannot be clicked or the container stays expanded.
+ */
+async function collapseContainer(block: Locator) {
+  const toggle = block.locator(":scope > .rivto-block-row [data-collapse-toggle]");
+  await toggle.evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+}
 
 for (const [type, name] of [
   ["bento", "Bento"],
@@ -10,7 +27,7 @@ for (const [type, name] of [
   test(`edits and pastes into a collapsed ${name} title`, async ({ page }) => {
     await page.goto("/?test_features=1");
     const block = page.locator(`[data-block-type="${type}"]`).first();
-    await block.locator(":scope > .rivto-block-row [data-collapse-toggle]").click();
+    await collapseContainer(block);
     const title = block.getByRole("textbox", { name: `${name} name` });
     await title.click();
     await expect(title).toBeFocused();
@@ -32,6 +49,17 @@ for (const [type, name] of [
     await expect(title).toHaveText("ReplacedReplaced");
     await page.keyboard.press("ControlOrMeta+z");
     await expect(title).toHaveText("Replaced");
+    // Undo restores the text before the browser selection is back at its original offset.
+    await expect
+      .poll(() =>
+        title.evaluate((element) => {
+          const selection = element.ownerDocument.getSelection();
+          return selection?.isCollapsed && selection.focusNode === element.firstChild
+            ? selection.focusOffset
+            : null;
+        }),
+      )
+      .toBe("Replaced".length);
     await title.evaluate((element) => {
       const data = new DataTransfer();
       data.setData("text/plain", " pasted");
@@ -92,7 +120,7 @@ for (const [type, name] of [
     }, type);
     await page.locator('[data-editor-mode="edgeless"]').click();
     const block = page.locator(`[data-edgeless-root] [data-block-type="${type}"]`);
-    await block.locator(":scope > .rivto-block-row [data-collapse-toggle]").click();
+    await collapseContainer(block);
     const button = block.locator(":scope > .rivto-block-row .rivto-container-summary > span");
     await button.scrollIntoViewIfNeeded();
     const box = (await button.boundingBox())!;
@@ -116,7 +144,7 @@ for (const [type, name] of [
 test("selects the default name by dragging the visible text", async ({ page }) => {
   await page.goto("/?test_features=1");
   const block = page.locator('[data-block-type="bento"]').first();
-  await block.locator(":scope > .rivto-block-row [data-collapse-toggle]").click();
+  await collapseContainer(block);
   const name = block.locator(".rivto-container-summary-title");
   // Resolve both ends against the title as the row settles after collapse.
   const { width, height } = (await name.boundingBox())!;
@@ -138,7 +166,7 @@ for (const [type, name] of [
   test(`dragging a collapsed ${name} selects the container`, async ({ page }) => {
     await page.goto("/?test_features=1");
     const block = page.locator(`[data-block-type="${type}"]`).first();
-    await block.locator(":scope > .rivto-block-row [data-collapse-toggle]").click();
+    await collapseContainer(block);
     const button = block.locator(":scope > .rivto-block-row .rivto-container-summary > span");
     await button.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await page.evaluate(

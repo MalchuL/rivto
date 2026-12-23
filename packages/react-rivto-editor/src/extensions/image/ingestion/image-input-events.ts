@@ -1,13 +1,11 @@
 import type { ReactEditorApi } from "../../../editor/types";
 import type { BinaryProvider, PreparedFile } from "../../../attachments";
 import type { FileIngestion } from "../../file/ingestion/file-ingestion";
-import type { FileIngestionPoint, FileInputPanel } from "../../file/ingestion/types";
-import type { FileUploadStatusStore } from "../../file/ingestion/file-upload-status";
+import type { FileInputPanel } from "../../file/ingestion/types";
 import { FileDropFeedback } from "../../file/ingestion/file-drop-feedback";
 import {
   fileDropDestination,
   filePasteDestination,
-  filePickerPoint,
   type FileDestination,
 } from "../../file/ingestion/file-destination";
 import {
@@ -58,11 +56,10 @@ export class ImageInputEvents {
   /**
    * Borrows the editor operations and local state used by image input.
    *
-   * The installing extension owns registrations, status presentation, and cleanup.
+   * The installing extension owns registrations, cancellation, and cleanup.
    *
    * @param editor - Narrow editor operations for routing and resolving images.
    * @param ingestion - Coordinator that prepares, inserts, and cancels batches.
-   * @param statuses - Local feedback used for input and clipboard failures.
    * @param provider - Storage provider used for image references and uploads.
    * @param onError - Optional notification for asynchronous image failures.
    */
@@ -70,9 +67,7 @@ export class ImageInputEvents {
     /** Borrowed editor operations for routing and resolving images. */
     private readonly editor: ImageInputEditor,
     /** Coordinator for preparing, storing, and inserting images. */
-    private readonly ingestion: Pick<FileIngestion, "ingest" | "storeFile" | "signal" | "nextId">,
-    /** Local feedback for input and clipboard failures. */
-    private readonly statuses: Pick<FileUploadStatusStore, "set" | "update" | "delete">,
+    private readonly ingestion: Pick<FileIngestion, "ingest" | "storeFile" | "signal">,
     /** Provider used to store and resolve image content. */
     private readonly provider: BinaryProvider,
     /** Optional host notification for asynchronous image failures. */
@@ -151,9 +146,9 @@ export class ImageInputEvents {
         return true;
       }
       if (files.length) {
-        this.upload(reactPanel, files, destination, point);
+        this.upload(reactPanel, files, destination);
       } else if (remote.length) {
-        this.insertRemote(reactPanel, remote, destination, point);
+        this.insertRemote(reactPanel, remote, destination);
       }
       return true;
     });
@@ -177,17 +172,16 @@ export class ImageInputEvents {
       if (!files.length && !remote.length && !hasRedactedUriList(raw.clipboardData)) {
         return false;
       }
-      const location = filePasteDestination(event);
-      if (!location) {
+      const destination = filePasteDestination(event);
+      if (!destination) {
         return false;
       }
-      const { destination, point } = location;
       if (files.length) {
-        this.upload(reactPanel, files, destination, point);
+        this.upload(reactPanel, files, destination);
       } else if (remote.length) {
-        this.insertRemote(reactPanel, remote, destination, point);
+        this.insertRemote(reactPanel, remote, destination);
       } else {
-        this.readClipboardPath(root, reactPanel, destination, point);
+        void this.readClipboardPath(root, reactPanel, destination);
       }
       return true;
     });
@@ -223,12 +217,7 @@ export class ImageInputEvents {
           "change",
           // Upload the chosen images using the captured destination.
           () => {
-            this.upload(
-              reactPanel,
-              [...(input.files ?? [])],
-              destination,
-              filePickerPoint(reactPanel.getRoot(), blockId),
-            );
+            this.upload(reactPanel, [...(input.files ?? [])], destination);
           },
           { once: true },
         );
@@ -238,102 +227,72 @@ export class ImageInputEvents {
   }
 
   /**
-   * Reads a redacted clipboard image path with retryable local feedback.
+   * Reads a redacted clipboard image path and starts insertion only while the extension is still active.
    *
    * @param root - Surface whose window supplies clipboard access.
    * @param reactPanel - Panel receiving the resolved image.
    * @param destination - Captured insertion destination.
-   * @param point - Viewport position for local status feedback.
-   * @returns Starts the clipboard read and publishes failures in the status card.
+   * @returns Resolves after starting image insertion or forwarding a read failure to the host.
    */
-  private readClipboardPath(
+  private async readClipboardPath(
     root: HTMLElement,
     reactPanel: FileInputPanel,
     destination: FileDestination,
-    point: FileIngestionPoint,
-  ): void {
-    const id = this.ingestion.nextId();
-    // Reuse the status ID on retry and ignore reads completed after destruction.
-    const read = (): void => {
-      this.statuses.set({ id, name: "clipboard image", x: point.x, y: point.y, retry: read });
+  ): Promise<void> {
+    try {
       const clipboard = root.ownerDocument.defaultView?.navigator.clipboard;
-      void clipboard
-        ?.readText()
-        // Validate the clipboard path before replacing the retryable status.
-        .then((text) => {
-          if (this.ingestion.signal.aborted) {
-            return;
-          }
-          const paths = findLocalFileUris(text);
-          const uris = paths.length ? paths.map(findImageUri) : [findImageUri(text)];
-          if (uris.some((uri) => !uri)) {
-            throw new TypeError("Clipboard does not contain a readable image path");
-          }
-          this.statuses.delete(id);
-          this.insertRemote(
-            reactPanel,
-            uris.filter((uri): uri is string => !!uri).map((uri) => ({ uri, alt: "" })),
-            destination,
-            point,
-          );
-        })
-        // Keep the status retryable unless the owning ingestion was destroyed.
-        .catch((error: unknown) => {
-          if (this.ingestion.signal.aborted) {
-            return;
-          }
-          this.statuses.update(id, {
-            error:
-              error instanceof Error ? error.message : "Unable to read the clipboard image path",
-          });
-          this.onError?.(error);
-        });
-      if (!clipboard) {
-        this.statuses.update(id, {
-          error: "This browser does not provide clipboard read access",
-        });
+      if (!clipboard?.readText) {
+        throw new TypeError("This browser does not provide clipboard read access");
       }
-    };
-    read();
+      const text = await clipboard.readText();
+      if (this.ingestion.signal.aborted) {
+        return;
+      }
+      // Validate the clipboard path before handing off to image preparation.
+      const paths = findLocalFileUris(text);
+      const uris = paths.length ? paths.map(findImageUri) : [findImageUri(text)];
+      if (uris.some((uri) => !uri)) {
+        throw new TypeError("Clipboard does not contain a readable image path");
+      }
+      const images = uris.filter((uri): uri is string => !!uri).map((uri) => ({ uri, alt: "" }));
+      this.insertRemote(reactPanel, images, destination);
+    } catch (error) {
+      if (!this.ingestion.signal.aborted) {
+        this.onError?.(error);
+      }
+    }
   }
 
   /**
    * Uploads image files concurrently and inserts successful results in source order.
    *
-   * Each attempt decodes the image before storage, and pending feedback stays local.
+   * Each attempt decodes the image before storage, and the host can track its provider write.
    *
    * @param reactPanel - Panel receiving the prepared images.
    * @param files - Browser files to inspect and store.
    * @param destination - Captured insertion destination.
-   * @param point - Viewport position for status feedback.
    * @returns Starts preparation and inserts successful images when the destination remains valid.
    */
   private upload(
     reactPanel: FileInputPanel,
     files: readonly File[],
     destination: FileDestination,
-    point: FileIngestionPoint,
   ): void {
-    if (!this.canInsert(destination, point, files[0]?.name ?? "image")) {
+    if (!this.canInsert(destination)) {
       return;
     }
     this.ingestion.ingest<File>({
       panel: reactPanel,
       destination,
       items: files.filter(isImageFile),
-      point,
-      // Use a display fallback for unnamed image files.
-      name: (file) => file.name || "image",
-      failureMessage: "Unable to upload image",
       staleMessage:
         "The destination changed while the image was uploading. Select a location and retry.",
       // Decode before storage, then prepare the requested representation.
-      prepare: async (file, id, currentDestination): Promise<PreparedFile> => {
+      prepare: async (file, currentDestination): Promise<PreparedFile> => {
         const dimensions = await inspectImage(file);
         this.ingestion.signal.throwIfAborted();
         const uri = await this.ingestion.storeFile(this.provider, file, {
           panel: reactPanel,
-          statusId: id,
           name: file.name || "image",
         });
         return prepareImageAsset(
@@ -361,30 +320,24 @@ export class ImageInputEvents {
    * @param reactPanel - Panel receiving the image.
    * @param remote - Image URIs and their supplied alternative text, in order.
    * @param destination - Captured insertion destination.
-   * @param point - Viewport position for status feedback.
    * @returns Starts resolution and inserts images when the destination remains valid.
    */
   private insertRemote(
     reactPanel: FileInputPanel,
     remote: readonly RemoteImage[],
     destination: FileDestination,
-    point: FileIngestionPoint,
   ): void {
-    if (!remote.length || !this.canInsert(destination, point, remote[0]!.uri)) {
+    if (!remote.length || !this.canInsert(destination)) {
       return;
     }
     this.ingestion.ingest<RemoteImage>({
       panel: reactPanel,
       destination,
       items: remote,
-      point,
-      // Show the original reference while its image is resolved.
-      name: (item) => item.uri,
-      failureMessage: "Unable to load image",
       staleMessage:
         "The destination changed while the image was loading. Select a location and retry.",
       // Resolve and decode an existing reference without uploading it again.
-      prepare: async (item, _id, currentDestination) => {
+      prepare: async (item, currentDestination) => {
         const resolved = await this.editor.attachments.resolveBinary(this.provider, item.uri, {
           signal: this.ingestion.signal,
         });
@@ -418,29 +371,17 @@ export class ImageInputEvents {
   /**
    * Checks canvas image support and publishes an error when the renderer is absent.
    *
-   * @param destination - Captured insertion destination.
-   * @param point - Viewport position for local status feedback.
-   * @param name - Image name shown in the status card.
+   * The host can report the missing extension without mounting a status card
+   * or retaining a retry action that could never install the renderer.
+   *
+   * @param destination - Captured insertion destination to check for canvas support.
    * @returns Whether the receiving surface can accept the image.
    */
-  private canInsert(
-    destination: FileDestination,
-    point: FileIngestionPoint,
-    name: string,
-  ): boolean {
+  private canInsert(destination: FileDestination): boolean {
     if (destination.kind !== "element" || this.editor.elementRegistry.get("image")) {
       return true;
     }
-    const id = this.ingestion.nextId();
-    this.statuses.set({
-      id,
-      name,
-      x: point.x,
-      y: point.y,
-      error: "Canvas images require edgelessVisualsExtension()",
-      // Dismiss this status; retrying cannot install the missing renderer.
-      retry: () => this.statuses.delete(id),
-    });
+    this.onError?.(new Error("Canvas images require edgelessVisualsExtension()"));
     return false;
   }
 

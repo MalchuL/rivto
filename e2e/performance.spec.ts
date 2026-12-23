@@ -254,12 +254,16 @@ test("skips offscreen content paint while keeping block shells and TODO fields m
   const handle = page
     .locator('[data-block-id="perf-root-0"]')
     .getByRole("button", { name: /^Open block:/ });
-  await handle.scrollIntoViewIfNeeded();
+  // Turning off windowing can move the handle as Firefox lays out newly visible rows.
+  // Recheck the pointer hit after scrolling before starting the drag.
+  await expect(async () => {
+    await handle.hover();
+    expect(await handle.evaluate((button) => button.matches(":hover"))).toBe(true);
+  }).toPass({ timeout: 5000 });
   const box = await handle.boundingBox();
   if (!box) {
     throw new Error("Expected drag handle outside the skipped content");
   }
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 8, box.y + box.height / 2);
   await expect(page.locator(`.${PAGE_DRAG_OVERLAY_CLASS}`)).toBeVisible();

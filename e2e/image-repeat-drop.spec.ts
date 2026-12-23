@@ -146,7 +146,7 @@ async function dropImageAtPoint(page: Page, point: DropPoint): Promise<boolean> 
   }, point);
 }
 
-test("routes another image drop through a pending upload card", async ({ page, context }) => {
+test("routes another image drop while the first upload is pending", async ({ page, context }) => {
   await page.goto("/");
   const point = await createInlineImage(page);
   let release!: () => void;
@@ -162,9 +162,12 @@ test("routes another image drop through a pending upload card", async ({ page, c
   try {
     expect(await dropImageAtPoint(page, point)).toBe(true);
     await expect.poll(() => uploads).toBe(1);
-    await expect(page.locator('.rivto-file-upload[role="status"]')).toBeVisible();
+    await expect(page.locator('.demo-upload-notifications [role="status"]')).toBeVisible();
     expect(await dropImageAtPoint(page, { x: point.x + 3, y: point.y + 3 })).toBe(true);
     await expect.poll(() => uploads).toBe(2);
+    await expect(page.locator('.demo-upload-notifications [role="status"]')).toHaveText(
+      "Uploading 2 files…",
+    );
   } finally {
     release();
   }
@@ -173,7 +176,7 @@ test("routes another image drop through a pending upload card", async ({ page, c
   expect(context.pages()).toHaveLength(1);
 });
 
-test("accepts repeated native image drops while an upload card overlaps the image", async ({
+test("accepts repeated native image drops while the demo reports upload progress", async ({
   page,
   context,
   browserName,
@@ -201,11 +204,14 @@ test("accepts repeated native image drops while an upload card overlaps the imag
       await session.send("Input.dispatchDragEvent", { type, ...point, data });
     }
     await expect.poll(() => uploads).toBe(1);
-    await expect(page.locator('.rivto-file-upload[role="status"]')).toBeVisible();
+    await expect(page.locator('.demo-upload-notifications [role="status"]')).toBeVisible();
     for (const type of ["dragEnter", "dragOver", "drop"] as const) {
       await session.send("Input.dispatchDragEvent", { type, x: point.x + 3, y: point.y + 3, data });
     }
     await expect.poll(() => uploads).toBe(2);
+    await expect(page.locator('.demo-upload-notifications [role="status"]')).toHaveText(
+      "Uploading 2 files…",
+    );
   } finally {
     release();
   }

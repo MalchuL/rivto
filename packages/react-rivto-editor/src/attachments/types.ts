@@ -18,8 +18,8 @@ export interface BinaryWriteContext extends BinaryReadContext {
   /**
    * Reports provider progress for the current upload.
    *
-   * @param progress - Fraction of the upload completed; presentation clamps it to zero through one.
-   * @returns Updates the local upload status.
+   * @param progress - Fraction of the upload completed; file and image extensions clamp finite values to zero through one.
+   * @returns Forwards progress to the optional host callback while the write is active.
    */
   readonly reportProgress?: (progress: number) => void;
 }

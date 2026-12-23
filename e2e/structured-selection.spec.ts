@@ -11,9 +11,17 @@ for (const mode of ["block", "edgeless"] as const) {
       const today = page.locator('[data-journal-document="today"]');
       await today.locator("[data-block-content]").first().waitFor();
       await today.locator(`[data-editor-mode="${mode}"]`).click();
-      const target = today
+      const firstMatch = today
         .locator("[data-block-content]")
         .filter({ hasText: /^Finish the selection/ })
+        .first();
+      // Raising a card reorders the DOM. Repeated text can then match a different block.
+      const targetId = await firstMatch.evaluate((element) =>
+        element.closest("[data-block-id]")!.getAttribute("data-block-id")!,
+      );
+      const target = today
+        .locator(hostBlockIdSelector(targetId))
+        .locator("[data-block-content]")
         .first();
       // Long demo cards overlap; expose this card without changing document size or virtualization.
       if (mode === "edgeless") {
@@ -29,9 +37,6 @@ for (const mode of ["block", "edgeless"] as const) {
         );
       }
       await target.click();
-      const targetId = await target.evaluate((element) =>
-        element.closest("[data-block-id]")!.getAttribute("data-block-id")!,
-      );
       const read = () =>
         page.evaluate(() =>
           (

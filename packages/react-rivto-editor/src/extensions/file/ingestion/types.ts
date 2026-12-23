@@ -6,14 +6,6 @@ import type {
   FileDestinationPanel,
 } from "./file-destination";
 
-/** Viewport coordinates for local file-operation feedback. */
-export interface FileIngestionPoint {
-  /** Horizontal viewport coordinate in pixels. */
-  readonly x: number;
-  /** Vertical viewport coordinate in pixels. */
-  readonly y: number;
-}
-
 /** Editor operations borrowed while committing prepared files. */
 interface FileIngestionEditor extends FileDestinationEditor {
   /** Block operations used to commit prepared representations. */
@@ -84,62 +76,34 @@ interface FileUploadPanel {
 export interface FileUploadContext {
   /** Panel owning the receiving document. */
   readonly panel: FileUploadPanel;
-  /** Local status identifier used for progress updates. */
-  readonly statusId: string;
   /** Display name supplied to the provider. */
   readonly name: string;
 }
 
-/** Status card for one active or failed file operation. */
-export interface FileIngestionStatus {
-  /** Identifier for updates to this status. */
-  readonly id: string;
-  /** File name shown in the status card. */
-  readonly name: string;
-  /** Horizontal viewport coordinate in pixels. */
-  readonly x: number;
-  /** Vertical viewport coordinate in pixels. */
-  readonly y: number;
+/** Host notifications shared by file and image input extensions. */
+export interface FileIngestionOptions {
   /**
-   * Retries the failed operation at a refreshed destination.
+   * Receives file or image input, preparation and insertion failures without displaying an error card.
+   * The host chooses how to report them. Without a handler, failures are silent.
+   * Check for partial insertion before repeating a failed batch.
    *
-   * @returns Starts a new attempt.
+   * @param error - Failure reported while the extension is active.
+   * @returns Completes the host notification.
    */
-  readonly retry: () => void;
-}
-
-/** Local feedback needed while a file batch is being prepared. */
-export interface FileIngestionStatuses {
+  readonly onError?: (error: unknown) => void;
   /**
-   * Adds the status for an active job.
+   * Reports storage progress for each file written by this extension.
    *
-   * @param status - Job identity, name, location, and retry action.
-   * @returns Publishes the status.
-   */
-  set(status: FileIngestionStatus): void;
-  /**
-   * Updates a job's progress or error.
+   * The original File distinguishes simultaneous uploads with the same name.
+   * A write starts at zero. Providers can report intermediate fractions.
+   * The final null clears progress on success, failure or cancellation.
+   * Completion of storage does not guarantee insertion into the document.
    *
-   * @param id - Job identity.
-   * @param patch - New progress or error text.
-   * @returns Publishes the change when the job exists.
+   * @param file - Browser file passed to the storage provider.
+   * @param progress - Fraction from zero to one, or null when tracking ends.
+   * @returns Updates the host's progress display.
    */
-  update(
-    id: string,
-    patch: {
-      /** Latest upload completion fraction. */
-      progress?: number;
-      /** Failure text to display for the upload. */
-      error?: string;
-    },
-  ): void;
-  /**
-   * Removes a finished or retried job.
-   *
-   * @param id - Job identity.
-   * @returns Removes the status when present.
-   */
-  delete(id: string): void;
+  readonly onUploadProgress?: (file: File, progress: number | null) => void;
 }
 
 /** Inputs and callbacks for one asynchronous file ingestion batch. */
@@ -150,31 +114,15 @@ export interface FileIngestionBatch<TInput> {
   readonly destination: FileDestination;
   /** Inputs prepared for insertion in their original order. */
   readonly items: readonly TInput[];
-  /** Viewport position for local status cards. */
-  readonly point: FileIngestionPoint;
-  /**
-   * Names an input for its status card.
-   *
-   * @param item - Input being prepared.
-   * @returns Human-readable file name.
-   */
-  readonly name: (item: TInput) => string;
   /**
    * Prepares one input for insertion.
    *
    * @param item - Input being prepared.
-   * @param id - Status identity used to report progress.
-   * @param destination - Current insertion destination, refreshed when retrying.
+   * @param destination - Insertion destination captured when the input was received.
    * @returns Promise resolving to the representation for that destination.
    * @throws If preparation fails or is cancelled.
    */
-  readonly prepare: (
-    item: TInput,
-    id: string,
-    destination: FileDestination,
-  ) => Promise<PreparedFile>;
-  /** Message displayed when preparation or insertion fails. */
-  readonly failureMessage: string;
-  /** Message displayed when the destination is no longer usable. */
+  readonly prepare: (item: TInput, destination: FileDestination) => Promise<PreparedFile>;
+  /** Error reported to the host when the destination is no longer usable. */
   readonly staleMessage: string;
 }

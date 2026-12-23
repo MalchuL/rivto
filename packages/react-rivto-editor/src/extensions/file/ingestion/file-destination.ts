@@ -5,7 +5,14 @@ import {
 } from "@chulane/rivto-page";
 import type { ReactPanelApi } from "../../../panels/types";
 import type { EditorEvent } from "../../../managers/events/editor-event";
-import type { FileIngestionPoint } from "./types";
+
+/** Viewport coordinates for resolving file drop targets and insertion locations. */
+interface FileIngestionPoint {
+  /** Horizontal viewport coordinate in pixels. */
+  readonly x: number;
+  /** Vertical viewport coordinate in pixels. */
+  readonly y: number;
+}
 
 /** Editor operations borrowed when validating a file destination. */
 export interface FileDestinationEditor {
@@ -162,53 +169,25 @@ interface FileDestinationContext extends Pick<
   readonly reactPanel: FileSelectionPanel;
 }
 
-/** Captured destination and viewport position for file paste feedback. */
-export interface FilePasteDestination {
-  /** Captured location for inserting the file. */
-  readonly destination: FileDestination;
-  /** Viewport position for upload feedback. */
-  readonly point: FileIngestionPoint;
-}
-
 /**
- * Locates the feedback position for a file selected from a block's picker.
- *
- * The block's lower left corner is used when mounted; otherwise feedback starts
- * at the center of the current viewport.
- *
- * @param root - Active panel root, or null when the panel is unmounted.
- * @param blockId - Stable ID of the block that opened the picker.
- * @returns Viewport coordinates for upload feedback.
- */
-export function filePickerPoint(root: HTMLElement | null, blockId: string): FileIngestionPoint {
-  const block = root?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"]`);
-  const bounds = block?.getBoundingClientRect();
-  return { x: bounds?.left ?? innerWidth / 2, y: bounds?.bottom ?? innerHeight / 2 };
-}
-
-/**
- * Captures the insertion destination and status position for a paste event.
+ * Captures the insertion destination for a paste without measuring selected text.
  *
  * Content pastes use the current text selection. Surface pastes use the center
  * of the receiving bounds and may update the native selection through hit testing.
  *
  * @param context - Receiving panel, surface mode, and captured DOM boundaries.
- * @returns The destination and viewport position, or undefined when text has no destination.
+ * @returns The inline, block or canvas destination, or undefined when text has no destination.
  */
-export function filePasteDestination(
-  context: FileDestinationContext,
-): FilePasteDestination | undefined {
+export function filePasteDestination(context: FileDestinationContext): FileDestination | undefined {
   const { reactPanel, contentElement, blockId, root } = context;
-  const bounds = contentElement?.getBoundingClientRect() ?? root.getBoundingClientRect();
-  const destination = contentElement
-    ? inlineDestination(reactPanel, blockId)
-    : fileDestinationAtPoint(context, {
-        x: bounds.left + bounds.width / 2,
-        y: bounds.top + bounds.height / 2,
-      });
-  return destination
-    ? { destination, point: { x: bounds.left + bounds.width / 2, y: bounds.bottom } }
-    : undefined;
+  if (contentElement) {
+    return inlineDestination(reactPanel, blockId);
+  }
+  const bounds = root.getBoundingClientRect();
+  return fileDestinationAtPoint(context, {
+    x: bounds.left + bounds.width / 2,
+    y: bounds.top + bounds.height / 2,
+  });
 }
 
 /**
@@ -300,54 +279,6 @@ export function pageFileDropTarget(
       ? context.raw.target
       : undefined;
   return context.reactPanel.page.dropTargets.resolve(point.x, point.y, undefined, hit);
-}
-
-/**
- * Captures a fresh text destination or sibling gap for a retry after changes.
- *
- * A gap keeps its following neighbor when present, otherwise its preceding
- * neighbor; an unavailable parent or both missing anchors keep the original gap.
- *
- * @param reactPanel - Panel containing the current selection and sibling lists.
- * @param destination - Destination from the failed attempt.
- * @returns A refreshed destination when possible, or the original destination.
- */
-export function retryFileDestination(
-  reactPanel: FileDestinationPanel,
-  destination: FileDestination,
-): FileDestination {
-  if (destination.kind === "block" && destination.placement?.kind === "between") {
-    const gap = destination.placement;
-    const siblings = blockGapSiblings(reactPanel, gap.parentId);
-    if (!siblings) {
-      return destination;
-    }
-    let index = gap.nextId === null ? siblings.length : siblings.indexOf(gap.nextId);
-    if (index < 0 && gap.previousId !== null) {
-      const previousIndex = siblings.indexOf(gap.previousId);
-      index = previousIndex < 0 ? -1 : previousIndex + 1;
-    } else if (index < 0 && gap.previousId === null) {
-      index = 0;
-    }
-    if (index < 0) {
-      return destination;
-    }
-    return {
-      kind: "block",
-      placement: {
-        ...gap,
-        previousId: siblings[index - 1] ?? null,
-        nextId: siblings[index] ?? null,
-      },
-    };
-  }
-  let blockId: string | undefined;
-  if (destination.kind === "inline") {
-    blockId = destination.blockId;
-  } else if (destination.kind === "block") {
-    blockId = destination.replaceId;
-  }
-  return blockId ? (inlineDestination(reactPanel, blockId) ?? destination) : destination;
 }
 
 /**

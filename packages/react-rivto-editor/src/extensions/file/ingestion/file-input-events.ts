@@ -7,12 +7,11 @@ import type {
   PreparedFile,
 } from "../../../attachments";
 import type { FileIngestion } from "./file-ingestion";
-import type { FileIngestionPoint, FileInputPanel } from "./types";
+import type { FileInputPanel } from "./types";
 import { FileDropFeedback } from "./file-drop-feedback";
 import {
   fileDropDestination,
   filePasteDestination,
-  filePickerPoint,
   type FileDestination,
 } from "./file-destination";
 import {
@@ -129,9 +128,9 @@ export class FileInputEvents {
           return true;
         }
         if (files.length) {
-          this.upload(reactPanel, files, destination, point);
+          this.upload(reactPanel, files, destination);
         } else if (uri) {
-          this.insertReferences(reactPanel, [uri], destination, point);
+          this.insertReferences(reactPanel, [uri], destination);
         }
         return true;
       },
@@ -160,17 +159,16 @@ export class FileInputEvents {
           return false;
         }
         const destination = this.replaceEmptyDefault(
-          location.destination,
+          location,
           files.length || uris.length || 1,
           blockId,
         );
-        const { point } = location;
         if (files.length) {
-          this.upload(reactPanel, files, destination, point);
+          this.upload(reactPanel, files, destination);
         } else if (uris.length) {
-          this.insertReferences(reactPanel, uris, destination, point);
+          this.insertReferences(reactPanel, uris, destination);
         } else {
-          this.readClipboardPath(root, reactPanel, destination, point);
+          void this.readClipboardPath(root, reactPanel, destination);
         }
         return true;
       },
@@ -208,12 +206,7 @@ export class FileInputEvents {
               this.editor.defaultWritingBlockFactory.isEmptyBlock(block)
                 ? { kind: "block", afterId: blockId, replaceId: blockId, content: block.content }
                 : { kind: "block", afterId: blockId };
-            this.upload(
-              reactPanel,
-              files,
-              destination,
-              filePickerPoint(reactPanel.getRoot(), blockId),
-            );
+            this.upload(reactPanel, files, destination);
           },
           { once: true },
         );
@@ -228,37 +221,33 @@ export class FileInputEvents {
    * @param root - Surface whose window supplies clipboard access.
    * @param reactPanel - Panel receiving the resolved reference.
    * @param destination - Captured insertion destination.
-   * @param point - Viewport position for local status feedback.
-   * @returns Starts the clipboard read or reports an unavailable clipboard.
+   * @returns Resolves after starting file preparation or reporting the read failure to the host.
    */
-  private readClipboardPath(
+  private async readClipboardPath(
     root: HTMLElement,
     reactPanel: FileInputPanel,
     destination: FileDestination,
-    point: FileIngestionPoint,
-  ): void {
-    const clipboard = root.ownerDocument.defaultView?.navigator.clipboard;
-    void clipboard
-      ?.readText()
+  ): Promise<void> {
+    try {
+      const clipboard = root.ownerDocument.defaultView?.navigator.clipboard;
+      if (!clipboard?.readText) {
+        throw new TypeError("This browser does not provide clipboard read access");
+      }
+      const text = await clipboard.readText();
       // Ignore results after teardown and reject text that is not a local path.
-      .then((text) => {
-        if (this.ingestion.signal.aborted) {
-          return;
-        }
-        const local = findLocalFileUris(text);
-        if (!local.length) {
-          throw new TypeError("Clipboard does not contain a readable local file path");
-        }
-        this.insertReferences(reactPanel, local, destination, point);
-      })
+      if (this.ingestion.signal.aborted) {
+        return;
+      }
+      const local = findLocalFileUris(text);
+      if (!local.length) {
+        throw new TypeError("Clipboard does not contain a readable local file path");
+      }
+      this.insertReferences(reactPanel, local, destination);
+    } catch (error) {
       // Only notify the host while this ingestion instance remains active.
-      .catch((error: unknown) => {
-        if (!this.ingestion.signal.aborted) {
-          this.onError?.(error);
-        }
-      });
-    if (!clipboard) {
-      this.onError?.(new TypeError("This browser does not provide clipboard read access"));
+      if (!this.ingestion.signal.aborted) {
+        this.onError?.(error);
+      }
     }
   }
 
@@ -268,27 +257,21 @@ export class FileInputEvents {
    * @param reactPanel - Panel receiving the prepared files.
    * @param files - Browser files to store and dispatch.
    * @param destination - Captured insertion destination.
-   * @param point - Viewport position for status feedback.
    * @returns Starts asynchronous preparation and commits successful files when safe.
    */
   private upload(
     reactPanel: FileInputPanel,
     files: readonly File[],
     destination: FileDestination,
-    point: FileIngestionPoint,
   ): void {
     this.ingestion.ingest<File>({
       panel: reactPanel,
       destination,
       items: files,
-      point,
-      // Use a stable display fallback for unnamed browser files.
-      name: (file) => file.name || "file",
-      failureMessage: "Unable to upload file",
       staleMessage:
         "The destination changed while the file was uploading. Select a location and retry.",
       // Select the handler before storage and verify it remains installed afterward.
-      prepare: async (file, id, currentDestination) => {
+      prepare: async (file, currentDestination) => {
         const reference: Omit<FileReference, "uri"> = {
           name: file.name || "file",
           mimeType: file.type || "application/octet-stream",
@@ -300,7 +283,6 @@ export class FileInputEvents {
         }
         const uri = await this.ingestion.storeFile(handler.provider, file, {
           panel: reactPanel,
-          statusId: id,
           name: reference.name,
         });
         // A removed or replaced handler must not finish an upload it no longer owns.
@@ -322,27 +304,21 @@ export class FileInputEvents {
    * @param reactPanel - Panel receiving the prepared references.
    * @param uris - Absolute paths or file URIs in source order.
    * @param destination - Captured insertion destination.
-   * @param point - Viewport position for status feedback.
    * @returns Starts asynchronous preparation and commits successful files when safe.
    */
   private insertReferences(
     reactPanel: FileInputPanel,
     uris: readonly string[],
     destination: FileDestination,
-    point: FileIngestionPoint,
   ): void {
     this.ingestion.ingest<string>({
       panel: reactPanel,
       destination,
       items: uris,
-      point,
-      // Derive status text from the file reference.
-      name: (uri) => createFileReferenceFromUri(uri).name,
-      failureMessage: "Unable to load file",
       staleMessage:
         "The destination changed while the file was uploading. Select a location and retry.",
       // Prepare an existing reference without uploading its bytes again.
-      prepare: async (uri, _id, currentDestination) => {
+      prepare: async (uri, currentDestination) => {
         const reference = createFileReferenceFromUri(uri);
         const handler = this.editor.clipboard.selectFileHandler({ reference });
         if (!handler) {

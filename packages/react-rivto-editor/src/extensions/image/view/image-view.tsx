@@ -9,6 +9,7 @@
  *
  * @module
  */
+import { RevisionStore } from "../../../internal-store";
 import { RotateCcwIcon } from "lucide-react";
 import { useSyncExternalStore, type ComponentType, type CSSProperties } from "react";
 import { Button } from "../../../components/ui/button";
@@ -80,7 +81,30 @@ interface ImageViewConfiguration {
   readonly provider: BinaryProvider;
 }
 
-const CUSTOMIZATIONS = new WeakMap<ReactEditorApi, ImageViewConfiguration>();
+/** Mounted images observe provider replacement even when no extension UI is mounted. */
+interface ImageViewRegistration {
+  /** Configuration used by this editor's image views, absent between installations. */
+  configuration?: ImageViewConfiguration;
+  /** Remains available to existing views across provider replacement. */
+  readonly changes: RevisionStore;
+}
+
+const imageViews = new WeakMap<ReactEditorApi, ImageViewRegistration>();
+
+/**
+ * Shares configuration changes between image views and their installing extension.
+ *
+ * @param editor - Runtime whose images use this registration.
+ * @returns The same registration across removal and reinstallation in this runtime.
+ */
+function imageViewRegistration(editor: ReactEditorApi): ImageViewRegistration {
+  let registration = imageViews.get(editor);
+  if (!registration) {
+    registration = { changes: new RevisionStore() };
+    imageViews.set(editor, registration);
+  }
+  return registration;
+}
 
 /**
  * Installs per-kind image presentation options and a storage provider for one editor.
@@ -96,11 +120,14 @@ export function configureImageViews(
   provider: BinaryProvider,
 ): () => void {
   const configuration = { customizations, provider };
-  CUSTOMIZATIONS.set(editor, configuration);
+  const registration = imageViewRegistration(editor);
+  registration.configuration = configuration;
+  registration.changes.changed();
   // An older disposer must not remove a newer configuration for the same editor.
   return () => {
-    if (CUSTOMIZATIONS.get(editor) === configuration) {
-      CUSTOMIZATIONS.delete(editor);
+    if (registration.configuration === configuration) {
+      delete registration.configuration;
+      registration.changes.changed();
     }
   };
 }
@@ -114,7 +141,7 @@ export function configureImageViews(
  */
 export function imageResizeMode(editor: ReactEditorApi, kind: ImageViewKind): ImageResizeMode {
   return (
-    CUSTOMIZATIONS.get(editor)?.customizations[kind]?.resizeMode ??
+    imageViews.get(editor)?.configuration?.customizations[kind]?.resizeMode ??
     (kind === "element" ? "stretch" : "letterbox")
   );
 }
@@ -288,11 +315,12 @@ function useImageView({
 }: ImageViewStateProps) {
   const reactPanel = useReactPanel();
   const reactEditor = reactPanel.editor;
-  // Refresh provider and presentation when extension registrations change.
+  // Refresh provider and presentation even when the extension has no surface components.
+  const registration = imageViewRegistration(reactEditor);
   const configuration = useSyncExternalStore(
-    (listener) => reactEditor.extensions.subscribe(listener),
-    () => CUSTOMIZATIONS.get(reactEditor),
-    () => CUSTOMIZATIONS.get(reactEditor),
+    (listener) => registration.changes.subscribe(listener),
+    () => registration.configuration,
+    () => registration.configuration,
   );
   const provider = configuration?.provider;
   const registered = configuration?.customizations[kind];

@@ -2,17 +2,14 @@
  * Opt-in image blocks, inline image insertion, and browser file interactions.
  *
  * Clipboard, filesystem drop, and the native slash-command picker all share
- * one asynchronous upload path. Pending work is local presentation state;
- * successful references alone are committed to collaborative blocks/elements.
+ * one asynchronous upload path. The host can present progress while a write is pending.
+ * Successful references alone are committed to collaborative blocks/elements.
  *
  * @module
  */
 import { escapeHtml } from "../../utils/escape-html";
+import type { FileIngestionOptions } from "../file/ingestion/types";
 import { FileIngestion } from "../file/ingestion/file-ingestion";
-import {
-  FileUploadStatusOverlay,
-  FileUploadStatusStore,
-} from "../file/ingestion/file-upload-status";
 import type { ElementRenderProps } from "../../managers/elements/types";
 import type { BlockRendererProps } from "../../managers/blocks/renderer-types";
 import type { ReactEditorExtension } from "../../managers";
@@ -45,16 +42,9 @@ export interface ImageProps extends FileReference {
 }
 
 /** Storage, presentation, and asynchronous error notification for images. */
-export interface ImageExtensionOptions {
+export interface ImageExtensionOptions extends FileIngestionOptions {
   /** Storage provider for uploaded and resolved images. */
   readonly provider: BinaryProvider;
-  /**
-   * Receives asynchronous image input or preparation failures.
-   *
-   * @param error - Failure reported while the extension is active.
-   * @returns Completes the host notification.
-   */
-  readonly onError?: (error: unknown) => void;
   /** Optional presentation overrides for each image context. */
   readonly views?: ImageViewCustomizations;
 }
@@ -322,7 +312,7 @@ function registerImageFormatter(
  *
  * The extension owns local upload feedback and cancels pending work on removal.
  *
- * @param options - Storage provider, optional view customization, and error notification.
+ * @param options - Storage provider, optional view customization, upload progress and error notifications.
  * @returns The lifecycle-owned image extension.
  */
 export function imageExtension(options: ImageExtensionOptions): ReactEditorExtension {
@@ -330,8 +320,7 @@ export function imageExtension(options: ImageExtensionOptions): ReactEditorExten
     id: "image",
     // Keep image configuration and ingestion scoped to this extension installation.
     setup: (reactEditor) => {
-      const statuses = new FileUploadStatusStore();
-      const ingestion = new FileIngestion(statuses, options.onError);
+      const ingestion = new FileIngestion(options);
       const disposeImageViews = configureImageViews(
         reactEditor,
         options.views ?? {},
@@ -342,11 +331,6 @@ export function imageExtension(options: ImageExtensionOptions): ReactEditorExten
         ingestion.destroy();
         disposeImageViews();
       });
-      reactEditor.extensions.mount(
-        // Show this extension's local pending and failed image statuses.
-        () => <FileUploadStatusOverlay store={statuses} kind="image" />,
-        "afterSurface",
-      );
       reactEditor.blockTypes.register({
         definition: { type: IMAGE_BLOCK_TYPE, title: "Image" },
         render: ImageBlock,
@@ -365,13 +349,7 @@ export function imageExtension(options: ImageExtensionOptions): ReactEditorExten
       );
       registerImageFormatter(reactEditor.clipboardFormats);
 
-      new ImageInputEvents(
-        reactEditor,
-        ingestion,
-        statuses,
-        options.provider,
-        options.onError,
-      ).register();
+      new ImageInputEvents(reactEditor, ingestion, options.provider, options.onError).register();
       return dispose;
     },
   };

@@ -225,6 +225,23 @@ async function checkFullscreenPreview(page: Page, host: Locator) {
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
 }
 
+/**
+ * Waits for the validated draft to mount before inspecting the sandbox source.
+ *
+ * The validation timer can run late during layout of a large document.
+ *
+ * @param host - The edited HTML block containing the inline preview.
+ * @returns The mounted preview iframe after its original source is available.
+ * @throws If the preview never mounts or contains a different source.
+ */
+async function originalPreviewFrame(host: Locator) {
+  const iframe = host.getByRole("region", { name: "HTML preview" }).locator("iframe");
+  await iframe.waitFor({ state: "attached" });
+  await expect(iframe).toHaveAttribute("srcdoc", /<p>Original<\/p>/);
+  await expect(iframe.contentFrame().locator("p")).toHaveText("Original");
+  return iframe;
+}
+
 for (const repeat of [0, 200]) {
   test(`the HTML Preview button keeps its size in both layouts, repeat=${repeat}`, async ({
     page,
@@ -237,9 +254,7 @@ for (const repeat of [0, 200]) {
     const size = await inline.boundingBox();
     await inline.click();
     await expect(inline).toHaveAttribute("aria-pressed", "true");
-    const iframe = host.getByRole("region", { name: "HTML preview" }).locator("iframe");
-    await expect(iframe).toHaveAttribute("srcdoc", /<p>Original<\/p>/);
-    await expect(iframe.contentFrame().locator("p")).toHaveText("Original");
+    await originalPreviewFrame(host);
     await inline.evaluate((button) =>
       Promise.allSettled(button.getAnimations().map((animation) => animation.finished)),
     );
@@ -281,10 +296,8 @@ for (const repeat of [0, 200]) {
     const toggle = host.getByRole("button", { name: "Preview", exact: true });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    const iframe = host.getByRole("region", { name: "HTML preview" }).locator("iframe");
+    const iframe = await originalPreviewFrame(host);
     const frame = iframe.contentFrame();
-    await expect(iframe).toHaveAttribute("srcdoc", /<p>Original<\/p>/);
-    await expect(frame.locator("p")).toHaveText("Original");
     const previewListener = await frame
       .locator("p")
       .evaluate(() => Function.prototype.toString.call(EventTarget.prototype.addEventListener));
@@ -312,10 +325,13 @@ for (const repeat of [0, 200]) {
     await props.press("ControlOrMeta+a");
     await page.keyboard.insertText("invalid");
     await expect(props).toHaveText("invalid");
-    await expect(host.getByRole("alert")).toContainText("Preview paused");
+    const alert = host.getByRole("alert");
+    await alert.waitFor({ state: "visible" });
+    await expect(alert).toContainText("Preview paused");
     await expect(frame.locator("output")).toHaveText("Session widget");
     await props.press("ControlOrMeta+a");
     await page.keyboard.insertText('{"label":"Updated"}');
+    await alert.waitFor({ state: "detached" });
     await expect(frame.locator("output")).toHaveText("Updated");
     await expect(frame.locator("button")).toHaveText("Clicked");
     expect(navigations).toBe(1);

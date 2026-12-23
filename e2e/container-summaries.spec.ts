@@ -196,17 +196,31 @@ test("gives collapsed container summaries the same appearance", async ({ page })
   const styles = [];
   for (const type of ["bento", "kanban", "todo-storage", "columns", "table"]) {
     const block = page.locator(`[data-block-type="${type}"]`).first();
-    await block.locator(`:scope > .${ROW_CLASS} [data-collapse-toggle]`).click();
+    const toggle = block.locator(`:scope > .${ROW_CLASS} [data-collapse-toggle]`);
+    // Keep the toggle away from the viewport edge while widgets above it finish loading.
+    await toggle.evaluate((button) => button.scrollIntoView({ block: "center" }));
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     const summary = block.locator(
       `:scope > .${ROW_CLASS} > .${CONTENT_FLOW_CLASS} > [data-block-selection-anchor]`,
     );
     await expect(summary).not.toBeEmpty();
-    styles.push(
-      await summary.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return [style.backgroundColor, style.borderRadius, style.padding, style.boxShadow];
-      }),
-    );
+    // TODO storage paints the header once so translucent fills do not stack.
+    // The summary still owns its padding, rounding and inset border.
+    const header = block.locator(":scope > .rivto-todo-storage-header");
+    const background = type === "todo-storage" ? header : summary;
+    if (type === "todo-storage") {
+      await expect(summary).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    }
+    styles.push({
+      backgroundColor: await background.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      ),
+      ...(await summary.evaluate((element) => {
+        const { borderRadius, padding, boxShadow } = getComputedStyle(element);
+        return { borderRadius, padding, boxShadow };
+      })),
+    });
   }
   expect(styles[1]).toEqual(styles[0]);
   expect(styles[2]).toEqual(styles[0]);

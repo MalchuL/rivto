@@ -4,6 +4,7 @@ import { paragraphBlockFactory, separatorBlockFactory } from "@chulane/rivto-rea
 import { mindmapExtension } from "./extensions/mindmap/mindmap";
 import { ElementRegistrationTest } from "./ElementRegistrationTest";
 import { EditorLifecycleTest } from "./EditorLifecycleTest";
+import { createDemoUploads } from "./upload-notifications";
 import { DemoEditorPanels } from "./editor-panels";
 import { BroadcastChannelProvider, YjsDocumentRegistry } from "@chulane/crdt-doc";
 import { DocumentStorage } from "@chulane/document-model";
@@ -362,6 +363,8 @@ async function createDemoDocument() {
 
 /** Editor and host resources owned together by a mounted demo. */
 interface DemoEditorRuntime {
+  /** One host notification area shared by all surfaces in this editor. */
+  readonly notifications: React.ReactNode;
   readonly storage: DocumentStorage;
   readonly editor: DocumentEditorAPI;
   readonly reactEditor: ReactEditorApi;
@@ -430,6 +433,7 @@ async function createDemoEditor() {
   const fileOnly = demoParams.has("fileOnly");
   // Hand the already-open journal model to the editor cache exactly once.
   const prepared = new Map([[resources.document.id, resources.document]]);
+  const uploads = createDemoUploads(demoBinaryProvider);
   const editorStorage = new EditorStorage({
     openDocument: async (id) => {
       const document = prepared.get(id);
@@ -447,12 +451,10 @@ async function createDemoEditor() {
         editor: documentEditor,
         keymap: alternateKeymap,
         extensions: [
-          ...(imageFirst || imageOnly ? [imageExtension({ provider: demoBinaryProvider })] : []),
-          ...(imageOnly ? [] : [fileExtension({ provider: demoBinaryProvider })]),
+          ...(imageFirst || imageOnly ? [imageExtension(uploads.options)] : []),
+          ...(imageOnly ? [] : [fileExtension(uploads.options)]),
           demoLocalFileExtension,
-          ...(imageFirst || imageOnly || fileOnly
-            ? []
-            : [imageExtension({ provider: demoBinaryProvider })]),
+          ...(imageFirst || imageOnly || fileOnly ? [] : [imageExtension(uploads.options)]),
           standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
           todoItemExtension({ prompts: { todo: ["task"] } }),
           pageDragExtension(),
@@ -486,7 +488,14 @@ async function createDemoEditor() {
   Object.assign(window, {
     __rivtoDemo: { token: demoToken, editor, reactEditor },
   });
-  return { ...resources, editor, reactEditor, editorStorage, sideColumns };
+  return {
+    ...resources,
+    editor,
+    reactEditor,
+    editorStorage,
+    sideColumns,
+    notifications: uploads.notifications,
+  };
 }
 
 /**
@@ -1027,12 +1036,13 @@ function seedEdgelessShowcase(commands: Pick<DocumentEditorAPI["commands"], "exe
 async function createEmptyDemoEditor(pageDrag: PageDragOptions = {}) {
   const resources = await createDemoDocument();
   const editor = createDocumentEditor({ document: resources.document });
+  const uploads = createDemoUploads(demoBinaryProvider);
   const reactEditor = createReactEditor({
     editor,
     extensions: [
-      fileExtension({ provider: demoBinaryProvider }),
+      fileExtension(uploads.options),
       demoLocalFileExtension,
-      imageExtension({ provider: demoBinaryProvider }),
+      imageExtension(uploads.options),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
       pageDragExtension(pageDrag),
       ...edgelessPreset({ visuals: edgelessOptions }),
@@ -1043,7 +1053,7 @@ async function createEmptyDemoEditor(pageDrag: PageDragOptions = {}) {
       ...demoReviewReports(),
     ],
   });
-  return { ...resources, editor, reactEditor };
+  return { ...resources, editor, reactEditor, notifications: uploads.notifications };
 }
 
 /**
@@ -1456,6 +1466,7 @@ function JournalDemoApp() {
   if (todayEditor.sideColumns === "playground") {
     return (
       <EditorStorageContext.Provider value={todayEditor.editorStorage}>
+        {todayEditor.notifications}
         <SideColumnDemo editor={todayEditor.reactEditor} compact={compact} />
       </EditorStorageContext.Provider>
     );
@@ -1477,6 +1488,7 @@ function JournalDemoApp() {
             data-journal-document="today"
             data-edgeless={presentation.mode === "edgeless" || undefined}
           >
+            {todayEditor.notifications}
             <EditorStorageContext.Provider value={todayEditor.editorStorage}>
               <DemoEditorPanels
                 editor={todayEditor.reactEditor}
@@ -1515,6 +1527,7 @@ function JournalDemoApp() {
             </EditorStorageContext.Provider>
           </section>
           <section className="journal-document" data-journal-document="yesterday">
+            {yesterdayEditor.notifications}
             <EditorPanel editor={yesterdayEditor.reactEditor}>
               <JournalDate date={dates.yesterday} />
               <PageSurface />
@@ -1647,6 +1660,7 @@ function MultiEditorPane({
   return (
     // `data-multi-editor` is used by e2e to scope left/right locators.
     <section className="multi-editor-pane" data-multi-editor={side}>
+      {runtime.notifications}
       <BlockNumbersVisibleProvider visible={showBlockNumbers}>
         <BlockIdsVisibleProvider visible={showBlockIds}>
           <EditorPanel editor={runtime.reactEditor}>
@@ -1809,12 +1823,13 @@ async function createSyncedPeer(
     throw failure;
   }
   const editor = createDocumentEditor({ document: document! });
+  const uploads = createDemoUploads(demoBinaryProvider);
   const reactEditor = createReactEditor({
     editor,
     extensions: [
-      fileExtension({ provider: demoBinaryProvider }),
+      fileExtension(uploads.options),
       demoLocalFileExtension,
-      imageExtension({ provider: demoBinaryProvider }),
+      imageExtension(uploads.options),
       standardPreset({ writing: { onMarkdownLinkClick: handleMarkdownLink } }),
       // Every peer is a replica of the room's shared page, so drags between peers move in place.
       pageDragExtension({ documentIdentity: `${roomId}:shared` }),
@@ -1852,7 +1867,7 @@ async function createSyncedPeer(
     });
     editor.history.clear();
   }
-  return { storage, editor, reactEditor };
+  return { storage, editor, reactEditor, notifications: uploads.notifications };
 }
 
 /**
@@ -1921,6 +1936,7 @@ function SyncEditorsApp() {
         {(["left", "right"] as const).map((side) => (
           // `data-editor-sync` is used by e2e to scope sync panes.
           <section key={side} className="multi-editor-pane" data-editor-sync={side}>
+            {peers[side].notifications}
             <BlockNumbersVisibleProvider visible={showBlockNumbers}>
               <BlockIdsVisibleProvider visible={showBlockIds}>
                 <EditorPanel editor={peers[side].reactEditor}>
