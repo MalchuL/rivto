@@ -10,13 +10,13 @@ and `sideColumns=`. Identify the owning panel, anchor block and data lifetime.
 See [the demo host](../../../demo/src/editor-sides/side-column-page.tsx).
 Its `discussion` and `blocks` IDs are host choices.
 
-| Request | Action |
-| --- | --- |
-| New card type, same placement | Borrow the existing column. Different components can share one anchor. |
-| Independent placement, spacing or toolbar | Register a column once in the owning panel. |
-| Several editable blocks in one note | Create one document note with several children and display it as one item. |
-| Several notes beside one block | Create separate notes sharing a blockAnchorId. |
-| Alternate rendering across the Page | Check the default options before replacing the bridge. |
+| Request                                   | Action                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| New card type, same placement             | Borrow the existing column. Different components can share one anchor.     |
+| Independent placement, spacing or toolbar | Register a column once in the owning panel.                                |
+| Several editable blocks in one note       | Create one document note with several children and display it as one item. |
+| Several notes beside one block            | Create separate notes sharing a blockAnchorId.                             |
+| Alternate rendering across the Page       | Check the default options before replacing the bridge.                     |
 
 ## Add to an existing column
 
