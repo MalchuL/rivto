@@ -1,8 +1,15 @@
 /* Windowing preserves vertical flow; geometry uses the same public root gap. */
 .rivto-virtual-tree {
   min-width: 0;
+}
+
+/* Only windowed trees compensate for size changes themselves. Otherwise let
+   the browser anchor a stable root rather than its deferred contents. */
+.rivto-virtual-tree[data-virtualized="true"],
+.rivto-virtual-tree[data-virtualized="false"] > div > .rivto-virtual-root > * {
   overflow-anchor: none;
 }
+
 .rivto-virtual-root {
   display: flow-root;
   padding-bottom: var(--rivto-block-gap, 4px);

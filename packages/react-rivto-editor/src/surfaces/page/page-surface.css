@@ -58,6 +58,14 @@
   overflow-x: clip;
 }
 
+/* Remounted text has no remembered intrinsic size. Measure its real height
+   while it is still in the virtualizer's overscan range. */
+.page-surface
+  > [data-virtualized="true"]
+  :is(.markdown-content, .rivto-todo-name, .rivto-todo-description) {
+  content-visibility: visible;
+}
+
 /* Page owns the subtree shell; the host supplies its established selection colors. */
 :is(.page-surface, .edgeless-viewport) .rivto-block[data-block-selected="true"] {
   --rivto-block-selection: var(--rivto-block-selection-outline);
