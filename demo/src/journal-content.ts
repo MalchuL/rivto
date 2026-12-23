@@ -25,6 +25,7 @@ interface JournalSeedEditor {
 
 /** The original walk paragraphs anchor the sample cards regardless of the HTML section's length. */
 export const MORNING_WALK_ID = "demo.morning-walk";
+export const RAIN_PLAN_ID = "demo.rain-plan";
 export const LAKE_STOP_ID = "demo.lake-stop";
 
 /** The notebook sections are ordinary document blocks, separated into canvas cards. */
@@ -75,6 +76,7 @@ const JOURNAL_SECTIONS: BlockInput[][] = [
         "> Last time we saw a kingfisher flash blue over the water. Let's look for it again.",
     },
     {
+      id: RAIN_PLAN_ID,
       type: "paragraph",
       content:
         "If it rains, the little nature center has a window overlooking the feeders and a good pot of tea.",

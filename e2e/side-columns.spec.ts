@@ -343,9 +343,7 @@ test("keeps a distant block's card reachable above a narrow journal and preserve
   expect(await input.evaluate((node, previous) => node === previous, original)).toBe(true);
 });
 
-test("shows all three cards in today's journal and keeps them across Edgeless", async ({
-  page,
-}) => {
+test("shows margin cards in today's journal and keeps them across Edgeless", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   const today = page.locator('[data-journal-document="today"]');
@@ -543,4 +541,28 @@ test("shows one add control only in an empty note and retains the journal contro
   await page.keyboard.type("New entry");
   await expect(side.getByRole("textbox")).toHaveText("New entry");
   await expect(buttons).toHaveCount(0);
+});
+
+test("centers a wide forecast between journal blocks and fits it on phones", async ({ page }) => {
+  await page.goto("/?sideColumns=1");
+  const layout = page.locator("[data-side-layout]");
+  const forecast = page.getByRole("region", { name: "Hourly forecast" });
+  const rain = layout.locator(BLOCK_ROW_SELECTOR).filter({ hasText: "If it rains" });
+  const lunch = layout.locator(BLOCK_ROW_SELECTOR).filter({ hasText: "Lunch on the grass" });
+  for (const [width, ratio] of [
+    [1440, 1.5],
+    [390, 1],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await forecast.scrollIntoViewIfNeeded();
+    await expect(async () => {
+      const editor = (await layout.boundingBox())!;
+      const card = (await forecast.boundingBox())!;
+      const anchor = (await rain.boundingBox())!;
+      expect(card.width).toBeCloseTo(editor.width * ratio, 0);
+      expect(card.x + card.width / 2).toBeCloseTo(editor.x + editor.width / 2, 0);
+      expect(card.y).toBeGreaterThanOrEqual(anchor.y + anchor.height - 1);
+      expect(card.y + card.height).toBeLessThanOrEqual((await lunch.boundingBox())!.y + 1);
+    }).toPass({ timeout: 5000 });
+  }
 });

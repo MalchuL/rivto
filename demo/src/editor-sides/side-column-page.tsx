@@ -10,10 +10,11 @@ import {
 } from "@chulane/rivto-react";
 import { ArrowLeft, Bell, MessageSquare, PanelsTopLeft } from "lucide-react";
 import { DemoEditorSurface } from "../editor-surface";
-import { LAKE_STOP_ID, MORNING_WALK_ID } from "../journal-content";
+import { LAKE_STOP_ID, MORNING_WALK_ID, RAIN_PLAN_ID } from "../journal-content";
 import { JOURNAL_PAGE, addSideNote, registerSideNoteTypes, watchSideNotes } from "./side-notes";
 import { createCommentThread } from "./comment-thread";
 import { createReminderStack } from "./reminder-stack";
+import { Forecast, ForecastColumn } from "./forecast";
 import "./side-columns.css";
 
 const actions = [
@@ -122,6 +123,7 @@ function createSideColumn(position: "left" | "right") {
   return function SideColumnView({ bridge, items }: SideColumnRenderProps) {
     return (
       <bridge.Column
+        className="demo-margin"
         position={position}
         alignment="top"
         spacing={position === "right" ? "reserve" : "flow"}
@@ -142,7 +144,7 @@ const DiscussionColumn = createSideColumn("right");
 /**
  * Attaches the sample discussion to the walk in the notebook or the playground.
  *
- * Both columns stay registered while virtualization removes and restores the
+ * All three columns stay registered while virtualization removes and restores the
  * blocks' DOM. Unmounting the playground releases its registrations from the panel.
  *
  * The notebook keeps the HTML section clear. Its note and thread share the walk
@@ -163,6 +165,10 @@ export function SideColumnPage({ journal = false }: { journal?: boolean }) {
     }
     const notes = sideColumns.addColumn("blocks", BlockColumn);
     const discussion = sideColumns.addColumn("discussion", DiscussionColumn);
+    const forecast = sideColumns.addColumn("forecast", ForecastColumn);
+    if (blocks.hasBlock(RAIN_PLAN_ID)) {
+      forecast.append(RAIN_PLAN_ID, <Forecast />);
+    }
     const stopNotes = watchSideNotes(editor.blocks, blocks, notes);
     const roots = journal ? [] : blocks.getRootIds();
     const comment = journal ? MORNING_WALK_ID : roots[0];
@@ -175,6 +181,7 @@ export function SideColumnPage({ journal = false }: { journal?: boolean }) {
     }
     return () => {
       stopNotes();
+      sideColumns.removeColumn(forecast);
       sideColumns.removeColumn(discussion);
       sideColumns.removeColumn(notes);
     };
