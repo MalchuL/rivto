@@ -1,5 +1,6 @@
 /** Browser interaction with temporary cards and document-owned notes, including Page virtualization. */
 import { expect, test, type Locator } from "@playwright/test";
+import { BLOCK_GAP_PROPERTY } from "../packages/rivto-page/src/editor-sides/layout/dom/measure-side-column-layout";
 import { expectPaintedBoundary } from "./drop-regions";
 import type { DocumentEditorAPI } from "@chulane/rivto";
 import {
@@ -178,15 +179,15 @@ test("keeps a note attached by ID when its anchor moves, disappears and returns"
   await expect(first).toHaveAttribute(BLOCK_ID_ATTRIBUTE, id!);
 });
 
-test("reserves space under the walking paragraph for comments but not for the side note", async ({
-  page,
-}) => {
+test("keeps reminders aligned as a comment thread grows and shrinks", async ({ page }) => {
   await page.goto("/");
+  const gap = 8;
+  await page.addStyleTag({ content: `.page-surface { ${BLOCK_GAP_PROPERTY}:${gap}px; gap:18px }` });
   const rows = page.locator("[data-side-layout-content]").locator(BLOCK_ROW_SELECTOR);
   const walk = rows.filter({ hasText: "Take the long path" });
   const lake = rows.filter({ hasText: "The lake is usually quiet" });
   await walk.scrollIntoViewIfNeeded();
-  const walkRow = await walk.elementHandle();
+  const walkRow = (await walk.elementHandle())!;
   const thread = page.getByRole("region", { name: "Comment thread" });
   const sideNote = page.getByRole("region", { name: "Side note" });
   const reminders = page.getByRole("region", { name: "Reminders" });
@@ -206,8 +207,9 @@ test("reserves space under the walking paragraph for comments but not for the si
   await expect.poll(() => offsetFromWalk(thread)).toBeCloseTo(0, 0);
   await expect.poll(() => offsetFromWalk(sideNote)).toBeCloseTo(0, 0);
   const comment = (await thread.boundingBox())!;
-  await expect.poll(() => offsetFromWalk(lake)).toBeGreaterThanOrEqual(comment.height);
-  const initialTop = await offsetFromWalk(lake);
+  const initialTop = comment.height + gap;
+  await expect.poll(() => offsetFromWalk(lake)).toBeCloseTo(initialTop, 0);
+  await expect.poll(() => offsetFromWalk(reminders)).toBeCloseTo(initialTop, 0);
   const reply = thread.getByRole("textbox", { name: "Reply to comment" });
   await reply.fill("Eight sounds good");
   await reply.press("Enter");
@@ -215,17 +217,62 @@ test("reserves space under the walking paragraph for comments but not for the si
   const growth = (await thread.boundingBox())!.height - comment.height;
   expect(growth).toBeGreaterThan(0);
   await expect.poll(() => offsetFromWalk(lake)).toBeCloseTo(initialTop + growth, 0);
-
+  await expect.poll(() => offsetFromWalk(reminders)).toBeCloseTo(initialTop + growth, 0);
   await thread.getByRole("button", { name: "Delete thread" }).click();
   const noteBounds = (await sideNote.boundingBox())!;
   await expect.poll(() => offsetFromWalk(lake)).toBeLessThan(noteBounds.height);
   const topWithoutThread = await offsetFromWalk(lake);
-  // With the thread gone, the column gap no longer pushes the reminders down.
+  // Removing the thread moves the reminders and their paragraph back up together.
   await expect.poll(() => offsetFromWalk(reminders)).toBeCloseTo(topWithoutThread, 0);
   await sideNote.getByRole("button", { name: "Delete side note" }).click();
   await expect(sideNote).toHaveCount(0);
   expect(await offsetFromWalk(lake)).toBeCloseTo(topWithoutThread, 0);
   expect(topWithoutThread).toBeGreaterThan(0);
+});
+
+test("resolves the public block gap to the same length used between roots", async ({ page }) => {
+  await page.goto("/?sideColumns=1");
+  const journal = page.locator("[data-side-layout-content] > .page-surface");
+  // Keep the host's public CSS spelling independent of the internal constant.
+  await page.addStyleTag({ content: ".page-surface { --rivto-block-gap: calc(7px + 2px) }" });
+  await expect(journal).toHaveCSS(BLOCK_GAP_PROPERTY, "9px");
+  await expect(journal.locator("[data-virtual-block-id]").first()).toHaveCSS(
+    "padding-bottom",
+    "9px",
+  );
+});
+
+test("follows the block gap independently of the editor row gap", async ({ page }) => {
+  await page.goto("/?sideColumns=1");
+  const anchor = page.getByRole("button", { name: /Open block: .*What to bring/ }).first();
+  await anchor.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add comment" }).click();
+  const thread = page.getByRole("region", { name: "Comment thread" }).last();
+  await expect(thread.getByRole("textbox", { name: "New comment" })).toBeVisible();
+  const journal = page.locator("[data-side-layout-content] > .page-surface");
+  const reminders = page.getByRole("region", { name: "Reminders" });
+  const rem = await journal.evaluate((element) => {
+    element.style.rowGap = "18px";
+    return parseFloat(getComputedStyle(document.documentElement).fontSize);
+  });
+  for (const [gap, expected] of [
+    ["0px", 0],
+    ["0.5rem", rem / 2],
+    ["calc(0.5rem + 1px)", rem / 2 + 1],
+  ] as const) {
+    await journal.evaluate(
+      (element, { property, value }) => {
+        element.style.setProperty(property, value);
+      },
+      { property: BLOCK_GAP_PROPERTY, value: gap },
+    );
+    await expect
+      .poll(async () => {
+        const stack = (await reminders.boundingBox())!;
+        return (await thread.boundingBox())!.y - (stack.y + stack.height);
+      })
+      .toBeCloseTo(expected, 0);
+  }
 });
 
 test("unfolds reminders below their anchor and moves the following block and thread", async ({

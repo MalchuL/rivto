@@ -217,6 +217,16 @@ Returning `null` hides the column while the controller retains its items.
 Omitting the second argument to `addColumn` renders all items in snapshot
 order with the bridge's defaults.
 
+Use `<bridge.Column alignment="top" spacing="reserve" gap="auto">` to match
+the space between consecutive cards to the Page's block gap. The default
+bridge reads `--rivto-block-gap` directly from the editor on each layout pass,
+including for items sharing one anchor. The Page stylesheet registers this
+inherited property with a default of 4px so the browser resolves lengths such
+as `0.5rem` and `calc(0.5rem + 1px)`. Changing the editor's `row-gap` alone
+leaves the cards' gap unchanged. Negative values and values without a resolved
+pixel length use zero. A numeric `gap` sets a fixed distance in CSS pixels.
+Omitting `gap` keeps the default of 8px.
+
 ### Rendering a standalone Page with side columns
 
 Pass the editor from [Usage](#usage) and the controller from the comments

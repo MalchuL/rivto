@@ -113,7 +113,8 @@ export const sideColumnActions: ReactEditorExtension = {
  */
 function createSideColumn(position: "left" | "right") {
   /**
-   * Renders one margin with a consistent width and space between adjacent cards.
+   * Renders one margin with a consistent width and the Page's block gap between
+   * adjacent cards so the next card can start at the top of its own paragraph.
    *
    * @param props - Current snapshot and the Page's bridge.
    * @param props.bridge - Renders the column and registers each measured wrapper.
@@ -128,7 +129,7 @@ function createSideColumn(position: "left" | "right") {
         alignment="top"
         spacing={position === "right" ? "reserve" : "flow"}
         style={{ width: "var(--column-width)", marginInline: "var(--column-gap)" }}
-        gap={18}
+        gap="auto"
       >
         {items.map((item) => (
           <bridge.Item key={item.id} item={item} />

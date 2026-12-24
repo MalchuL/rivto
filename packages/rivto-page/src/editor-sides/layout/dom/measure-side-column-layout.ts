@@ -1,7 +1,11 @@
 /** Read Page geometry once per anchor before any inline styles change. */
+import type { BlockEditorTheme } from "../../../presentation/block-editor-theme";
 import { calculateSideItemPositions } from "../geometry";
 import type { MeasuredSideItem, MountedBlockAnchor, PositionedSideItem } from "./internal-types";
 import type { SideColumnLayoutContext } from "./types";
+
+/** Inherited CSS property shared by block layouts and automatic side column spacing. */
+export const BLOCK_GAP_PROPERTY = "--rivto-block-gap" satisfies keyof BlockEditorTheme;
 
 /**
  * Measures the rendered side items and calculates where each should appear
@@ -15,6 +19,9 @@ import type { SideColumnLayoutContext } from "./types";
  *
  * Each mounted column supplies its own item order. The order of DOM registrations
  * can differ, for example when a new note is inserted before an existing wrapper.
+ * Columns with an automatic gap share one reading of the editor's themed
+ * block gap per pass. The stylesheet registers the property so the browser
+ * resolves lengths such as rem and calc() independently of the editor's layout.
  *
  * @param context - Live column rules and ordered item anchors, side item elements
  * and registered regions for this Page. All columns use the same coordinate origin.
@@ -27,6 +34,7 @@ export function measureSideColumnLayout(
   const layoutContainerViewportTop = context.layoutContainer.getBoundingClientRect().top;
   const anchorsByBlockId = new Map<string, MountedBlockAnchor | undefined>();
   const positionedItems: PositionedSideItem[] = [];
+  let blockGap: number | undefined;
   for (const { layout, items } of context.sideColumnLayouts.values()) {
     const measuredItems: MeasuredSideItem[] = [];
     for (const { id: sideItemId, blockAnchorId } of items) {
@@ -46,7 +54,17 @@ export function measureSideColumnLayout(
         measuredItems.push({ id: sideItemId, anchor, height, sideItemElement });
       }
     }
-    const positionsByItemId = calculateSideItemPositions(measuredItems, layout);
+    let gap = layout.gap;
+    if (gap === "auto") {
+      if (blockGap === undefined) {
+        const value = getComputedStyle(context.editorSurface)
+          .getPropertyValue(BLOCK_GAP_PROPERTY)
+          .trim();
+        blockGap = value.endsWith("px") ? Math.max(0, parseFloat(value)) : 0;
+      }
+      gap = blockGap;
+    }
+    const positionsByItemId = calculateSideItemPositions(measuredItems, { ...layout, gap });
     for (const item of measuredItems) {
       // A host can stack cards below the page on narrow screens. Static items
       // already occupy space there and must not also expand their anchor rows.

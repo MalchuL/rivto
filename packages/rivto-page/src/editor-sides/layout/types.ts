@@ -18,6 +18,8 @@ export interface SideColumnLayout {
    * to let them touch. The value must be nonnegative and also sets the minimum
    * distance between stacks when the column prevents overlap.
    * Items attached to the same block always keep this gap, even with overlap set to "allow".
+   * Set "auto" to read the editor surface's computed `--rivto-block-gap` on each layout pass.
+   * The default bridge uses zero for negative values or gaps without a resolved pixel length.
    *
    * ```text
    * Block B     ┌──────────┐
@@ -29,7 +31,7 @@ export interface SideColumnLayout {
    *             └──────────┘
    * ```
    */
-  readonly gap: number;
+  readonly gap: number | "auto";
   /**
    * Where to place the entire stack relative to the document block it belongs to.
    * "top", "center" and "bottom" line up the corresponding edges or centers of
