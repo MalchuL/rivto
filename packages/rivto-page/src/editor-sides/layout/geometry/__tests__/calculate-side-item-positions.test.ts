@@ -2,12 +2,12 @@
 import { calculateSideItemPositions, type SideItemMeasurement } from "..";
 import type { SideColumnLayout } from "../..";
 
-const defaultLayout: SideColumnLayout = {
+const defaultLayout = {
   alignment: "center",
   gap: 8,
   overlap: "down",
   spacing: "reserve",
-};
+} satisfies SideColumnLayout;
 
 /**
  * Supplies a mounted item with the row and shell sharing their edges by default.

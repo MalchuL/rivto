@@ -3,7 +3,16 @@
 .rivto-block {
   @apply page:relative page:min-w-0 page:box-border;
   border: var(--rivto-block-border, none);
-  @apply page:rounded-[var(--rivto-block-radius,10px)];
+  border-radius: var(--rivto-block-radius, var(--rivto-radius, 12px));
+  corner-shape: var(--rivto-block-corner-shape);
+}
+
+/* Keep ordinary text rows and outlines rectangular for native edge hits. Painted
+ * rows opt into the shell's corners and pass them through to their content.
+ * A nested block starts with its own theme or authored corners again. */
+:where(.rivto-block-content, .rivto-block-children:not(.rivto-block-outline)) {
+  border-radius: inherit;
+  corner-shape: inherit;
 }
 
 .rivto-block[data-block-width] {
@@ -48,7 +57,7 @@
  * each surface's own background without persisting presentation state. */
 .rivto-block[data-block-selected="true"] {
   --rivto-block-selection-fill: var(--rivto-block-selection-background);
-  @apply page:outline-2 page:outline-solid page:outline-[color:var(--rivto-block-selection,#4868d8)];
+  @apply page:outline-1 page:outline-solid page:outline-[color:var(--rivto-block-selection,#4868d8)];
 }
 
 /* A selected ancestor already outlines the complete subtree. */

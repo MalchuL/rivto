@@ -4,6 +4,7 @@ import type { ReactPanelApi } from "../../panels/types";
 import type { EdgelessSelectionRuntime } from "../built-ins/selection/edgeless-runtime";
 import { BLOCK_CONTENT_SELECTOR, EDITOR_CONTROL_SELECTOR } from "../../constants";
 import { groupParentByChild, outermostGroupId } from "./edgeless-geometry";
+import { selectCardFrame } from "./edgeless-pointer-target";
 
 const ROOT_SELECTOR = "[data-edgeless-root]";
 const OBJECT_SELECTOR = "[data-edgeless-object-kind][data-edgeless-object-id]";
@@ -185,8 +186,14 @@ export class EdgelessSelectionController {
     const card = target.closest<HTMLElement>(ROOT_SELECTOR);
     const objectId = target.closest<HTMLElement>(OBJECT_SELECTOR)?.dataset.edgelessObjectId;
     const togglesSelection = isSelectionTogglePress(this.keyboard, event);
+    // The selected card's border is a sibling of the card. Leave the press
+    // available to the transform controls after releasing its block content.
+    if (!togglesSelection && target.closest("[data-edgeless-card-controls]")) {
+      selectCardFrame(root, this.selection, this.selection.get().items);
+      return false;
+    }
     if (objectId && !card) {
-      this.selectObject(objectId, togglesSelection);
+      this.selection.set(this.objectSelection(objectId, togglesSelection));
       root.ownerDocument.getSelection()?.removeAllRanges();
       if (togglesSelection) {
         event.stopPropagation();
@@ -229,22 +236,19 @@ export class EdgelessSelectionController {
   }
 
   /**
-   * Toggles an object with the configured modifier or retains an existing multi-object selection.
+   * Resolves a modifier toggle or retains an existing multi-object selection for a drag.
    *
    * @param id - Projected object selected by the host hit.
    * @param togglesSelection - Whether the additive selection modifier is held.
-   * @returns The canonical object selection reflects the click.
+   * @returns The ordered object IDs to publish for this press.
    */
-  private selectObject(id: string, togglesSelection: boolean): void {
+  private objectSelection(id: string, togglesSelection: boolean): readonly string[] {
     const current = this.selection.get().items;
     const exists = current.includes(id);
-    let next = current;
     if (togglesSelection) {
-      next = exists ? current.filter((item) => item !== id) : [...current, id];
-    } else if (!exists) {
-      next = [id];
+      return exists ? current.filter((item) => item !== id) : [...current, id];
     }
-    this.selection.set(next);
+    return exists ? current : [id];
   }
 
   /**
@@ -260,13 +264,12 @@ export class EdgelessSelectionController {
       return false;
     }
     const id = card.dataset.edgelessRoot;
-    if (id) {
-      this.selectObject(id, togglesSelection);
-      if (togglesSelection) {
-        this.root.ownerDocument.getSelection()?.removeAllRanges();
-      }
+    const items = id ? this.objectSelection(id, togglesSelection) : [];
+    if (togglesSelection) {
+      this.selection.set(items);
+      this.root.ownerDocument.getSelection()?.removeAllRanges();
     } else {
-      this.selection.set([]);
+      selectCardFrame(this.root, this.selection, items);
     }
     card.focus({ preventScroll: true });
     return true;

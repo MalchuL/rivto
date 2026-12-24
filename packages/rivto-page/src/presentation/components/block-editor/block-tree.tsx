@@ -139,6 +139,12 @@ function BlockTreeContent({ blockIds, virtualization }: BlockTreeContentProps) {
     rangeExtractor,
   });
   useLayoutEffect(() => {
+    // Remounted widgets can resize several times while scrolling up. Compensate
+    // each change above the viewport, leaving partially visible roots in place.
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
+      item.end <= (instance.scrollOffset ?? 0);
+  }, [virtualizer]);
+  useLayoutEffect(() => {
     if (!enabled) {
       setWindowReady(false);
       return;

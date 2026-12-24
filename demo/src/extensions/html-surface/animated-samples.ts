@@ -3,10 +3,10 @@
 /** A weekly progress board whose controls persist each completed session. */
 export const WEEKLY_PROGRESS_HTML = `<style>
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: #151522; }
-  .card { padding: 20px; border: 1px solid #c5c8d5; border-radius: 12px; background: #fff; }
-  header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
-  h2, p { margin: 0; } h2 { font-size: 16px; } p { color: #555569; font-size: 12px; }
+  body { margin: 0; font: 14px/20px system-ui, sans-serif; color: #151522; }
+  .card { padding: 20px; border: 1px solid var(--rivto-block-border-color, #c5c8d5); background: #fff; }
+  header { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding-inline-end: 40px; }
+  h2, p { margin: 0; } h2 { font-size: 16px; line-height: 22px; } p { color: #555569; font-size: 12px; line-height: 17px; }
   .badge { border-radius: 999px; padding: 4px 8px; background: #edeafa; color: #42308e; font-size: 12px; }
   .chart { display: flex; gap: 10px; align-items: end; height: 105px; margin: 20px 0 12px; }
   .day { display: grid; flex: 1; gap: 5px; height: 100%; text-align: center; color: #555569; font-size: 11px; }

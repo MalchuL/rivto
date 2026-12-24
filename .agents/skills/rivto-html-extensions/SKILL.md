@@ -75,10 +75,36 @@ preview before the geometry is committed. Use package tokens and nearby UI
 primitives for extension chrome. Keep widget animations and subscriptions scoped
 to the mounted widget; replacing its source or unmounting must release them.
 
-Let each widget draw its own border and choose its corner radius. Keep Page and
-Edgeless preview iframes borderless and square. A radius on the iframe clips
-authored corners even when the iframe has no border. Avoid decorative wrappers
-that combine rounded corners with `overflow: hidden` around the preview.
+### Match the block border inside HTML
+
+Use the [current block corners](../rivto-blocks/SKILL.md#keep-the-same-corners-through-selection)
+by default, including in HTML and Unsafe HTML. The usual radius is **12px** with
+`superellipse(1.5)` where supported and ordinary rounding elsewhere. Only add a
+custom radius or smoother curve when the user explicitly requests one. Preserve
+existing authored overrides and keep the shapes of internal controls independent.
+
+Use a single full-width outer card. The bridge applies the host radius and curve
+to `body` and its sole direct child, ignoring sibling scripts and styles. For
+other layouts use `var(--rivto-block-radius)` and `var(--rivto-block-corner-shape)`
+on the painted surface. Cap the width of inner content such as a game court.
+Let the widget draw its own border with
+`border: 1px solid var(--rivto-block-border-color, #c5c8d5)`. Selection makes this
+border transparent without moving content, leaving the editor outline visible.
+Avoid a second stroke from an inset shadow.
+
+Keep Page and Edgeless preview iframes borderless and square. A radius on the
+iframe clips authored corners even when the iframe has no border. Avoid
+decorative wrappers that combine rounded corners with `overflow: hidden` around
+the preview. Check all four edges in the rendered demo with selection on and off.
+Leave space for the edit button over the upper right corner of the widget.
+
+Paint whole-block selection above the live iframe in the host. The frame
+container uses the theme background under transparent content and a 20% accent
+tint above it. Leave the overlay in place and toggle its paint so selection
+does not recreate a layout box. Align the tint with the block corners and set
+`pointer-events: none` so widgets and editor targets remain interactive. Check
+the rendered pixels over opaque and transparent areas, then click a widget
+control while selected. Keep draft previews and standalone elements independent.
 
 In edit mode, use the theme radius on the source panel and a smaller radius on
 CodeMirror fields. Round the scroller inside the field border so the gutter

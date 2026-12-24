@@ -30,6 +30,13 @@
   background: none;
 }
 
+/* Keep the gesture targets and handles. The card paints its own rounded border. */
+.edgeless-viewport
+  [data-edgeless-card-controls]
+  > .moveable-line.moveable-direction:not(.moveable-edge) {
+  border-top-color: transparent;
+}
+
 /* Alignment guides keep their blue color and library-owned line widths. */
 .edgeless-viewport .moveable-guideline {
   --moveable-color: var(--rivto-edgeless-snap-guide);

@@ -63,6 +63,13 @@ type HtmlFrameMessageInput = {
   | ({ readonly kind: "unsafe-request" } & UnsafeHtmlRequestInput)
 );
 
+/** Resolved block frame values for the sandbox stylesheet, separate from widget data. */
+export interface HtmlBlockFrameStyle {
+  readonly radius: string;
+  readonly cornerShape: string;
+  readonly borderColor: string;
+}
+
 /**
  * Every message the editor sends to a widget page.
  *
@@ -71,8 +78,16 @@ type HtmlFrameMessageInput = {
  * - `unsafe-result`: the answer to an `unsafe-request`.
  */
 export type HtmlHostMessage =
-  | { readonly kind: "node"; readonly node: HtmlNodeView }
-  | { readonly kind: "context"; readonly context: HtmlWidgetContext }
+  | {
+      readonly kind: "node";
+      readonly node: HtmlNodeView;
+      readonly blockStyle?: HtmlBlockFrameStyle;
+    }
+  | {
+      readonly kind: "context";
+      readonly context: HtmlWidgetContext;
+      readonly blockStyle?: HtmlBlockFrameStyle;
+    }
   | ({ readonly kind: "unsafe-result" } & UnsafeHtmlResult);
 
 /**

@@ -359,8 +359,10 @@ async function measureDropTargets(page: Page, gap: Locator): Promise<DropTimingS
     const right = Math.min(window.innerWidth, rect.right);
     const top = Math.max(0, rect.top);
     const bottom = Math.min(window.innerHeight, rect.bottom);
+    // Sample the leading edge halfway down its visible portion. The top corner
+    // can fall outside the block's rounded hit area even at a two-pixel inset.
     const x = left + 2;
-    const y = top + 2;
+    const y = (top + bottom) / 2;
     const hit = document.elementFromPoint(x, y);
     if (right <= left || bottom <= top || !hit || !element.contains(hit)) {
       throw new Error("Performance gap has no unobstructed visible sample point");
@@ -381,7 +383,14 @@ async function measureDropTargets(page: Page, gap: Locator): Promise<DropTimingS
     await capturePointerTiming(page);
     await page.mouse.move(point.x + (sample % 2) * point.offset, point.y);
     const output = page.locator("[data-demo-drop-output]");
-    await expect(output).toContainText('"kind":"between"');
+    await expect(output).toHaveText(
+      JSON.stringify({
+        kind: "between",
+        parentId: "board-1",
+        previousId: null,
+        nextId: "board-1-item-1",
+      }),
+    );
     await expect(output).toHaveAttribute("data-pointer-ms", /\d/);
     samples.push({
       resolveMs: Number(await output.getAttribute("data-resolve-ms")),

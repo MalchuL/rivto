@@ -55,6 +55,7 @@ for (const mode of ["block", "edgeless"] as const) {
     // Host item chrome may reserve padding outside the canonical child shell.
     await item.evaluate((element) => {
       (element as HTMLElement).style.paddingBottom = "16px";
+      element.style.setProperty("--rivto-block-radius", "24px");
     });
     const row = page.locator('[data-block-id="source"] > .rivto-block-row').first();
     await row.hover();
@@ -68,6 +69,16 @@ for (const mode of ["block", "edgeless"] as const) {
     await expect(page.locator(".rivto-block-drop-line:visible")).toHaveCount(0);
     const gap = await blockDropRegion(page.locator('[data-block-id="first"]').first(), "after");
     const region = (await gap.boundingBox())!;
+    // The transparent corner hits the placement, but still lies in the block's edge.
+    const corner = { x: box.x + 1, y: region.y + 2 };
+    expect(
+      await item.evaluate(
+        (element, { x, y }) => document.elementFromPoint(x, y) === element,
+        corner,
+      ),
+    ).toBe(true);
+    await page.mouse.move(corner.x, corner.y);
+    await expect(page.locator(".rivto-block-drop-line:visible")).toBeVisible();
     await page.mouse.move(region.x + region.width / 2, region.y + region.height / 2);
     await expect(page.locator(".rivto-block-drop-line:visible")).toBeVisible();
     await page.mouse.up();

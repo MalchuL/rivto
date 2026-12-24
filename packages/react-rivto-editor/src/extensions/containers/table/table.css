@@ -12,8 +12,13 @@
 [data-block-type="table"] > .rivto-block-children {
   margin: 0;
   overflow-x: auto;
-  border: 1px solid var(--rivto-border);
-  border-radius: 10px;
+  /* Keep the same grid inset but let the outer cells' outlines paint over
+   * the frame. An overflow scrollport clips at the inside of a CSS border. */
+  padding: 1px;
+  box-shadow: inset 0 0 0 1px var(--rivto-border);
+}
+[data-block-type="table"][data-block-selected] > .rivto-block-children {
+  box-shadow: none;
 }
 /* An expanded table with no rows still shows its frame as a drop target. */
 

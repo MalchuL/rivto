@@ -83,7 +83,8 @@ export class BlockDropTargets implements BlockDropTargetsApi {
   }
 
   /**
-   * Walks only the topmost browser hit's ancestors inside the current editor.
+   * Walks the topmost browser hit's ancestors inside the current editor, including
+   * the registered child shell when a placement shows through a rounded corner.
    *
    * Inside feedback uses the receiving parent's registered complete shell. The
    * hit anchor remains separate, so outline ownership cannot affect gap discovery
@@ -130,17 +131,14 @@ export class BlockDropTargets implements BlockDropTargetsApi {
     if (!root?.isConnected || !Number.isFinite(clientX) || !Number.isFinite(clientY)) {
       return undefined;
     }
-    const hit =
-      nativeHit?.isConnected && nativeHit.ownerDocument === root.ownerDocument
-        ? nativeHit
-        : root.ownerDocument.elementFromPoint(clientX, clientY);
     const point = { x: clientX, y: clientY };
+    const hit = this.resolveDropHit(root, point, nativeHit);
+    if (!hit) {
+      return undefined;
+    }
     // When all children move, the first-child seam also exposes the parent's
     // trailing depth choices. Otherwise resolve the ordinary hit geometry.
     // Both paths choose one candidate before destination and source validation.
-    if (!hit || !root.contains(hit) || hit.closest("[data-rivto-block-editor]") !== root) {
-      return undefined;
-    }
     let candidate = this.resolveFirstChildBoundaryForMovingChildren(hit, point, excluded);
     if (!candidate) {
       const target =
@@ -164,13 +162,8 @@ export class BlockDropTargets implements BlockDropTargetsApi {
     }
     // A boundary retains its insertion line. A body hit highlights the receiving shell.
     if (destination.kind === "inside" && !target.indicator) {
-      return {
-        ...target,
-        outlineElement:
-          destination.parentId === null
-            ? undefined
-            : this.regions.get(destination.parentId, "shell"),
-      };
+      const id = destination.parentId;
+      return { ...target, outlineElement: id === null ? undefined : this.regions.get(id, "shell") };
     }
     return target;
   }
@@ -190,6 +183,38 @@ export class BlockDropTargets implements BlockDropTargetsApi {
         this.layouts.delete(registration.element);
       }
     });
+  }
+
+  /**
+   * Finds the local hit and keeps a wrapped block's drop edges reachable through rounded corners.
+   *
+   * Only a bare placement hit within the direct shell's bounds can use the shell.
+   * Item padding, explicit wrapper targets, controls and excluded areas keep their
+   * native ownership. The usual region and source checks still decide the drop.
+   *
+   * @param root - Attached editor bounding all eligible native hits.
+   * @param point - Viewport pointer coordinates before native hit rounding.
+   * @param nativeHit - Existing hit to reuse when still connected in the same document.
+   * @returns The direct shell at a corner, the original hit elsewhere, or undefined
+   * when the point misses this editor or belongs to a nested one.
+   */
+  private resolveDropHit(root: HTMLElement, point: BlockDropPoint, nativeHit?: Element) {
+    const hit =
+      nativeHit?.isConnected && nativeHit.ownerDocument === root.ownerDocument
+        ? nativeHit
+        : root.ownerDocument.elementFromPoint(point.x, point.y);
+    if (!hit || !root.contains(hit) || hit.closest("[data-rivto-block-editor]") !== root) {
+      return undefined;
+    }
+    const id = hit.getAttribute("data-block-item-id");
+    if (!id || hit.hasAttribute(BLOCK_DROP_EXCLUDE_ATTRIBUTE)) {
+      return hit;
+    }
+    const shell = this.regions.get(id, "shell");
+    if (!shell || shell.parentElement !== hit || this.targets.has(shell.parentElement)) {
+      return hit;
+    }
+    return containsDropPoint(shell.getBoundingClientRect(), point) ? shell : hit;
   }
 
   /**

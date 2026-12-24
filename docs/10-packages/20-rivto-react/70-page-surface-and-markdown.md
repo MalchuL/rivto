@@ -31,6 +31,10 @@ Hierarchy остаётся core state. Surface только рекурсивно
 
 Буфер считается в root blocks; вложенные дети mounted root остаются в DOM.
 
+## Боковые колонки
+
+Чтобы показать комментарий на полях или карточку между блоками, включите `<PageSurface sideColumns />`. В руководстве [Боковые колонки и карточки у блоков](75-side-columns.md) показано, как привязать карточку к абзацу, настроить отступы и сохранить заметку при повторном открытии документа.
+
 ## Markdown writing block
 
 Default paragraph сохраняет Markdown как обычную строку `block.content`. Parsing — presentation only: headings/lists внутри Markdown не создают Rivto blocks и не меняют hierarchy.

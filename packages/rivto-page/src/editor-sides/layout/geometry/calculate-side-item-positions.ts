@@ -35,13 +35,14 @@ import type { SideColumnLayout } from "../types";
  * ```
  *
  * @param items - Mounted measurements in the column's stable list order with unique item IDs.
- * @param options - Shared spacing, alignment and collision policy for the column.
+ * @param options - Shared spacing, alignment and collision policy for the column,
+ * with the gap already resolved to CSS pixels by the caller.
  * @returns Ideal and final top offsets in CSS pixels keyed by stable item identity, or an empty map
  * for an empty column. Offsets can be negative when a stack extends above the origin.
  */
 export function calculateSideItemPositions(
   items: readonly SideItemMeasurement[],
-  { alignment, gap, overlap }: SideColumnLayout,
+  { alignment, gap, overlap }: SideColumnLayout & { gap: number },
 ): Map<string, SideItemPosition> {
   const stacks = buildOrderedStacks(items, alignment, gap);
   // idealStackTops[i] is the desired top of the entire stack at stacks[i].

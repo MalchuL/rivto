@@ -34,7 +34,8 @@ import { SideItemRegistrationContext } from "./side-item-view";
  * @param props.width - Positive pixel count or decimal percentage. Defaults to 280px.
  * @param props.offset - Signed horizontal shift in CSS pixels. Defaults to zero.
  * @param props.alignment - Stack placement relative to its block. Defaults to "center".
- * @param props.gap - Nonnegative distance between items in CSS pixels. Defaults to 8.
+ * @param props.gap - Nonnegative distance between items in CSS pixels or "auto"
+ * to follow the editor surface's `--rivto-block-gap` theme value. Defaults to 8.
  * @param props.overlap - Collision policy for neighboring stacks. Defaults to "down".
  * @param props.spacing - Whether to reserve space around blocks. Defaults to "reserve".
  * @param props.className - Additional CSS classes for the column wrapper.

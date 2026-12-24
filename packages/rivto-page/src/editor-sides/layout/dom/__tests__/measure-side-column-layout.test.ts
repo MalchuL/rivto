@@ -2,7 +2,7 @@
 import { BLOCK_EDITOR_CLASSES } from "../../../../presentation/block-editor-classes";
 import { BlockLayoutRegions } from "../../../../presentation/components/block-layout/block-layout-regions";
 import { SideColumnSpacing } from "../side-column-spacing";
-import { measureSideColumnLayout } from "../measure-side-column-layout";
+import { BLOCK_GAP_PROPERTY, measureSideColumnLayout } from "../measure-side-column-layout";
 import { SideColumnLayoutObserver } from "..";
 import type { SideColumnLayoutRegistration } from "../..";
 
@@ -109,6 +109,36 @@ test.each([1, 200])("reads the shared shell and row once per pass across %i colu
   expect(measureSideColumnLayout(context).length).toBe(0);
   context.editorSurface.append(blockShell);
   expect(measureSideColumnLayout(context).length).toBe(count);
+});
+
+test("reads the block gap once per pass for all automatic columns and skips fixed gaps", () => {
+  const { context } = createSideColumnLayoutFixture(3);
+  const { editorSurface, sideColumnLayouts } = context;
+  const styles = jest.spyOn(window, "getComputedStyle");
+  measureSideColumnLayout(context);
+  expect(styles).not.toHaveBeenCalledWith(editorSurface);
+
+  const first = sideColumnLayouts.get("0")!;
+  const layout = { ...first.layout, gap: "auto" } as const;
+  sideColumnLayouts.set("0", {
+    layout,
+    items: [...first.items, ...sideColumnLayouts.get("2")!.items],
+  });
+  sideColumnLayouts.delete("2");
+  sideColumnLayouts.set("1", { layout, items: sideColumnLayouts.get("1")!.items });
+  editorSurface.style.rowGap = "18px";
+  for (const [blockGap, expected] of [
+    ["3.5px", 3.5],
+    ["0px", 0],
+    ["-1px", 0],
+    ["5%", 0],
+  ] as const) {
+    editorSurface.style.setProperty(BLOCK_GAP_PROPERTY, blockGap);
+    styles.mockClear();
+    const [upper, lower] = measureSideColumnLayout(context);
+    expect(lower!.top - upper!.top - upper!.height).toBe(expected);
+    expect(styles.mock.calls.filter(([element]) => element === editorSurface)).toHaveLength(1);
+  }
 });
 
 test("reserves shared overflow once and restores authored styles on removal and teardown", () => {

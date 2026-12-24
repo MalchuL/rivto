@@ -103,13 +103,18 @@ export class EdgelessSelectionRuntime {
 
   /**
    * Replaces and activates selected elements in the generic selection.
-   * Partial text and carets are cleared; structural blocks remain for mixed
-   * Ctrl/Cmd selection with canvas elements.
+   *
+   * Partial text and carets are cleared. By default structural blocks remain
+   * for mixed Ctrl/Cmd selection with canvas elements. A plain card press
+   * replaces both kinds of coverage in the same selection update.
+   *
    * @param items - Ordered element IDs.
-   * @returns No value.
+   * @param options - Block selection policy for this update.
+   * @param options.clearBlocks - Discard structural blocks and their endpoints as well.
+   * @returns The panel has received the active canvas selection.
    */
-  set(items: readonly EdgelessSelectionRef[]): void {
-    const current = this.selection.get();
+  set(items: readonly EdgelessSelectionRef[], options?: { readonly clearBlocks?: boolean }): void {
+    const current = options?.clearBlocks ? undefined : this.selection.get();
     const keepBlocks = current && isStructuralSelection(current);
     this.selection.set(createEdgelessSelection(keepBlocks ? current : undefined, true, items));
   }

@@ -4,8 +4,8 @@
 export const PRIORITY_BOARD_HTML = `<style>
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px ui-sans-serif, system-ui, sans-serif; color: var(--rivto-foreground, #151522); }
-  .board { padding: 18px; border: 1px solid var(--rivto-border, #c5c8d5); border-radius: 16px; background: var(--rivto-background, #fff); }
-  .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .board { padding: 18px; border: 1px solid var(--rivto-block-border-color, #c5c8d5); border-radius: var(--rivto-block-radius, 12px); background: var(--rivto-background, #fff); }
+  .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-inline-end: 40px; }
   h2 { margin: 0; font-size: 16px; } p { color: var(--rivto-muted-foreground, #555569); margin: 6px 0 12px; }
   .list { display: grid; gap: 6px; }
   .item { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 8px; border-radius: 8px; background: var(--rivto-muted, #e9ebf2); transition: background 160ms; cursor: grab; touch-action: none; user-select: none; }
@@ -201,8 +201,9 @@ export const PRIORITY_BOARD_HTML = `<style>
 export const MIXER_HTML = `<style>
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px ui-sans-serif, system-ui, sans-serif; color: var(--rivto-foreground, #151522); }
-  .mixer { height: 100%; display: grid; align-content: center; gap: 12px; padding: 18px; background: var(--rivto-background, #fff); border: 1px solid var(--rivto-border, #c5c8d5); border-radius: 16px; }
+  .mixer { height: 100%; display: grid; align-content: center; gap: 12px; padding: 18px; background: var(--rivto-background, #fff); border: 1px solid var(--rivto-block-border-color, #c5c8d5); border-radius: var(--rivto-block-radius, 12px); }
   .top, .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .top { padding-inline-end: 40px; }
   h2 { margin: 0; font-size: 16px; } .meter { width: 12px; height: 12px; border-radius: 50%; background: #71717a; }
   .meter[data-playing=true] { background: #22c55e; animation: pulse 1.5s ease-in-out infinite; }
   label { display: grid; gap: 6px; } input { width: 100%; accent-color: var(--rivto-accent, #5038b3); }

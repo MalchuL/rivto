@@ -13,7 +13,7 @@
  * @module
  */
 export const TODO_ITEM_CLASS =
-  "rivto-todo-item group/todo flex min-w-0 items-start gap-2.5 rounded-xl border border-[var(--rivto-todo-item-border,var(--rivto-border))] bg-[var(--rivto-block-selection-fill,var(--rivto-todo-item-background))] px-3 py-2.5 hover:border-[var(--rivto-todo-control-border,var(--rivto-input))] focus-within:border-[var(--rivto-todo-control-border,var(--rivto-input))]";
+  "rivto-todo-item group/todo flex min-w-0 items-start gap-2.5 border border-[var(--rivto-todo-item-border,var(--rivto-border))] bg-[var(--rivto-block-selection-fill,var(--rivto-todo-item-background))] px-3 py-2.5 hover:border-[var(--rivto-todo-control-border,var(--rivto-input))] focus-within:border-[var(--rivto-todo-control-border,var(--rivto-input))]";
 export const TODO_STATUS_CLASS =
   "rivto-todo-status mt-px grid size-[19px] shrink-0 place-items-center rounded-full border-2 p-0 text-white [&_svg]:size-3 [&_svg]:stroke-[3]";
 export const TODO_STATUS_TODO_CLASS =

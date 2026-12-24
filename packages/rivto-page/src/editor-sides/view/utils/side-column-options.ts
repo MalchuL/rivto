@@ -8,7 +8,7 @@ import type { SideColumnLayout } from "../../layout";
  * no special meaning because the observer reads these rules from a Map.
  *
  * @param layout - Rules for this column with the view's vertical defaults applied.
- * @param layout.gap - Distance in CSS pixels between neighboring items.
+ * @param layout.gap - Distance in CSS pixels between neighboring items or "auto" for the theme's block gap.
  * @param layout.alignment - Placement of the stack relative to the block.
  * @param layout.overlap - How neighboring stacks resolve collisions.
  * @param layout.spacing - Whether to reserve extra margin around the block.
@@ -21,8 +21,8 @@ export function validateSideColumnLayout({
   overlap,
   spacing,
 }: SideColumnLayout): void {
-  if (!Number.isFinite(gap) || gap < 0) {
-    throw new RangeError("Column gap must be finite and nonnegative");
+  if (gap !== "auto" && (!Number.isFinite(gap) || gap < 0)) {
+    throw new RangeError('Column gap must be "auto" or a finite nonnegative number');
   }
   if (!["before", "top", "center", "bottom", "after"].includes(alignment)) {
     throw new RangeError("Invalid column alignment");

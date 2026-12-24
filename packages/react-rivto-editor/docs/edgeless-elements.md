@@ -28,6 +28,12 @@ children remain normal blocks and retain existing editing and list behavior.
 Canvas selection stores element IDs, whereas selection inside a block card uses
 the regular block selection managers.
 
+A plain press on a card border or its padding selects the card and releases
+whole-block and native text selections. This also applies to the draggable
+outline of an already selected card. The configured selection modifier keeps
+whole blocks selected while toggling card membership. A press on a selected
+card retains the other selected canvas objects for dragging.
+
 ## Visual tools and properties
 
 `edgelessVisualsExtension()` mounts a bottom-centered tool bar with always-visible

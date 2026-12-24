@@ -1,12 +1,18 @@
 import { useCanvasViewportLayers } from "@chulane/rivto-edgeless/react";
 import { useContext, useLayoutEffect, useMemo } from "react";
 import { CanvasTransformControls } from "@chulane/rivto-edgeless/react";
-import { EdgelessControlsAdapter } from "./edgeless-controls-adapter";
+import {
+  EdgelessControlsAdapter,
+  type EdgelessControlTransforms,
+} from "./edgeless-controls-adapter";
 import { useEditorRoot, useReactPanel, useElements } from "../../hooks";
 import { SurfaceContext } from "../../surfaces/surface";
 import { useEdgelessCanvas } from "../../surfaces/edgeless/edgeless-tools-context";
 import { useEdgelessSelection } from "../built-ins/selection/edgeless-runtime";
-import type { EdgelessTransformController } from "./edgeless-transform";
+
+type EdgelessTransformControlsProps = {
+  readonly controller: EdgelessControlTransforms;
+};
 
 /**
  * Mounts controls for dragging selected HTML elements, resizing, and rotation.
@@ -20,11 +26,7 @@ import type { EdgelessTransformController } from "./edgeless-transform";
  * @param props.controller - Supplies move targets and previews or commits gestures for the panel.
  * @returns Controls in the canvas plane, or nothing outside an eligible selection.
  */
-export function EdgelessTransformControls({
-  controller,
-}: {
-  readonly controller: EdgelessTransformController;
-}) {
+export function EdgelessTransformControls({ controller }: EdgelessTransformControlsProps) {
   const panel = useReactPanel();
   const { element: root } = useEditorRoot();
   const mode = useContext(SurfaceContext);

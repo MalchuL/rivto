@@ -93,6 +93,12 @@
   port.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || data.namespace !== namespace || data.token !== token) { return; }
+    if (data.blockStyle) {
+      var style = document.documentElement.style;
+      style.setProperty("--rivto-block-radius", data.blockStyle.radius);
+      style.setProperty("--rivto-block-corner-shape", data.blockStyle.cornerShape);
+      style.setProperty("--rivto-block-border-color", data.blockStyle.borderColor);
+    }
     if (data.kind === "node") { publishNode(data.node); }
     else if (data.kind === "context") { publishContext(data.context); }
   });

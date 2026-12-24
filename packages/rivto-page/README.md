@@ -217,6 +217,16 @@ Returning `null` hides the column while the controller retains its items.
 Omitting the second argument to `addColumn` renders all items in snapshot
 order with the bridge's defaults.
 
+Use `<bridge.Column alignment="top" spacing="reserve" gap="auto">` to match
+the space between consecutive cards to the Page's block gap. The default
+bridge reads `--rivto-block-gap` directly from the editor on each layout pass,
+including for items sharing one anchor. The Page stylesheet registers this
+inherited property with a default of 4px so the browser resolves lengths such
+as `0.5rem` and `calc(0.5rem + 1px)`. Changing the editor's `row-gap` alone
+leaves the cards' gap unchanged. Negative values and values without a resolved
+pixel length use zero. A numeric `gap` sets a fixed distance in CSS pixels.
+Omitting `gap` keeps the default of 8px.
+
 ### Rendering a standalone Page with side columns
 
 Pass the editor from [Usage](#usage) and the controller from the comments
@@ -317,12 +327,20 @@ one compiled stylesheet.
 | `--rivto-block-control-size`   | `20px`                      | Checkbox/collapse control size                       |
 | `--rivto-block-marker-width`   | `24px`                      | Numeric marker width                                 |
 | `--rivto-block-start-width`    | control + marker + slot gap | Minimum start gutter, including an empty slot        |
-| `--rivto-block-radius`         | `10px`                      | Block background corner radius                       |
+| `--rivto-block-radius`         | `var(--rivto-radius, 12px)` | Block background, border and selection corner radius |
+| `--rivto-block-corner-shape`   | `superellipse(1.5)`         | Corner curve in browsers supporting `corner-shape`   |
 | `--rivto-block-border`         | `none`                      | Optional block border                                |
 
 The start gutter preserves content alignment when built-in controls appear or
 disappear. Wider custom contributions can expand it; its minimum width is configurable.
 Renderers do not need compensating padding or translations relative to slots.
+
+The 1px solid selection outline follows the block's own border radius, including
+an explicit zero. Content and container child hosts inherit their parent's corners.
+Apply `border-radius: inherit` and `corner-shape: inherit` to rows that paint
+a surface. Ordinary rows and outline lists stay rectangular for pointer hits.
+Nested blocks start from the theme again. Supporting browsers use
+`corner-shape: superellipse(1.5)` and other browsers keep standard rounded corners.
 
 The editor theme exposes CSS variables for base colors, selection, block layout,
 control dimensions and drag-and-drop geometry. `--rivto-background`,

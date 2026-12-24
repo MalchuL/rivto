@@ -112,4 +112,13 @@ export interface CanvasControlsAdapter {
    * @returns Host markers have been applied.
    */
   decorateControls?(box: HTMLElement, id?: string): void;
+  /**
+   * Decorates the frame for one concrete transform target, including each member
+   * of a multiple selection. The enclosing group box keeps its own controls.
+   *
+   * @param box - Library-owned frame, which can be reused for a different target.
+   * @param target - Current geometry host, possibly a temporary offscreen measurement.
+   * @returns The frame carries the host's target-specific presentation markers.
+   */
+  decorateTargetControls?(box: HTMLElement, target: HTMLElement | SVGElement): void;
 }

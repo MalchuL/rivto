@@ -59,7 +59,13 @@ class ContainerOutlineFixture {
     await expect(this.page.locator('[data-block-id="moving"]')).toBeVisible();
     const paragraph = this.page.locator('[data-block-id="upper"]');
     await expect(paragraph).toHaveCSS("padding", type === "kanban" ? "12px 10px" : "0px");
-    await expect(paragraph).toHaveCSS("box-shadow", "none");
+    if (type === "kanban") {
+      // The card border follows the block's selection bounds. Its wrapper only positions the card.
+      await expect(paragraph).not.toHaveCSS("box-shadow", "none");
+      await expect(paragraph.locator("..")).toHaveCSS("box-shadow", "none");
+    } else {
+      await expect(paragraph).toHaveCSS("box-shadow", "none");
+    }
   }
 
   /**

@@ -119,6 +119,78 @@ and [layout settings](../../../packages/rivto-page/src/editor-sides/layout/types
   pass a stable object with `Column` and `Item` components to
   `<PageSurface sideColumns={bridge} />`. Changing component types can discard drafts.
 
+### Set the height one card occupies in the column
+
+The default bridge [measures the item wrapper](../../../packages/rivto-page/src/editor-sides/layout/dom/measure-side-column-layout.ts)
+with `getBoundingClientRect().height`. Set the height on the outer element of
+your card. The column still adds its `gap` between items. Keep the column's
+spacing policy unchanged. Even `flow` can move neighboring cards as an item grows.
+
+For a fixed 60px slot, render the following as the item's content.
+
+```tsx
+<div
+  style={{
+    boxSizing: "border-box",
+    height: 60,
+    overflow: "visible",
+    position: "relative",
+    zIndex: expanded ? 1 : 0,
+  }}
+>
+  <ReviewCard expanded={expanded} />
+</div>
+```
+
+`overflow: visible` lets the expanded card paint outside the slot without
+an internal scrollbar. Use `auto` for scrolling inside the slot. Check
+ancestors for `overflow: hidden` or `clip` if content disappears. Raising
+`z-index` changes paint order within a stacking context and cannot undo clipping.
+
+For a preview whose height depends on text wrapping, follow
+[Reminders](../../../demo/src/editor-sides/reminder-stack.tsx). Measure
+`section.current.getBoundingClientRect().height` just before opening and apply
+that value to the same section with `style={{ height: foldedHeight }}`.
+Keep the height and raised stacking order until the closing animation ends,
+then restore natural sizing. See the [transition and reduced motion rules](../../../demo/src/editor-sides/side-columns.css).
+
+Check that the expanded controls are clickable over the next card and that
+neither the card below nor the following document block moves during either
+animation.
+
+### Display a card between document blocks
+
+For a suggestion or notice below a block, use this renderer in place of
+`ReviewsColumn` above. Register it with `sideColumns.addColumn("reviews", ReviewsBetweenBlocks)`
+and append cards to `reviews` as usual. This places UI in the reading order
+visually without inserting a document block.
+
+```tsx
+function ReviewsBetweenBlocks({ bridge, items }: SideColumnRenderProps) {
+  return (
+    <bridge.Column position="center" width="100%" alignment="after" spacing="reserve">
+      {items.map((item) => (
+        <bridge.Item key={item.id} item={item} />
+      ))}
+    </bridge.Column>
+  );
+}
+```
+
+- `position="center"` centers the column horizontally in the Page layout
+  container. `width="100%"` spans that container even for an indented anchor.
+  Leave `offset` at zero for full width. For a narrower column, positive
+  offsets shift it right and negative offsets shift it left in CSS pixels.
+- `alignment="after"` puts the stack below the entire block, including visible
+  children. Use `before` above the block. The `top`, `center` and `bottom`
+  alignments target the anchor's own row and can cover its text.
+- `spacing="reserve"` makes room for the stack extending beyond the block.
+  Collision shifts add no extra margin. Use `flow` only for intentional
+  overlays here, since the following block stays in place.
+
+Check an anchor with visible children. Expand the card and verify the next
+block stays readable. Remove the card and verify the extra space disappears.
+
 ## Persist editable notes
 
 Follow [side-notes.tsx](../../../demo/src/editor-sides/side-notes.tsx). A
